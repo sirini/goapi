@@ -241,13 +241,15 @@ stop_backend_window() {
   fi
 }
 
+NEW_WIN_ID=""
+
 start_backend_window() {
   if ! tmux has-session -t "$TMUX_SESSION" 2>/dev/null; then
-    tmux new-session -d -s "$TMUX_SESSION" -n "$TMUX_WINDOW" -c "$DEPLOY_DIR"
+    NEW_WIN_ID="$(tmux new-session -d -P -F '#{window_id}' -s "$TMUX_SESSION" -n "$TMUX_WINDOW" -c "$DEPLOY_DIR")"
   else
-    tmux new-window -d -t "$TMUX_SESSION" -n "$TMUX_WINDOW" -c "$DEPLOY_DIR"
+    NEW_WIN_ID="$(tmux new-window -d -P -F '#{window_id}' -t "$TMUX_SESSION" -n "$TMUX_WINDOW" -c "$DEPLOY_DIR")"
   fi
-  tmux send-keys -t "${TMUX_SESSION}:${TMUX_WINDOW}" "./bin/goapi" C-m
+  tmux send-keys -t "$NEW_WIN_ID" "./bin/goapi" C-m
 }
 
 wait_healthy() {
@@ -289,7 +291,7 @@ fi
 
 echo "Error: New GOAPI binary failed health check within 20s." >&2
 echo "--- Recent tmux output (${TMUX_SESSION}:${TMUX_WINDOW}) ---" >&2
-tmux capture-pane -pt "${TMUX_SESSION}:${TMUX_WINDOW}" -S -40 >&2 || true
+tmux capture-pane -pt "${NEW_WIN_ID:-${TMUX_SESSION}:${TMUX_WINDOW}}" -S -40 >&2 || true
 
 if [[ -f bin/goapi.prev ]]; then
   echo "Rolling back to bin/goapi.prev..." >&2
