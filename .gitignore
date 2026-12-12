@@ -6,6 +6,8 @@ goapi
 .env
 .env.local
 .env.*.local
+.env.deploy
+.env.deploy.*
 
 # upload
 /upload

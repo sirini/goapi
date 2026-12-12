@@ -27,6 +27,7 @@ type AuthHandler interface {
 	SignupHandler(c fiber.Ctx) error
 	VerifyCodeHandler(c fiber.Ctx) error
 	UpdateMyInfoHandler(c fiber.Ctx) error
+	UpdateMyLocaleHandler(c fiber.Ctx) error
 }
 
 func (h *NuboAuthHandler) SignupStatusHandler(c fiber.Ctx) error {
@@ -299,11 +300,32 @@ func (h *NuboAuthHandler) UpdateMyInfoHandler(c fiber.Ctx) error {
 	}
 
 	header, _ := c.FormFile("profile")
+	localeValue := ""
+	hasLocale := false
+	if form, err := c.MultipartForm(); err == nil && form != nil {
+		if values, ok := form.Value["locale"]; ok {
+			hasLocale = true
+			if len(values) > 0 {
+				localeValue = values[0]
+			}
+		}
+	} else if c.Request().PostArgs().Has("locale") {
+		hasLocale = true
+		localeValue = c.FormValue("locale")
+	}
+	if hasLocale {
+		if _, ok := utils.NormalizeLocale(localeValue); !ok {
+			return utils.Err(c, "invalid locale", models.CODE_INVALID_PARAMETER)
+		}
+	}
+
 	parameter := models.UpdateUserInfoParam{
 		UserUid:    uint(actionUserUid),
 		Name:       name,
 		Signature:  signature,
 		Password:   password,
+		Locale:     localeValue,
+		HasLocale:  hasLocale,
 		Profile:    header,
 		OldProfile: userInfo.Profile,
 	}
@@ -311,4 +333,22 @@ func (h *NuboAuthHandler) UpdateMyInfoHandler(c fiber.Ctx) error {
 		return utils.Err(c, "unable to update your information", models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
+}
+
+// 로그인 한 사용자의 선호 언어(locale)만 가볍게 변경
+func (h *NuboAuthHandler) UpdateMyLocaleHandler(c fiber.Ctx) error {
+	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
+	param := models.UpdateUserLocaleParam{}
+	if err := c.Bind().Body(&param); err != nil {
+		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+	}
+	normalized, ok := utils.NormalizeLocale(param.Locale)
+	if !ok {
+		return utils.Err(c, "invalid locale", models.CODE_INVALID_PARAMETER)
+	}
+	saved, err := h.service.User.ChangeUserLocale(uint(actionUserUid), normalized)
+	if err != nil {
+		return utils.Err(c, "unable to update your locale", models.CODE_FAILED_OPERATION)
+	}
+	return utils.Ok(c, fiber.Map{"locale": saved})
 }

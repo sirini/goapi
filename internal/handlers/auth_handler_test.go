@@ -156,3 +156,72 @@ func TestMobileRefreshRotatesAndReturnsTokenPair(t *testing.T) {
 		t.Fatal("refresh token was not rotated")
 	}
 }
+
+type localeUserRepoStub struct {
+	repositories.UserRepository
+	uid    uint
+	locale string
+}
+
+func (r *localeUserRepoStub) UpdateUserLocale(userUid uint, locale string) error {
+	r.uid = userUid
+	r.locale = locale
+	return nil
+}
+
+func TestUpdateMyLocaleHandlerUpdatesAndValidatesLocale(t *testing.T) {
+	previous := configs.Env
+	configs.Env.JWTSecretKey = "test-secret"
+	t.Cleanup(func() { configs.Env = previous })
+
+	token, err := utils.GenerateAccessToken(7, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	userRepo := &localeUserRepoStub{}
+	userService := services.NewNuboUserService(&repositories.Repository{User: userRepo})
+	handler := NewNuboAuthHandler(&services.Service{User: userService})
+	app := fiber.New()
+	app.Patch("/locale", handler.UpdateMyLocaleHandler)
+
+	req := httptest.NewRequest("PATCH", "/locale", strings.NewReader(`{"locale":"zh_cn"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(models.AUTH_KEY, "Bearer "+token)
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != fiber.StatusOK {
+		t.Fatalf("status = %d, want %d", resp.StatusCode, fiber.StatusOK)
+	}
+	var payload struct {
+		Success bool `json:"success"`
+		Result  struct {
+			Locale string `json:"locale"`
+		} `json:"result"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if !payload.Success || payload.Result.Locale != "zh-CN" || userRepo.uid != 7 || userRepo.locale != "zh-CN" {
+		t.Fatalf("unexpected locale response: %+v repo=(%d, %q)", payload, userRepo.uid, userRepo.locale)
+	}
+
+	badReq := httptest.NewRequest("PATCH", "/locale", strings.NewReader(`{"locale":"bad;locale"}`))
+	badReq.Header.Set("Content-Type", "application/json")
+	badReq.Header.Set(models.AUTH_KEY, "Bearer "+token)
+	badResp, err := app.Test(badReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var badPayload struct {
+		Success bool        `json:"success"`
+		Code    models.Code `json:"code"`
+	}
+	if err := json.NewDecoder(badResp.Body).Decode(&badPayload); err != nil {
+		t.Fatal(err)
+	}
+	if badPayload.Success || badPayload.Code != models.CODE_INVALID_PARAMETER {
+		t.Fatalf("bad locale payload = %+v, want success=false code=%d", badPayload, models.CODE_INVALID_PARAMETER)
+	}
+}

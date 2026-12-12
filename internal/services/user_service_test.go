@@ -18,6 +18,14 @@ type accountUserRepoStub struct {
 	blocked   uint
 	unblocked uint
 	deleted   uint
+	localeUID uint
+	locale    string
+}
+
+func (r *accountUserRepoStub) UpdateUserLocale(userUid uint, locale string) error {
+	r.localeUID = userUid
+	r.locale = locale
+	return nil
 }
 
 func (r *accountUserRepoStub) InsertBlackList(_ uint, target uint) error {
@@ -88,5 +96,24 @@ func TestDeleteAccountRequiresExplicitConfirmation(t *testing.T) {
 	}
 	if err := service.DeleteAccount(7, "DELETE"); err != nil || repo.deleted != 7 {
 		t.Fatalf("delete result = (%d, %v)", repo.deleted, err)
+	}
+}
+
+func TestChangeUserLocaleNormalizesAndRejectsInvalidTag(t *testing.T) {
+	repo := &accountUserRepoStub{}
+	service := NewNuboUserService(&repositories.Repository{User: repo})
+
+	saved, err := service.ChangeUserLocale(7, "en_us")
+	if err != nil || saved != "en-US" || repo.localeUID != 7 || repo.locale != "en-US" {
+		t.Fatalf("ChangeUserLocale(en_us) = (%q, %v), repo=(%d, %q)", saved, err, repo.localeUID, repo.locale)
+	}
+
+	if _, err := service.ChangeUserLocale(7, "invalid;locale"); err == nil {
+		t.Fatal("invalid locale was accepted")
+	}
+
+	cleared, err := service.ChangeUserLocale(7, "")
+	if err != nil || cleared != "" || repo.locale != "" {
+		t.Fatalf("ChangeUserLocale('') = (%q, %v), repo=%q", cleared, err, repo.locale)
 	}
 }

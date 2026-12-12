@@ -22,6 +22,7 @@ func RegisterAuthRouters(api fiber.Router, h *handlers.Handler) {
 
 	auth.Get("/load", middlewares.JWTMiddleware(h.CanAuthenticate), h.Auth.LoadMyInfoHandler)
 	auth.Patch("/update", middlewares.JWTMiddleware(h.CanAuthenticate), h.Auth.UpdateMyInfoHandler)
+	auth.Patch("/locale", middlewares.JWTMiddleware(h.CanAuthenticate), h.Auth.UpdateMyLocaleHandler)
 	auth.Delete("/account", middlewares.JWTMiddleware(h.CanAuthenticate), h.User.DeleteAccountHandler)
 
 	// OAuth용 라우터들

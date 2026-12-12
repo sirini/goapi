@@ -32,6 +32,7 @@ type UserRepository interface {
 	IsUserReported(userUid uint) bool
 	LoadUserPermission(userUid uint) models.UserPermissionResult
 	UpdateUserInfoString(userUid uint, name string, signature string) error
+	UpdateUserLocale(userUid uint, locale string) error
 	UpdateUserProfile(userUid uint, imagePath string) error
 	UpdateUserPermission(userUid uint, perm models.UserPermissionResult) error
 	UpdateUserBlocked(userUid uint, isBlocked bool) error
@@ -177,7 +178,7 @@ func (r *NuboUserRepository) DeleteAccount(userUid uint) ([]string, error) {
 		}
 	}
 	query := fmt.Sprintf(`UPDATE %s%s SET id = '', name = '탈퇴한 사용자', password = '', profile = '',
-		level = 0, point = 0, signature = '', signup = 0, signin = 0, blocked = 1 WHERE uid = ? LIMIT 1`,
+		level = 0, point = 0, signature = '', locale = '', signup = 0, signin = 0, blocked = 1 WHERE uid = ? LIMIT 1`,
 		configs.Env.Prefix, models.TABLE_USER)
 	if _, err := tx.Exec(query, userUid); err != nil {
 		return nil, err
@@ -425,6 +426,14 @@ func (r *NuboUserRepository) UpdateUserInfoString(userUid uint, name string, sig
 	query := fmt.Sprintf("UPDATE %s%s SET name = ?, signature = ? WHERE uid = ? LIMIT 1",
 		configs.Env.Prefix, models.TABLE_USER)
 	_, err := r.db.Exec(query, name, signature, userUid)
+	return err
+}
+
+// 사용자 선호 언어(locale) 변경하기
+func (r *NuboUserRepository) UpdateUserLocale(userUid uint, locale string) error {
+	query := fmt.Sprintf("UPDATE %s%s SET locale = ? WHERE uid = ? LIMIT 1",
+		configs.Env.Prefix, models.TABLE_USER)
+	_, err := r.db.Exec(query, locale, userUid)
 	return err
 }
 

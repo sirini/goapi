@@ -156,11 +156,11 @@ func (r *NuboAuthRepository) FindUserInfoByUid(userUid uint) (models.UserInfoRes
 // 아이디와 (sha256으로 해시된)비밀번호로 내정보 가져오기
 func (r *NuboAuthRepository) FindMyInfoByIDPW(id string, pw string) models.MyInfoResult {
 	info := models.MyInfoResult{}
-	query := fmt.Sprintf(`SELECT uid, name, profile, level, point, signature, signup 
+	query := fmt.Sprintf(`SELECT uid, name, profile, level, point, signature, locale, signup 
 												FROM %s%s WHERE blocked = 0 AND id = ? AND password = ? LIMIT 1`,
 		configs.Env.Prefix, models.TABLE_USER)
 
-	err := r.db.QueryRow(query, id, pw).Scan(&info.Uid, &info.Name, &info.Profile, &info.Level, &info.Point, &info.Signature, &info.Signup)
+	err := r.db.QueryRow(query, id, pw).Scan(&info.Uid, &info.Name, &info.Profile, &info.Level, &info.Point, &info.Signature, &info.Locale, &info.Signup)
 	if err == sql.ErrNoRows {
 		return info
 	}
@@ -175,10 +175,10 @@ func (r *NuboAuthRepository) FindMyInfoByIDPW(id string, pw string) models.MyInf
 // 사용자 고유 번호로 내정보 가져오기
 func (r *NuboAuthRepository) FindMyInfoByUid(userUid uint) models.MyInfoResult {
 	info := models.MyInfoResult{}
-	query := fmt.Sprintf(`SELECT uid, id, name, profile, level, point, signature, signup, signin, blocked 
+	query := fmt.Sprintf(`SELECT uid, id, name, profile, level, point, signature, locale, signup, signin, blocked 
 												FROM %s%s WHERE uid = ? LIMIT 1`, configs.Env.Prefix, models.TABLE_USER)
 
-	err := r.db.QueryRow(query, userUid).Scan(&info.Uid, &info.Id, &info.Name, &info.Profile, &info.Level, &info.Point, &info.Signature, &info.Signup, &info.Signin, &info.Blocked)
+	err := r.db.QueryRow(query, userUid).Scan(&info.Uid, &info.Id, &info.Name, &info.Profile, &info.Level, &info.Point, &info.Signature, &info.Locale, &info.Signup, &info.Signin, &info.Blocked)
 	if err == sql.ErrNoRows {
 		return info
 	}

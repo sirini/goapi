@@ -163,6 +163,9 @@ func InstallSchema(db *sql.DB, prefix string) error {
 	if err := ensureCommentThreadSchema(db, prefix); err != nil {
 		return err
 	}
+	if err := ensureUserLocaleSchema(db, prefix); err != nil {
+		return err
+	}
 	var count uint
 	err := db.QueryRow(`SELECT COUNT(*) FROM information_schema.COLUMNS
 		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'skin_key'`, prefix+"board").Scan(&count)
@@ -171,6 +174,21 @@ func InstallSchema(db *sql.DB, prefix string) error {
 	}
 	if count == 0 {
 		_, err = db.Exec(fmt.Sprintf("ALTER TABLE %sboard ADD COLUMN skin_key VARCHAR(80) NOT NULL DEFAULT 'nubo-basic-board' AFTER type", prefix))
+	}
+	return err
+}
+
+// user 테이블에 사용자 선호 언어(locale) 컬럼이 없으면 추가한다.
+func ensureUserLocaleSchema(db *sql.DB, prefix string) error {
+	table := prefix + "user"
+	var count uint
+	err := db.QueryRow(`SELECT COUNT(*) FROM information_schema.COLUMNS
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'locale'`, table).Scan(&count)
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		_, err = db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN locale VARCHAR(16) NOT NULL DEFAULT '' AFTER signature", table))
 	}
 	return err
 }
@@ -1011,6 +1029,7 @@ func createUserTable(db *sql.DB, prefix string) {
   level TINYINT UNSIGNED NOT NULL DEFAULT 0,
   point INT UNSIGNED NOT NULL DEFAULT 0,
   signature VARCHAR(300) NOT NULL DEFAULT '',
+  locale VARCHAR(16) NOT NULL DEFAULT '',
   signup BIGINT UNSIGNED NOT NULL DEFAULT 0,
   signin BIGINT UNSIGNED NOT NULL DEFAULT 0,
   blocked TINYINT UNSIGNED NOT NULL DEFAULT 0,

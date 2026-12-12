@@ -20,6 +20,7 @@ type UserService interface {
 	BlockUser(actionUserUid uint, targetUserUid uint) error
 	ChangePassword(verifyUid uint, userCode string, newPassword string) bool
 	ChangeUserInfo(info models.UpdateUserInfoParam) error
+	ChangeUserLocale(userUid uint, locale string) (string, error)
 	ChangeUserPermission(actionUserUid uint, param models.UserPermissionManageParam) error
 	ChangeUserProfile(userUid uint, profile *multipart.FileHeader, oldProfile string) error
 	DeleteAccount(userUid uint, confirmation string) error
@@ -130,10 +131,30 @@ func (s *NuboUserService) ChangeUserInfo(param models.UpdateUserInfoParam) error
 	if err := s.repos.User.UpdateUserInfoString(param.UserUid, utils.Escape(param.Name), utils.Escape(param.Signature)); err != nil {
 		return err
 	}
+	if param.HasLocale {
+		if _, err := s.ChangeUserLocale(param.UserUid, param.Locale); err != nil {
+			return err
+		}
+	}
 	if param.Profile != nil {
 		return s.ChangeUserProfile(param.UserUid, param.Profile, param.OldProfile)
 	}
 	return nil
+}
+
+// 사용자 선호 언어(locale) 변경하기
+func (s *NuboUserService) ChangeUserLocale(userUid uint, locale string) (string, error) {
+	if userUid < 1 {
+		return "", fmt.Errorf("invalid user")
+	}
+	normalized, ok := utils.NormalizeLocale(locale)
+	if !ok {
+		return "", fmt.Errorf("invalid locale")
+	}
+	if err := s.repos.User.UpdateUserLocale(userUid, normalized); err != nil {
+		return "", err
+	}
+	return normalized, nil
 }
 
 // 사용자 권한 변경하기

@@ -24,6 +24,7 @@ type MyInfoResult struct {
 	UserInfoResult
 	Id      string `json:"id"`
 	Point   uint   `json:"point"`
+	Locale  string `json:"locale"`
 	Token   string `json:"token"`
 	Refresh string `json:"refresh"`
 }
@@ -92,8 +93,15 @@ type UpdateUserInfoParam struct {
 	Name       string                `form:"name"`
 	Signature  string                `form:"signature"`
 	Password   string                `form:"password"`
+	Locale     string                `form:"locale"`
+	HasLocale  bool                  `form:"-"`
 	Profile    *multipart.FileHeader `form:"profile"`
 	OldProfile string                `form:"oldProfile"`
+}
+
+// 사용자 선호 언어 변경 파라미터 정의
+type UpdateUserLocaleParam struct {
+	Locale string `json:"locale"`
 }
 
 // 사용자의 권한 정보들

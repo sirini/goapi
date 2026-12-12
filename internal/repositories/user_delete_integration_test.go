@@ -49,7 +49,7 @@ func TestDeleteAccountMySQL(t *testing.T) {
 			}
 			// 리포지토리가 사용하는 열과 삭제 순서를 검증할 외래 키를 구성한다.
 			tables := []struct{ name, columns string }{
-				{"user", "uid INT UNSIGNED PRIMARY KEY, id VARCHAR(100), name VARCHAR(100), password VARCHAR(100), profile VARCHAR(100), level INT, point INT, signature TEXT, signup BIGINT, signin BIGINT, blocked INT"},
+				{"user", "uid INT UNSIGNED PRIMARY KEY, id VARCHAR(100), name VARCHAR(100), password VARCHAR(100), profile VARCHAR(100), level INT, point INT, signature TEXT, locale VARCHAR(16), signup BIGINT, signin BIGINT, blocked INT"},
 				{"post", "uid INT UNSIGNED PRIMARY KEY, user_uid INT UNSIGNED, FOREIGN KEY (user_uid) REFERENCES {p}user(uid)"},
 				{"comment", "uid INT UNSIGNED PRIMARY KEY, user_uid INT UNSIGNED, post_uid INT UNSIGNED, FOREIGN KEY (post_uid) REFERENCES {p}post(uid)"},
 				{"comment_like", "user_uid INT UNSIGNED, comment_uid INT UNSIGNED, FOREIGN KEY (comment_uid) REFERENCES {p}comment(uid)"},
