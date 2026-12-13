@@ -26,9 +26,11 @@ func Unescape(escaped string) string {
 	return originStr
 }
 
+var strictSanitizePolicy = bluemonday.StrictPolicy()
+
 // PlainText removes all markup and normalizes whitespace for non-HTML contexts.
 func PlainText(input string) string {
-	plain := bluemonday.StrictPolicy().Sanitize(input)
+	plain := strictSanitizePolicy.Sanitize(input)
 	return strings.Join(strings.Fields(Unescape(plain)), " ")
 }
 

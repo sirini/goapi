@@ -67,13 +67,14 @@ var marketingMailTemplate = template.Must(template.New("marketing-mail").Parse(`
 </body>
 </html>`))
 
+var marketingMailSanitizePolicy = bluemonday.UGCPolicy()
+
 func RenderMarketingMail(siteName, siteURL, subject, markdown string, test bool) (string, string, error) {
 	var rendered bytes.Buffer
 	if err := marketingMarkdown.Convert([]byte(markdown), &rendered); err != nil {
 		return "", "", err
 	}
-	policy := bluemonday.UGCPolicy()
-	cleanHTML := policy.SanitizeBytes(rendered.Bytes())
+	cleanHTML := marketingMailSanitizePolicy.SanitizeBytes(rendered.Bytes())
 	if strings.TrimSpace(utils.PlainText(string(cleanHTML))) == "" {
 		return "", "", fmt.Errorf("mail content is empty")
 	}

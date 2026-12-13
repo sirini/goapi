@@ -32,7 +32,8 @@ func Open(cfg *configs.Config, includeDatabase bool) (*sql.DB, error) {
 	if includeDatabase {
 		databaseName = cfg.DBName
 	}
-	dsn := fmt.Sprintf("%s:%s@%s/%s?charset=utf8mb4&loc=Local",
+	// interpolateParams=true로 파라미터 쿼리당 왕복 횟수를 3회(PREPARE/EXEC/CLOSE)에서 1회로 단축한다.
+	dsn := fmt.Sprintf("%s:%s@%s/%s?charset=utf8mb4&loc=Local&interpolateParams=true",
 		cfg.DBUser, cfg.DBPass, addr, databaseName)
 
 	db, err := sql.Open("mysql", dsn)
@@ -46,16 +47,17 @@ func Open(cfg *configs.Config, includeDatabase bool) (*sql.DB, error) {
 	}
 
 	maxIdle, err := strconv.ParseInt(cfg.DBMaxIdle, 10, 32)
-	if err != nil {
-		maxIdle = 10
+	if err != nil || maxIdle < 1 {
+		maxIdle = 25
 	}
 	maxOpen, err := strconv.ParseInt(cfg.DBMaxOpen, 10, 32)
-	if err != nil {
-		maxOpen = 10
+	if err != nil || maxOpen < 1 {
+		maxOpen = 50
 	}
 
 	db.SetMaxIdleConns(int(maxIdle))
 	db.SetMaxOpenConns(int(maxOpen))
+	db.SetConnMaxIdleTime(90 * time.Second)
 	db.SetConnMaxLifetime(3 * time.Minute)
 
 	log.Printf("⚙️ Max idle connections: %s\n", cfg.DBMaxIdle)

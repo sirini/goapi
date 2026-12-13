@@ -1,17 +1,21 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log"
 	"net"
-	_ "net/http/pprof"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
+	"syscall"
 	"time"
 
+	gojson "github.com/goccy/go-json"
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/compress"
 	"github.com/sirini/goapi/internal/configs"
 	"github.com/sirini/goapi/internal/handlers"
 	"github.com/sirini/goapi/internal/repositories"
@@ -48,8 +52,16 @@ func main() {
 
 	sizeLimit := configs.GetFileSizeLimit()
 	app := fiber.New(fiber.Config{
-		BodyLimit: sizeLimit,
+		BodyLimit:    sizeLimit,
+		JSONEncoder:  gojson.Marshal,
+		JSONDecoder:  gojson.Unmarshal,
+		ReadTimeout:  30 * time.Second,
+		WriteTimeout: 130 * time.Second,
+		IdleTimeout:  60 * time.Second,
 	})
+	app.Use(compress.New(compress.Config{
+		Level: compress.LevelBestSpeed,
+	}))
 
 	days, parseErr := strconv.Atoi(configs.Env.SecurityLogDays)
 	if parseErr != nil || days < 1 || days > 90 {
@@ -100,6 +112,17 @@ func main() {
 
 	address := net.JoinHostPort(configs.Env.GoHost, configs.Env.GoPort)
 	log.Printf("🚀 GOAPI for NUBO %v is running on %v\n", configs.Env.Version, address)
+
+	shutdownCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
+
+	go func() {
+		<-shutdownCtx.Done()
+		log.Println("🛑 Shutting down GOAPI gracefully...")
+		if err := app.ShutdownWithTimeout(10 * time.Second); err != nil {
+			log.Printf("⚠️ Graceful shutdown error: %v\n", err)
+		}
+	}()
 
 	if err := app.Listen(address); err != nil {
 		log.Printf("❌ Failed to start the goapi for NUBO: %v\n", err)

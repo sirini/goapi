@@ -3,11 +3,21 @@ package repositories
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/sirini/goapi/internal/configs"
 	"github.com/sirini/goapi/pkg/models"
 )
+
+// HomeBatchEnricher는 홈 피드 목록의 N+1 쿼리를 배치 IN 조회로 묶어 성능을 높인다.
+type HomeBatchEnricher interface {
+	GetBoardBasicSettingsBatch(boardUids []uint) (map[uint]models.BoardBasicSettingResult, error)
+	GetCategoriesBatch(categoryUids []uint) (map[uint]models.Pair, error)
+	GetCoverImagesBatch(postUids []uint) (map[uint]string, error)
+	GetCommentCountsBatch(postUids []uint) (map[uint]uint, error)
+	GetWritersBatch(userUids []uint) (map[uint]models.BoardWriter, error)
+}
 
 type HomeRepository interface {
 	AppendItem(rows *sql.Rows) ([]models.HomePostItem, error)
@@ -275,4 +285,144 @@ func (r *NuboHomeRepository) InsertVisitorLog(userUid uint) {
 		configs.Env.Prefix, models.TABLE_USER_ACCESS)
 
 	r.db.Exec(query, userUid, time.Now().UnixMilli())
+}
+
+func uniqueUintArgs(values []uint) (string, []any) {
+	seen := make(map[uint]struct{}, len(values))
+	args := make([]any, 0, len(values))
+	for _, v := range values {
+		if v < 1 {
+			continue
+		}
+		if _, ok := seen[v]; ok {
+			continue
+		}
+		seen[v] = struct{}{}
+		args = append(args, v)
+	}
+	if len(args) == 0 {
+		return "", nil
+	}
+	return strings.TrimSuffix(strings.Repeat("?,", len(args)), ","), args
+}
+
+func (r *NuboHomeRepository) GetBoardBasicSettingsBatch(boardUids []uint) (map[uint]models.BoardBasicSettingResult, error) {
+	result := make(map[uint]models.BoardBasicSettingResult)
+	placeholders, args := uniqueUintArgs(boardUids)
+	if len(args) == 0 {
+		return result, nil
+	}
+	query := fmt.Sprintf("SELECT uid, id, type, use_category FROM %s%s WHERE uid IN (%s)",
+		configs.Env.Prefix, models.TABLE_BOARD, placeholders)
+	rows, err := r.db.Query(query, args...)
+	if err != nil {
+		return result, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var uid, useCategory uint
+		var s models.BoardBasicSettingResult
+		if err := rows.Scan(&uid, &s.Id, &s.Type, &useCategory); err != nil {
+			return result, err
+		}
+		s.UseCategory = useCategory > 0
+		result[uid] = s
+	}
+	return result, rows.Err()
+}
+
+func (r *NuboHomeRepository) GetCategoriesBatch(categoryUids []uint) (map[uint]models.Pair, error) {
+	result := make(map[uint]models.Pair)
+	placeholders, args := uniqueUintArgs(categoryUids)
+	if len(args) == 0 {
+		return result, nil
+	}
+	query := fmt.Sprintf("SELECT uid, name FROM %s%s WHERE uid IN (%s)",
+		configs.Env.Prefix, models.TABLE_BOARD_CAT, placeholders)
+	rows, err := r.db.Query(query, args...)
+	if err != nil {
+		return result, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cat models.Pair
+		if err := rows.Scan(&cat.Uid, &cat.Name); err != nil {
+			return result, err
+		}
+		result[cat.Uid] = cat
+	}
+	return result, rows.Err()
+}
+
+func (r *NuboHomeRepository) GetCoverImagesBatch(postUids []uint) (map[uint]string, error) {
+	result := make(map[uint]string)
+	placeholders, args := uniqueUintArgs(postUids)
+	if len(args) == 0 {
+		return result, nil
+	}
+	query := fmt.Sprintf("SELECT post_uid, path FROM %s%s WHERE post_uid IN (%s) ORDER BY uid ASC",
+		configs.Env.Prefix, models.TABLE_FILE_THUMB, placeholders)
+	rows, err := r.db.Query(query, args...)
+	if err != nil {
+		return result, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var postUid uint
+		var path string
+		if err := rows.Scan(&postUid, &path); err != nil {
+			return result, err
+		}
+		if _, exists := result[postUid]; !exists {
+			result[postUid] = path
+		}
+	}
+	return result, rows.Err()
+}
+
+func (r *NuboHomeRepository) GetCommentCountsBatch(postUids []uint) (map[uint]uint, error) {
+	result := make(map[uint]uint)
+	placeholders, args := uniqueUintArgs(postUids)
+	if len(args) == 0 {
+		return result, nil
+	}
+	args = append(args, models.CONTENT_REMOVED)
+	query := fmt.Sprintf("SELECT post_uid, COUNT(*) FROM %s%s WHERE post_uid IN (%s) AND status != ? GROUP BY post_uid",
+		configs.Env.Prefix, models.TABLE_COMMENT, placeholders)
+	rows, err := r.db.Query(query, args...)
+	if err != nil {
+		return result, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var postUid, count uint
+		if err := rows.Scan(&postUid, &count); err != nil {
+			return result, err
+		}
+		result[postUid] = count
+	}
+	return result, rows.Err()
+}
+
+func (r *NuboHomeRepository) GetWritersBatch(userUids []uint) (map[uint]models.BoardWriter, error) {
+	result := make(map[uint]models.BoardWriter)
+	placeholders, args := uniqueUintArgs(userUids)
+	if len(args) == 0 {
+		return result, nil
+	}
+	query := fmt.Sprintf("SELECT uid, name, profile, signature FROM %s%s WHERE uid IN (%s)",
+		configs.Env.Prefix, models.TABLE_USER, placeholders)
+	rows, err := r.db.Query(query, args...)
+	if err != nil {
+		return result, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var w models.BoardWriter
+		if err := rows.Scan(&w.UserUid, &w.Name, &w.Profile, &w.Signature); err != nil {
+			return result, err
+		}
+		result[w.UserUid] = w
+	}
+	return result, rows.Err()
 }

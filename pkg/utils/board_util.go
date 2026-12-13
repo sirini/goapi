@@ -196,9 +196,10 @@ func Sanitize(input string) string {
 	return policy.Sanitize(input)
 }
 
+var nonAlphaNumPattern = regexp.MustCompile(`[^\p{L}\d]`)
+
 // 순수한 문자(영어는 소문자), 숫자만 남기고 특수기호, 공백 등은 제거
 func Purify(input string) string {
-	re := regexp.MustCompile(`[^\p{L}\d]`)
-	result := re.ReplaceAllString(input, "")
+	result := nonAlphaNumPattern.ReplaceAllString(input, "")
 	return strings.ToLower(result)
 }

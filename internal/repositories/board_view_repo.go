@@ -188,57 +188,68 @@ func (r *NuboBoardViewRepository) GetAttachments(postUid uint) ([]models.BoardAt
 }
 
 // 게시글에 첨부된 이미지들 가져오기
+var allowedImageExtensions = map[string]bool{
+	".jpg":  true,
+	".jpeg": true,
+	".png":  true,
+	".gif":  true,
+	".bmp":  true,
+	".tiff": true,
+	".webp": true,
+}
+
+// 게시글에 첨부된 이미지들을 썸네일·EXIF·AI 설명과 함께 단일 LEFT JOIN으로 조회한다.
 func (r *NuboBoardViewRepository) GetAttachedImages(postUid uint) ([]models.BoardAttachedImage, error) {
 	items := make([]models.BoardAttachedImage, 0)
-	query := fmt.Sprintf("SELECT uid, path FROM %s%s WHERE post_uid = ?", configs.Env.Prefix, models.TABLE_FILE)
+	prefix := configs.Env.Prefix
+	query := fmt.Sprintf(`SELECT
+		f.uid, f.path,
+		COALESCE(ft.path, ''), COALESCE(ft.full_path, ''),
+		COALESCE(e.make, ''), COALESCE(e.model, ''), COALESCE(e.aperture, 0),
+		COALESCE(e.iso, 0), COALESCE(e.focal_length, 0), COALESCE(e.exposure, 0),
+		COALESCE(e.width, 0), COALESCE(e.height, 0), COALESCE(e.date, 0),
+		COALESCE(d.description, '')
+		FROM %s%s AS f
+		LEFT JOIN %s%s AS ft ON ft.file_uid = f.uid
+		LEFT JOIN %s%s AS e ON e.file_uid = f.uid
+		LEFT JOIN %s%s AS d ON d.file_uid = f.uid
+		WHERE f.post_uid = ?
+		ORDER BY f.uid ASC`,
+		prefix, models.TABLE_FILE,
+		prefix, models.TABLE_FILE_THUMB,
+		prefix, models.TABLE_EXIF,
+		prefix, models.TABLE_IMAGE_DESC)
 	rows, err := r.db.Query(query, postUid)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
+	seen := make(map[uint]struct{})
 	for rows.Next() {
-		var fileUid uint
-		var filePath string
-		err = rows.Scan(&fileUid, &filePath)
+		var item models.BoardAttachedImage
+		err = rows.Scan(
+			&item.File.Uid, &item.File.Path,
+			&item.Thumbnail.Small, &item.Thumbnail.Large,
+			&item.Exif.Make, &item.Exif.Model, &item.Exif.Aperture,
+			&item.Exif.ISO, &item.Exif.FocalLength, &item.Exif.Exposure,
+			&item.Exif.Width, &item.Exif.Height, &item.Exif.Date,
+			&item.Description,
+		)
 		if err != nil {
 			return nil, err
 		}
-
-		imageExtensions := map[string]bool{
-			".jpg":  true,
-			".jpeg": true,
-			".png":  true,
-			".gif":  true,
-			".bmp":  true,
-			".tiff": true,
-			".webp": true,
-		}
-		ext := filepath.Ext(filePath)
-		lowerExt := strings.ToLower(ext)
-		if !imageExtensions[lowerExt] {
+		if _, dup := seen[item.File.Uid]; dup {
 			continue
 		}
+		seen[item.File.Uid] = struct{}{}
 
-		imgSize := utils.GetFileSize(filePath)
-		if imgSize < 1 {
+		lowerExt := strings.ToLower(filepath.Ext(item.File.Path))
+		if !allowedImageExtensions[lowerExt] {
 			continue
 		}
-
-		thumb := r.GetThumbnailImage(fileUid)
-		exif := r.GetExif(fileUid)
-		desc := r.GetImageDescription(fileUid)
-		item := models.BoardAttachedImage{
-			File: models.BoardFile{
-				Uid:  fileUid,
-				Path: filePath,
-			},
-			Thumbnail: models.BoardThumbnail{
-				Small: thumb.Small,
-				Large: thumb.Large,
-			},
-			Exif:        exif,
-			Description: desc,
+		if utils.GetFileSize(item.File.Path) < 1 {
+			continue
 		}
 		items = append(items, item)
 	}
@@ -398,10 +409,16 @@ func (r *NuboBoardViewRepository) GetPostReactionState(postUid uint, userUid uin
 	return reactionState(count, reaction), nil
 }
 
-// 게시글에 등록된 해시태그들 가져오기
+// 게시글에 등록된 해시태그들을 단일 JOIN 쿼리로 가져온다.
 func (r *NuboBoardViewRepository) GetTags(postUid uint) []models.Pair {
 	items := make([]models.Pair, 0)
-	query := fmt.Sprintf("SELECT hashtag_uid FROM %s%s WHERE post_uid = ?", configs.Env.Prefix, models.TABLE_POST_HASHTAG)
+	prefix := configs.Env.Prefix
+	query := fmt.Sprintf(`SELECT h.uid, h.name
+		FROM %s%s AS ph
+		JOIN %s%s AS h ON h.uid = ph.hashtag_uid
+		WHERE ph.post_uid = ?`,
+		prefix, models.TABLE_POST_HASHTAG,
+		prefix, models.TABLE_HASHTAG)
 	rows, err := r.db.Query(query, postUid)
 	if err != nil {
 		return items
@@ -409,12 +426,10 @@ func (r *NuboBoardViewRepository) GetTags(postUid uint) []models.Pair {
 	defer rows.Close()
 
 	for rows.Next() {
-		item := models.Pair{}
-		err = rows.Scan(&item.Uid)
-		if err != nil {
+		var item models.Pair
+		if err := rows.Scan(&item.Uid, &item.Name); err != nil {
 			return items
 		}
-		item.Name = r.GetTagName(item.Uid)
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {

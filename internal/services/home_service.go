@@ -1,6 +1,8 @@
 package services
 
 import (
+	"sync"
+
 	"github.com/sirini/goapi/internal/repositories"
 	"github.com/sirini/goapi/pkg/models"
 )
@@ -49,6 +51,14 @@ func (s *NuboHomeService) GetLatestPosts(param models.HomePostParam) ([]models.B
 	if err != nil {
 		return nil, err
 	}
+	if len(posts) == 0 {
+		return items, nil
+	}
+
+	// 배치 조회를 지원하는 실제 DB 저장소에서는 N+1 쿼리를 6개의 병렬 IN 쿼리로 축소한다.
+	if batcher, ok := s.repos.Home.(repositories.HomeBatchEnricher); ok {
+		return s.enrichLatestPostsBatched(batcher, posts, param.UserUid), nil
+	}
 
 	for _, post := range posts {
 		settings := s.repos.Home.GetBoardBasicSettings(post.BoardUid)
@@ -75,29 +85,117 @@ func (s *NuboHomeService) GetLatestPosts(param models.HomePostParam) ([]models.B
 		item.Liked = s.repos.Board.CheckLikedPost(post.Uid, param.UserUid)
 		items = append(items, item)
 	}
-	// 홈 카드의 종류별 리액션 요약은 행마다 상관 서브쿼리 대신 uid 묶음으로 조회한다.
+
 	postUids := make([]uint, 0, len(items))
-	for _, item := range items {
-		postUids = append(postUids, item.Uid)
-	}
-	summaries, err := s.repos.Board.GetPostReactionSummaries(postUids, param.UserUid)
-	if err != nil {
-		return items, err
-	}
-	for i := range items {
-		state := summaries[items[i].Uid]
-		items[i].Reactions = state.Reactions
-		items[i].MyReaction = state.MyReaction
-	}
 	userUids := make([]uint, 0, len(items))
 	for _, item := range items {
+		postUids = append(postUids, item.Uid)
 		userUids = append(userUids, item.Writer.UserUid)
+	}
+	if summaries, err := s.repos.Board.GetPostReactionSummaries(postUids, param.UserUid); err == nil {
+		for i := range items {
+			state := summaries[items[i].Uid]
+			items[i].Reactions = state.Reactions
+			items[i].MyReaction = state.MyReaction
+		}
 	}
 	badges := loadFeaturedBadges(s.repos.Badge, userUids)
 	for i := range items {
 		items[i].Writer.Badges = badges[items[i].Writer.UserUid]
 	}
 	return items, nil
+}
+
+func (s *NuboHomeService) enrichLatestPostsBatched(
+	batcher repositories.HomeBatchEnricher,
+	posts []models.HomePostItem,
+	viewerUid uint,
+) []models.BoardHomePostItem {
+	boardUids := make([]uint, 0, len(posts))
+	categoryUids := make([]uint, 0, len(posts))
+	postUids := make([]uint, 0, len(posts))
+	userUids := make([]uint, 0, len(posts))
+	for _, p := range posts {
+		boardUids = append(boardUids, p.BoardUid)
+		categoryUids = append(categoryUids, p.CategoryUid)
+		postUids = append(postUids, p.Uid)
+		userUids = append(userUids, p.UserUid)
+	}
+
+	var (
+		boardMap    map[uint]models.BoardBasicSettingResult
+		categoryMap map[uint]models.Pair
+		coverMap    map[uint]string
+		commentMap  map[uint]uint
+		writerMap   map[uint]models.BoardWriter
+		summaries   map[uint]models.ReactionState
+		badges      map[uint][]models.UserBadge
+		wg          sync.WaitGroup
+	)
+
+	wg.Add(7)
+	go func() {
+		defer wg.Done()
+		boardMap, _ = batcher.GetBoardBasicSettingsBatch(boardUids)
+	}()
+	go func() {
+		defer wg.Done()
+		categoryMap, _ = batcher.GetCategoriesBatch(categoryUids)
+	}()
+	go func() {
+		defer wg.Done()
+		coverMap, _ = batcher.GetCoverImagesBatch(postUids)
+	}()
+	go func() {
+		defer wg.Done()
+		commentMap, _ = batcher.GetCommentCountsBatch(postUids)
+	}()
+	go func() {
+		defer wg.Done()
+		writerMap, _ = batcher.GetWritersBatch(userUids)
+	}()
+	go func() {
+		defer wg.Done()
+		summaries, _ = s.repos.Board.GetPostReactionSummaries(postUids, viewerUid)
+	}()
+	go func() {
+		defer wg.Done()
+		badges = loadFeaturedBadges(s.repos.Badge, userUids)
+	}()
+	wg.Wait()
+
+	items := make([]models.BoardHomePostItem, 0, len(posts))
+	for _, post := range posts {
+		settings, ok := boardMap[post.BoardUid]
+		if !ok || len(settings.Id) < 2 {
+			continue
+		}
+		writer := writerMap[post.UserUid]
+		writer.Badges = badges[writer.UserUid]
+		state := summaries[post.Uid]
+
+		item := models.BoardHomePostItem{}
+		item.Uid = post.Uid
+		item.Title = post.Title
+		item.Content = post.Content
+		item.Submitted = post.Submitted
+		item.Modified = post.Modified
+		item.Hit = post.Hit
+		item.Status = post.Status
+		item.Id = settings.Id
+		item.Type = settings.Type
+		item.UseCategory = settings.UseCategory
+		item.Category = categoryMap[post.CategoryUid]
+		item.Cover = coverMap[post.Uid]
+		item.Comment = commentMap[post.Uid]
+		item.Writer = writer
+		item.Reactions = state.Reactions
+		item.MyReaction = state.MyReaction
+		item.Like = state.Reactions.Like
+		item.Liked = state.MyReaction != nil && *state.MyReaction == models.REACTIONS.LIKE
+		items = append(items, item)
+	}
+	return items
 }
 
 // 사이드바 그룹/게시판들 목록 가져오기

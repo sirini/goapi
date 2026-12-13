@@ -301,20 +301,48 @@ func (s *NuboBoardService) GetListItem(param models.BoardListParam) (models.Boar
 	}
 
 	param.NoticeCount = uint(len(notices))
-	totalPostCount := s.repos.Board.GetTotalCount(param)
-	posts, err = s.repos.Board.FindPosts(param)
-	if err != nil {
-		return result, err
+	var (
+		totalPostCount uint
+		boardConfig    models.BoardConfig
+		blackList      []uint
+		isAdmin        bool
+		findErr        error
+		wg             sync.WaitGroup
+	)
+	wg.Add(5)
+	go func() {
+		defer wg.Done()
+		totalPostCount = s.repos.Board.GetTotalCount(param)
+	}()
+	go func() {
+		defer wg.Done()
+		posts, findErr = s.repos.Board.FindPosts(param)
+	}()
+	go func() {
+		defer wg.Done()
+		boardConfig = s.repos.Board.GetBoardConfig(param.BoardUid)
+	}()
+	go func() {
+		defer wg.Done()
+		blackList = s.repos.User.GetUserBlackList(param.UserUid)
+	}()
+	go func() {
+		defer wg.Done()
+		isAdmin = s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid)
+	}()
+	wg.Wait()
+	if findErr != nil {
+		return result, findErr
 	}
 	s.attachFeaturedBadges(notices, posts)
 
 	result = models.BoardListResult{
 		TotalPostCount: totalPostCount,
-		Config:         s.repos.Board.GetBoardConfig(param.BoardUid),
+		Config:         boardConfig,
 		Notices:        notices,
 		Posts:          posts,
-		BlackList:      s.repos.User.GetUserBlackList(param.UserUid),
-		IsAdmin:        s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid),
+		BlackList:      blackList,
+		IsAdmin:        isAdmin,
 	}
 	return result, nil
 }
@@ -384,23 +412,41 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 	post = postItems[0]
 
 	config := s.repos.Board.GetBoardConfig(param.BoardUid)
+	isAdmin := s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid)
 	result.Config = config
-	result.IsAdmin = s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid)
+	result.IsAdmin = isAdmin
 	result.Post = post
 	result.Files = make([]models.BoardAttachment, 0)
 	result.Images = make([]models.BoardAttachedImage, 0)
 
+	var (
+		files     []models.BoardAttachment
+		filesErr  error
+		images    []models.BoardAttachedImage
+		imagesErr error
+		mediaWg   sync.WaitGroup
+	)
 	if config.Level.Download <= userLv {
-		files, err := s.repos.BoardView.GetAttachments(param.PostUid)
-		if err != nil {
-			return result, err
-		}
-		result.Files = files
+		mediaWg.Add(1)
+		go func() {
+			defer mediaWg.Done()
+			files, filesErr = s.repos.BoardView.GetAttachments(param.PostUid)
+		}()
 	}
-
-	images, err := s.repos.BoardView.GetAttachedImages(param.PostUid)
-	if err != nil {
-		return result, err
+	mediaWg.Add(1)
+	go func() {
+		defer mediaWg.Done()
+		images, imagesErr = s.repos.BoardView.GetAttachedImages(param.PostUid)
+	}()
+	mediaWg.Wait()
+	if filesErr != nil {
+		return result, filesErr
+	}
+	if imagesErr != nil {
+		return result, imagesErr
+	}
+	if files != nil {
+		result.Files = files
 	}
 	result.Images = images
 
@@ -409,7 +455,6 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 	}
 
 	if post.Status == models.CONTENT_SECRET {
-		isAdmin := s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid)
 		isWriter := post.Writer.UserUid == param.UserUid
 
 		if !isAdmin && !isWriter {
@@ -420,11 +465,29 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 		}
 	}
 
-	result.Tags = s.repos.BoardView.GetTags(param.PostUid)
-	result.PrevPostUid = s.repos.BoardView.GetPrevPostUid(param.BoardUid, param.PostUid)
-	result.NextPostUid = s.repos.BoardView.GetNextPostUid(param.BoardUid, param.PostUid)
-	result.WriterPosts, _ = s.repos.BoardView.GetWriterLatestPost(post.Writer.UserUid, param.LatestLimit)
-	result.WriterComments, _ = s.repos.BoardView.GetWriterLatestComment(post.Writer.UserUid, param.LatestLimit)
+	var metaWg sync.WaitGroup
+	metaWg.Add(5)
+	go func() {
+		defer metaWg.Done()
+		result.Tags = s.repos.BoardView.GetTags(param.PostUid)
+	}()
+	go func() {
+		defer metaWg.Done()
+		result.PrevPostUid = s.repos.BoardView.GetPrevPostUid(param.BoardUid, param.PostUid)
+	}()
+	go func() {
+		defer metaWg.Done()
+		result.NextPostUid = s.repos.BoardView.GetNextPostUid(param.BoardUid, param.PostUid)
+	}()
+	go func() {
+		defer metaWg.Done()
+		result.WriterPosts, _ = s.repos.BoardView.GetWriterLatestPost(post.Writer.UserUid, param.LatestLimit)
+	}()
+	go func() {
+		defer metaWg.Done()
+		result.WriterComments, _ = s.repos.BoardView.GetWriterLatestComment(post.Writer.UserUid, param.LatestLimit)
+	}()
+	metaWg.Wait()
 	if err := applyPointChange(s.repos.User, models.UpdatePointParam{
 		UserUid:  param.UserUid,
 		BoardUid: param.BoardUid,
