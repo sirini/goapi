@@ -55,7 +55,17 @@ func AskImageDescription(ctx context.Context, path, model string) (ImageDescript
 	tc, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 
-	client := NewOpenAIClient(configs.Env.OpenaiKey, configs.Env.OpenaiBaseURL)
+	envHeaders := configs.ParseOpenAICustomHeaders(configs.Env.OpenaiCustomHeaders)
+	customHeaders := make([]models.AiCustomHeader, 0, len(envHeaders))
+	for _, h := range envHeaders {
+		customHeaders = append(customHeaders, models.AiCustomHeader{Key: h.Key, Value: h.Value})
+	}
+	client := NewOpenAIClientWithConfig(OpenAIClientConfig{
+		APIKey:             configs.Env.OpenaiKey,
+		BaseURL:            configs.Env.OpenaiBaseURL,
+		CustomHeaders:      customHeaders,
+		InsecureSkipVerify: configs.GetOpenAIInsecureSkipVerify(),
+	})
 	cc := openai.ChatCompletionNewParams{
 		Messages: []openai.ChatCompletionMessageParamUnion{
 			openai.UserMessage([]openai.ChatCompletionContentPartUnionParam{

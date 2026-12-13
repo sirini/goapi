@@ -25,6 +25,7 @@ func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 	if h.Ai != nil {
 		ai.Get("/settings", h.Ai.AdminSettingsLoadHandler)
 		ai.Put("/settings", h.Ai.AdminSettingsUpdateHandler)
+		ai.Post("/test", h.Ai.AdminTestConnectionHandler)
 	}
 	skin.Put("/setting", h.Admin.SkinSettingModifyHandler)
 	system.Post("/audit/review", securitylog.AuditReviewHandler)

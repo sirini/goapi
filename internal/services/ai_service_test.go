@@ -113,7 +113,7 @@ func TestAiAssistEnforcesBudgetAndChargesPointsOnSuccess(t *testing.T) {
 	}
 
 	called := 0
-	completer := func(_ context.Context, _, _, model string, req models.AiAssistRequest) (*models.AiAssistResponse, utils.AiCompletionTokens, error) {
+	completer := func(_ context.Context, _ utils.OpenAIClientConfig, model string, req models.AiAssistRequest) (*models.AiAssistResponse, utils.AiCompletionTokens, error) {
 		called++
 		return &models.AiAssistResponse{
 				Action: req.Action,
@@ -222,19 +222,32 @@ func TestUpdateAdminSettingsValidatesCompatibleEndpoint(t *testing.T) {
 	}
 
 	updated, err := svc.UpdateAdminSettings(models.AdminAiSettingsUpdateParam{
-		Enabled:             true,
-		BaseURL:             "https://llm.corp.internal/v1/",
-		Model:               "internal-qwen",
-		MonthlyBudgetUSD:    0,
-		DailyLimitPerUser:   0,
-		PointCosts:          models.AiPointCosts{Outline: 0, Review: 0, Polish: 0},
+		Enabled:            true,
+		Provider:           "custom",
+		BaseURL:            "https://llm.corp.internal/v1/",
+		Model:              "internal-qwen",
+		ReasoningEffort:    "medium",
+		CustomHeaders:      []models.AiCustomHeader{{Key: "X-Tenant", Value: "eng"}, {Key: "X-App", Value: "nubo"}},
+		InsecureSkipVerify: true,
+		MonthlyBudgetUSD:   0,
+		DailyLimitPerUser:  0,
+		PointCosts:         models.AiPointCosts{Outline: 0, Review: 0, Polish: 0},
 		ReactionRewardPoint: 2,
 		ReactionDailyLimit:  10,
 	})
 	if err != nil {
 		t.Fatalf("valid corporate OpenAI-compatible update failed: %v", err)
 	}
-	if updated.Config.BaseURL != "https://llm.corp.internal/v1" || updated.Config.Model != "internal-qwen" {
+	if updated.Config.BaseURL != "https://llm.corp.internal/v1" || updated.Config.Model != "internal-qwen" ||
+		updated.Config.ReasoningEffort != "medium" || !updated.Config.InsecureSkipVerify || len(updated.Config.CustomHeaders) != 2 {
 		t.Fatalf("unexpected saved config: %+v", updated.Config)
+	}
+
+	// Header injection must be rejected
+	if _, err := svc.UpdateAdminSettings(models.AdminAiSettingsUpdateParam{
+		Model:         "gpt-6-luna",
+		CustomHeaders: []models.AiCustomHeader{{Key: "X-Bad", Value: "ok\r\nEvil: 1"}},
+	}); err == nil {
+		t.Fatal("expected CRLF custom header injection to be rejected")
 	}
 }

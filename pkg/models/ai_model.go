@@ -115,18 +115,27 @@ type AiMonthlyUsageSummary struct {
 	TotalPointsSpent  int     `json:"totalPointsSpent"`
 }
 
+type AiCustomHeader struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
 type AdminAiSettingsConfig struct {
-	Enabled             bool         `json:"enabled"`
-	ApiKeyConfigured    bool         `json:"apiKeyConfigured"`
-	BaseURL             string       `json:"baseUrl"`
-	Model               string       `json:"model"`
-	MonthlyBudgetUSD    float64      `json:"monthlyBudgetUsd"`
-	InputCostPer1MUSD   float64      `json:"inputCostPer1mUsd"`
-	OutputCostPer1MUSD  float64      `json:"outputCostPer1mUsd"`
-	DailyLimitPerUser   int          `json:"dailyLimitPerUser"`
-	PointCosts          AiPointCosts `json:"pointCosts"`
-	ReactionRewardPoint int          `json:"reactionRewardPoint"`
-	ReactionDailyLimit  int          `json:"reactionDailyLimit"`
+	Enabled             bool             `json:"enabled"`
+	ApiKeyConfigured    bool             `json:"apiKeyConfigured"`
+	Provider            string           `json:"provider"`
+	BaseURL             string           `json:"baseUrl"`
+	Model               string           `json:"model"`
+	ReasoningEffort     string           `json:"reasoningEffort"`
+	CustomHeaders       []AiCustomHeader `json:"customHeaders"`
+	InsecureSkipVerify  bool             `json:"insecureSkipVerify"`
+	MonthlyBudgetUSD    float64          `json:"monthlyBudgetUsd"`
+	InputCostPer1MUSD   float64          `json:"inputCostPer1mUsd"`
+	OutputCostPer1MUSD  float64          `json:"outputCostPer1mUsd"`
+	DailyLimitPerUser   int              `json:"dailyLimitPerUser"`
+	PointCosts          AiPointCosts     `json:"pointCosts"`
+	ReactionRewardPoint int              `json:"reactionRewardPoint"`
+	ReactionDailyLimit  int              `json:"reactionDailyLimit"`
 }
 
 type AdminAiSettingsResult struct {
@@ -135,14 +144,26 @@ type AdminAiSettingsResult struct {
 }
 
 type AdminAiSettingsUpdateParam struct {
-	Enabled             bool         `json:"enabled"`
-	BaseURL             string       `json:"baseUrl"`
-	Model               string       `json:"model"`
-	MonthlyBudgetUSD    float64      `json:"monthlyBudgetUsd"`
-	InputCostPer1MUSD   float64      `json:"inputCostPer1mUsd"`
-	OutputCostPer1MUSD  float64      `json:"outputCostPer1mUsd"`
-	DailyLimitPerUser   int          `json:"dailyLimitPerUser"`
-	PointCosts          AiPointCosts `json:"pointCosts"`
-	ReactionRewardPoint int          `json:"reactionRewardPoint"`
-	ReactionDailyLimit  int          `json:"reactionDailyLimit"`
+	Enabled             bool             `json:"enabled"`
+	Provider            string           `json:"provider"`
+	BaseURL             string           `json:"baseUrl"`
+	Model               string           `json:"model"`
+	ReasoningEffort     string           `json:"reasoningEffort"`
+	CustomHeaders       []AiCustomHeader `json:"customHeaders"`
+	InsecureSkipVerify  bool             `json:"insecureSkipVerify"`
+	MonthlyBudgetUSD    float64          `json:"monthlyBudgetUsd"`
+	InputCostPer1MUSD   float64          `json:"inputCostPer1mUsd"`
+	OutputCostPer1MUSD  float64          `json:"outputCostPer1mUsd"`
+	DailyLimitPerUser   int              `json:"dailyLimitPerUser"`
+	PointCosts          AiPointCosts     `json:"pointCosts"`
+	ReactionRewardPoint int              `json:"reactionRewardPoint"`
+	ReactionDailyLimit  int              `json:"reactionDailyLimit"`
+}
+
+type AdminAiTestResult struct {
+	OK        bool   `json:"ok"`
+	Model     string `json:"model"`
+	LatencyMs int64  `json:"latencyMs"`
+	Reply     string `json:"reply"`
+	Error     string `json:"error"`
 }

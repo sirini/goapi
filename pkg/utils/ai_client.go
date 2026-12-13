@@ -2,9 +2,11 @@ package utils
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"html"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -31,11 +33,27 @@ type AiCompletionTokens struct {
 	OutputTokens uint64
 }
 
+type OpenAIClientConfig struct {
+	APIKey             string
+	BaseURL            string
+	ReasoningEffort    string
+	CustomHeaders      []models.AiCustomHeader
+	InsecureSkipVerify bool
+}
+
 // NewOpenAIClient는 공식 OpenAI API 또는 사내 OpenAI 호환 엔드포인트 클라이언트를 생성한다.
 func NewOpenAIClient(apiKey, baseURL string) openai.Client {
-	key := strings.TrimSpace(apiKey)
-	endpoint := strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	opts := make([]option.RequestOption, 0, 2)
+	return NewOpenAIClientWithConfig(OpenAIClientConfig{
+		APIKey:  apiKey,
+		BaseURL: baseURL,
+	})
+}
+
+// NewOpenAIClientWithConfig는 커스텀 헤더와 사내 자체 서명 SSL(verify=False) 옵션을 포함한 클라이언트를 생성한다.
+func NewOpenAIClientWithConfig(cfg OpenAIClientConfig) openai.Client {
+	key := strings.TrimSpace(cfg.APIKey)
+	endpoint := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
+	opts := make([]option.RequestOption, 0, 3+len(cfg.CustomHeaders))
 	if key == "" && endpoint != "" {
 		key = "nubo-compatible"
 	}
@@ -45,7 +63,58 @@ func NewOpenAIClient(apiKey, baseURL string) openai.Client {
 	if endpoint != "" {
 		opts = append(opts, option.WithBaseURL(endpoint))
 	}
+	for _, header := range cfg.CustomHeaders {
+		k := strings.TrimSpace(header.Key)
+		v := strings.TrimSpace(header.Value)
+		if k == "" || strings.ContainsAny(k+v, "\r\n") {
+			continue
+		}
+		opts = append(opts, option.WithHeader(k, v))
+	}
+	if cfg.InsecureSkipVerify {
+		var transport *http.Transport
+		if base, ok := http.DefaultTransport.(*http.Transport); ok {
+			transport = base.Clone()
+		} else {
+			transport = &http.Transport{}
+		}
+		if transport.TLSClientConfig == nil {
+			transport.TLSClientConfig = &tls.Config{}
+		} else {
+			transport.TLSClientConfig = transport.TLSClientConfig.Clone()
+		}
+		transport.TLSClientConfig.InsecureSkipVerify = true
+		opts = append(opts, option.WithHTTPClient(&http.Client{
+			Transport: transport,
+			Timeout:   aiWritingRequestTimeout,
+		}))
+	}
 	return openai.NewClient(opts...)
+}
+
+func applyReasoningEffort(cc *openai.ChatCompletionNewParams, effort string, baseURL string) {
+	switch strings.ToLower(strings.TrimSpace(effort)) {
+	case "none":
+		cc.ReasoningEffort = openai.ReasoningEffortNone
+	case "minimal":
+		cc.ReasoningEffort = openai.ReasoningEffortMinimal
+	case "low":
+		cc.ReasoningEffort = openai.ReasoningEffortLow
+	case "medium":
+		cc.ReasoningEffort = openai.ReasoningEffortMedium
+	case "high":
+		cc.ReasoningEffort = openai.ReasoningEffortHigh
+	case "xhigh":
+		cc.ReasoningEffort = openai.ReasoningEffortXhigh
+	case "max":
+		cc.ReasoningEffort = openai.ReasoningEffortMax
+	case "auto":
+		// 생략: reasoning_effort 파라미터를 지원하지 않는 호환 엔드포인트 안전 처리
+	default:
+		if strings.TrimSpace(baseURL) == "" {
+			cc.ReasoningEffort = openai.ReasoningEffortNone
+		}
+	}
 }
 
 // StripHTMLForAI는 에디터 HTML에서 불필요한 태그를 제거해 토큰 낭비를 줄이고 읽기 좋은 평문을 만든다.
@@ -184,7 +253,8 @@ func describeAiTone(tone string, en bool) string {
 // RunAiWritingAssist는 OpenAI 또는 OpenAI 호환 API를 호출해 구조화된 글쓰기 보조 결과를 반환한다.
 func RunAiWritingAssist(
 	ctx context.Context,
-	apiKey, baseURL, model string,
+	clientCfg OpenAIClientConfig,
+	model string,
 	req models.AiAssistRequest,
 ) (*models.AiAssistResponse, AiCompletionTokens, error) {
 	systemPrompt, userPrompt, maxTokens, err := buildAiWritingPrompts(req)
@@ -195,7 +265,7 @@ func RunAiWritingAssist(
 	tc, cancel := context.WithTimeout(ctx, aiWritingRequestTimeout)
 	defer cancel()
 
-	client := NewOpenAIClient(apiKey, baseURL)
+	client := NewOpenAIClientWithConfig(clientCfg)
 	cc := openai.ChatCompletionNewParams{
 		Messages: []openai.ChatCompletionMessageParamUnion{
 			openai.SystemMessage(systemPrompt),
@@ -204,9 +274,7 @@ func RunAiWritingAssist(
 		Model:               model,
 		MaxCompletionTokens: openai.Int(maxTokens),
 	}
-	if strings.TrimSpace(baseURL) == "" {
-		cc.ReasoningEffort = openai.ReasoningEffortNone
-	}
+	applyReasoningEffort(&cc, clientCfg.ReasoningEffort, clientCfg.BaseURL)
 
 	resp, err := client.Chat.Completions.New(tc, cc)
 	if err != nil {
@@ -231,6 +299,48 @@ func RunAiWritingAssist(
 		return nil, tokens, err
 	}
 	return out, tokens, nil
+}
+
+// TestAiConnection은 관리자 화면에서 현재 엔드포인트·헤더·SSL·모델 조합을 즉시 점검한다.
+func TestAiConnection(ctx context.Context, clientCfg OpenAIClientConfig, model string) models.AdminAiTestResult {
+	started := time.Now()
+	tc, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	client := NewOpenAIClientWithConfig(clientCfg)
+	cc := openai.ChatCompletionNewParams{
+		Messages: []openai.ChatCompletionMessageParamUnion{
+			openai.UserMessage("Reply with OK."),
+		},
+		Model:               model,
+		MaxCompletionTokens: openai.Int(16),
+	}
+	applyReasoningEffort(&cc, clientCfg.ReasoningEffort, clientCfg.BaseURL)
+
+	resp, err := client.Chat.Completions.New(tc, cc)
+	latency := time.Since(started).Milliseconds()
+	if err != nil {
+		return models.AdminAiTestResult{
+			OK:        false,
+			Model:     model,
+			LatencyMs: latency,
+			Error:     err.Error(),
+		}
+	}
+	reply := ""
+	if len(resp.Choices) > 0 {
+		reply = strings.TrimSpace(resp.Choices[0].Message.Content)
+	}
+	respModel := resp.Model
+	if respModel == "" {
+		respModel = model
+	}
+	return models.AdminAiTestResult{
+		OK:        true,
+		Model:     respModel,
+		LatencyMs: latency,
+		Reply:     reply,
+	}
 }
 
 func parseAiAssistJSON(action, model, raw string) (*models.AiAssistResponse, error) {

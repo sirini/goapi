@@ -1,6 +1,10 @@
 package utils
 
 import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -46,5 +50,49 @@ func TestParseAiAssistJSONHandlesOutlineAndReview(t *testing.T) {
 	}
 	if reviewOut.Review == nil || len(reviewOut.Review.SpellingFixes) != 1 || reviewOut.Review.SpellingFixes[0].Suggestion != "돼서" {
 		t.Fatalf("unexpected review output: %+v", reviewOut.Review)
+	}
+}
+
+func TestOpenAICompatibleClientSupportsSelfSignedTLSAndCustomHeaders(t *testing.T) {
+	var receivedTenant, receivedApp, receivedEffort string
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		receivedTenant = r.Header.Get("X-Corp-Tenant")
+		receivedApp = r.Header.Get("X-App-Id")
+		var payload map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&payload)
+		if v, ok := payload["reasoning_effort"].(string); ok {
+			receivedEffort = v
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"chatcmpl-1","object":"chat.completion","model":"corp-llm","choices":[{"index":0,"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2}}`))
+	}))
+	defer server.Close()
+
+	// Without InsecureSkipVerify, self-signed TLS must fail.
+	strictRes := TestAiConnection(context.Background(), OpenAIClientConfig{
+		APIKey:             "corp-key",
+		BaseURL:            server.URL + "/v1",
+		InsecureSkipVerify: false,
+	}, "corp-llm")
+	if strictRes.OK {
+		t.Fatal("expected strict TLS check to reject self-signed certificate")
+	}
+
+	// With InsecureSkipVerify + CustomHeaders + ReasoningEffort, connection succeeds cleanly.
+	corpRes := TestAiConnection(context.Background(), OpenAIClientConfig{
+		APIKey:          "corp-key",
+		BaseURL:         server.URL + "/v1",
+		ReasoningEffort: "low",
+		CustomHeaders: []models.AiCustomHeader{
+			{Key: "X-Corp-Tenant", Value: "rnd-team"},
+			{Key: "X-App-Id", Value: "nubo-intranet"},
+		},
+		InsecureSkipVerify: true,
+	}, "corp-llm")
+	if !corpRes.OK || corpRes.Reply != "OK" {
+		t.Fatalf("expected corporate self-signed TLS connection to succeed, got: %+v", corpRes)
+	}
+	if receivedTenant != "rnd-team" || receivedApp != "nubo-intranet" || receivedEffort != "low" {
+		t.Fatalf("headers/effort mismatch: tenant=%q app=%q effort=%q", receivedTenant, receivedApp, receivedEffort)
 	}
 }

@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -19,8 +20,12 @@ import (
 
 const (
 	settingAiEnabled             = "ai.enabled"
+	settingAiProvider            = "ai.provider"
 	settingAiBaseURL             = "ai.base_url"
 	settingAiModel               = "ai.model"
+	settingAiReasoningEffort     = "ai.reasoning_effort"
+	settingAiCustomHeaders       = "ai.custom_headers"
+	settingAiInsecureSkipVerify  = "ai.insecure_skip_verify"
 	settingAiMonthlyBudgetUSD    = "ai.monthly_budget_usd"
 	settingAiInputCostPer1M      = "ai.input_cost_per_1m_usd"
 	settingAiOutputCostPer1M     = "ai.output_cost_per_1m_usd"
@@ -40,7 +45,7 @@ var (
 	ErrAiInvalidRequest    = errors.New("invalid ai assist request")
 )
 
-type AiCompleter func(ctx context.Context, apiKey, baseURL, model string, req models.AiAssistRequest) (*models.AiAssistResponse, utils.AiCompletionTokens, error)
+type AiCompleter func(ctx context.Context, clientCfg utils.OpenAIClientConfig, model string, req models.AiAssistRequest) (*models.AiAssistResponse, utils.AiCompletionTokens, error)
 
 type AiService interface {
 	GetEffectiveConfig() configs.AiWritingConfig
@@ -48,6 +53,7 @@ type AiService interface {
 	Assist(ctx context.Context, userUid uint, req models.AiAssistRequest) (models.AiAssistResponse, error)
 	GetAdminSettings() (models.AdminAiSettingsResult, error)
 	UpdateAdminSettings(param models.AdminAiSettingsUpdateParam) (models.AdminAiSettingsResult, error)
+	TestAdminConnection(ctx context.Context, param models.AdminAiSettingsUpdateParam) models.AdminAiTestResult
 	RewardPostReaction(userUid, boardUid, writerUid uint, hadPreviousRow bool) int
 }
 
@@ -89,11 +95,25 @@ func (s *NuboAiService) GetEffectiveConfig() configs.AiWritingConfig {
 			cfg.Enabled = parsed
 		}
 	}
+	if raw, ok := values[settingAiProvider]; ok && strings.TrimSpace(raw) != "" {
+		cfg.Provider = strings.ToLower(strings.TrimSpace(raw))
+	}
 	if raw, ok := values[settingAiBaseURL]; ok {
 		cfg.BaseURL = strings.TrimSpace(raw)
 	}
 	if raw, ok := values[settingAiModel]; ok && strings.TrimSpace(raw) != "" {
 		cfg.Model = strings.TrimSpace(raw)
+	}
+	if raw, ok := values[settingAiReasoningEffort]; ok {
+		cfg.ReasoningEffort = strings.ToLower(strings.TrimSpace(raw))
+	}
+	if raw, ok := values[settingAiCustomHeaders]; ok {
+		cfg.CustomHeaders = configs.ParseOpenAICustomHeaders(raw)
+	}
+	if raw, ok := values[settingAiInsecureSkipVerify]; ok {
+		if parsed, err := strconv.ParseBool(strings.TrimSpace(raw)); err == nil {
+			cfg.InsecureSkipVerify = parsed
+		}
 	}
 	if raw, ok := values[settingAiMonthlyBudgetUSD]; ok {
 		if parsed, err := strconv.ParseFloat(strings.TrimSpace(raw), 64); err == nil && parsed >= 0 {
@@ -250,6 +270,14 @@ func (s *NuboAiService) GetEditorStatus(userUid uint) (models.AiEditorStatus, er
 	return status, nil
 }
 
+func toModelHeaders(in []configs.CustomHeader) []models.AiCustomHeader {
+	out := make([]models.AiCustomHeader, 0, len(in))
+	for _, h := range in {
+		out = append(out, models.AiCustomHeader{Key: h.Key, Value: h.Value})
+	}
+	return out
+}
+
 func (s *NuboAiService) Assist(ctx context.Context, userUid uint, req models.AiAssistRequest) (models.AiAssistResponse, error) {
 	if userUid < 1 {
 		return models.AiAssistResponse{}, ErrAiInvalidRequest
@@ -293,7 +321,13 @@ func (s *NuboAiService) Assist(ctx context.Context, userUid uint, req models.AiA
 		return models.AiAssistResponse{}, ErrAiInsufficientPoint
 	}
 
-	result, tokens, err := s.complete(ctx, configs.Env.OpenaiKey, cfg.BaseURL, cfg.Model, req)
+	result, tokens, err := s.complete(ctx, utils.OpenAIClientConfig{
+		APIKey:             configs.Env.OpenaiKey,
+		BaseURL:            cfg.BaseURL,
+		ReasoningEffort:    cfg.ReasoningEffort,
+		CustomHeaders:      toModelHeaders(cfg.CustomHeaders),
+		InsecureSkipVerify: cfg.InsecureSkipVerify,
+	}, cfg.Model, req)
 	if err != nil {
 		return models.AiAssistResponse{}, err
 	}
@@ -355,12 +389,17 @@ func (s *NuboAiService) GetAdminSettings() (models.AdminAiSettingsResult, error)
 	if err != nil {
 		return models.AdminAiSettingsResult{}, err
 	}
+	headers := toModelHeaders(cfg.CustomHeaders)
 	return models.AdminAiSettingsResult{
 		Config: models.AdminAiSettingsConfig{
 			Enabled:            cfg.Enabled,
 			ApiKeyConfigured:   strings.TrimSpace(configs.Env.OpenaiKey) != "",
+			Provider:           cfg.Provider,
 			BaseURL:            cfg.BaseURL,
 			Model:              cfg.Model,
+			ReasoningEffort:    cfg.ReasoningEffort,
+			CustomHeaders:      headers,
+			InsecureSkipVerify: cfg.InsecureSkipVerify,
 			MonthlyBudgetUSD:   cfg.MonthlyBudgetUSD,
 			InputCostPer1MUSD:  cfg.InputCostPer1MUSD,
 			OutputCostPer1MUSD: cfg.OutputCostPer1MUSD,
@@ -377,6 +416,54 @@ func (s *NuboAiService) GetAdminSettings() (models.AdminAiSettingsResult, error)
 	}, nil
 }
 
+func sanitizeAndValidateCustomHeaders(headers []models.AiCustomHeader) ([]models.AiCustomHeader, error) {
+	cleaned := make([]models.AiCustomHeader, 0, len(headers))
+	for _, h := range headers {
+		k := strings.TrimSpace(h.Key)
+		v := strings.TrimSpace(h.Value)
+		if k == "" && v == "" {
+			continue
+		}
+		if k == "" {
+			return nil, fmt.Errorf("custom header key cannot be empty")
+		}
+		if strings.ContainsAny(k+v, "\r\n") {
+			return nil, fmt.Errorf("custom header must not contain newline characters")
+		}
+		lower := strings.ToLower(k)
+		if lower == "host" || lower == "content-length" || lower == "transfer-encoding" {
+			return nil, fmt.Errorf("forbidden custom header: %s", k)
+		}
+		cleaned = append(cleaned, models.AiCustomHeader{Key: k, Value: v})
+		if len(cleaned) > 16 {
+			return nil, fmt.Errorf("too many custom headers (max 16)")
+		}
+	}
+	return cleaned, nil
+}
+
+func validateReasoningEffort(raw string) (string, error) {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	switch v {
+	case "", "auto", "none", "minimal", "low", "medium", "high", "xhigh", "max":
+		return v, nil
+	default:
+		return "", fmt.Errorf("invalid reasoning effort: %s", raw)
+	}
+}
+
+func normalizeProvider(raw string, baseURL string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "openai", "openrouter", "gemini", "anthropic", "ollama", "custom":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		if strings.TrimSpace(baseURL) != "" {
+			return "custom"
+		}
+		return "openai"
+	}
+}
+
 func (s *NuboAiService) UpdateAdminSettings(param models.AdminAiSettingsUpdateParam) (models.AdminAiSettingsResult, error) {
 	baseURL := strings.TrimSpace(param.BaseURL)
 	if baseURL != "" {
@@ -390,6 +477,20 @@ func (s *NuboAiService) UpdateAdminSettings(param models.AdminAiSettingsUpdatePa
 	if model == "" {
 		model = "gpt-6-luna"
 	}
+	effort, err := validateReasoningEffort(param.ReasoningEffort)
+	if err != nil {
+		return models.AdminAiSettingsResult{}, err
+	}
+	headers, err := sanitizeAndValidateCustomHeaders(param.CustomHeaders)
+	if err != nil {
+		return models.AdminAiSettingsResult{}, err
+	}
+	headersJSON, err := json.Marshal(headers)
+	if err != nil {
+		return models.AdminAiSettingsResult{}, err
+	}
+	provider := normalizeProvider(param.Provider, baseURL)
+
 	if param.MonthlyBudgetUSD < 0 || param.InputCostPer1MUSD < 0 || param.OutputCostPer1MUSD < 0 {
 		return models.AdminAiSettingsResult{}, fmt.Errorf("budget and token cost must be non-negative")
 	}
@@ -408,8 +509,12 @@ func (s *NuboAiService) UpdateAdminSettings(param models.AdminAiSettingsUpdatePa
 
 	updates := map[string]string{
 		settingAiEnabled:             strconv.FormatBool(param.Enabled),
+		settingAiProvider:            provider,
 		settingAiBaseURL:             baseURL,
 		settingAiModel:               model,
+		settingAiReasoningEffort:     effort,
+		settingAiCustomHeaders:       string(headersJSON),
+		settingAiInsecureSkipVerify:  strconv.FormatBool(param.InsecureSkipVerify),
 		settingAiMonthlyBudgetUSD:    strconv.FormatFloat(param.MonthlyBudgetUSD, 'f', 4, 64),
 		settingAiInputCostPer1M:      strconv.FormatFloat(param.InputCostPer1MUSD, 'f', 4, 64),
 		settingAiOutputCostPer1M:     strconv.FormatFloat(param.OutputCostPer1MUSD, 'f', 4, 64),
@@ -424,6 +529,39 @@ func (s *NuboAiService) UpdateAdminSettings(param models.AdminAiSettingsUpdatePa
 		return models.AdminAiSettingsResult{}, err
 	}
 	return s.GetAdminSettings()
+}
+
+func (s *NuboAiService) TestAdminConnection(ctx context.Context, param models.AdminAiSettingsUpdateParam) models.AdminAiTestResult {
+	baseURL := strings.TrimSpace(param.BaseURL)
+	if baseURL != "" {
+		parsed, err := url.Parse(baseURL)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+			return models.AdminAiTestResult{OK: false, Error: "invalid base URL"}
+		}
+		baseURL = strings.TrimRight(baseURL, "/")
+	}
+	headers, err := sanitizeAndValidateCustomHeaders(param.CustomHeaders)
+	if err != nil {
+		return models.AdminAiTestResult{OK: false, Error: err.Error()}
+	}
+	effort, err := validateReasoningEffort(param.ReasoningEffort)
+	if err != nil {
+		return models.AdminAiTestResult{OK: false, Error: err.Error()}
+	}
+	model := strings.TrimSpace(param.Model)
+	if model == "" {
+		model = "gpt-6-luna"
+	}
+	if !configs.HasOpenAIProviderConfigured(baseURL) {
+		return models.AdminAiTestResult{OK: false, Model: model, Error: "OPENAI_API_KEY or Base URL is required"}
+	}
+	return utils.TestAiConnection(ctx, utils.OpenAIClientConfig{
+		APIKey:             configs.Env.OpenaiKey,
+		BaseURL:            baseURL,
+		ReasoningEffort:    effort,
+		CustomHeaders:      headers,
+		InsecureSkipVerify: param.InsecureSkipVerify,
+	}, model)
 }
 
 // RewardPostReaction는 타인의 게시글에 최초로 리액션을 남긴 사용자에게 일일 한도 내에서 포인트를 적립한다.

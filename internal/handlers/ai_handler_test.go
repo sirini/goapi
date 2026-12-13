@@ -34,6 +34,9 @@ func (s stubAiService) GetAdminSettings() (models.AdminAiSettingsResult, error) 
 func (s stubAiService) UpdateAdminSettings(models.AdminAiSettingsUpdateParam) (models.AdminAiSettingsResult, error) {
 	return models.AdminAiSettingsResult{}, nil
 }
+func (s stubAiService) TestAdminConnection(context.Context, models.AdminAiSettingsUpdateParam) models.AdminAiTestResult {
+	return models.AdminAiTestResult{OK: true, Model: "gpt-6-luna", Reply: "OK"}
+}
 func (s stubAiService) RewardPostReaction(uint, uint, uint, bool) int { return 0 }
 
 func TestEditorAssistHandlerMapsSemanticErrorCodes(t *testing.T) {

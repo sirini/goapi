@@ -1,6 +1,7 @@
 package configs
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strconv"
@@ -8,6 +9,11 @@ import (
 
 	"github.com/joho/godotenv"
 )
+
+type CustomHeader struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
 
 type Config struct {
 	TrustedProxyCIDRs   string
@@ -61,6 +67,9 @@ type Config struct {
 	OAuthKakaoSecret         string
 	OpenaiKey                string
 	OpenaiBaseURL            string
+	OpenaiProvider           string
+	OpenaiCustomHeaders      string
+	OpenaiInsecureSkipVerify string
 	FirebaseProjectID        string
 	FirebaseCredentialsFile  string
 	ImageDescription         ImageDescriptionEnv
@@ -77,6 +86,7 @@ type ImageDescriptionEnv struct {
 type AiWritingEnv struct {
 	Enabled             string
 	Model               string
+	ReasoningEffort     string
 	MonthlyBudgetUSD    string
 	InputCostPer1MUSD   string
 	OutputCostPer1MUSD  string
@@ -90,8 +100,12 @@ type AiWritingEnv struct {
 
 type AiWritingConfig struct {
 	Enabled             bool
+	Provider            string
 	BaseURL             string
 	Model               string
+	ReasoningEffort     string
+	CustomHeaders       []CustomHeader
+	InsecureSkipVerify  bool
 	MonthlyBudgetUSD    float64
 	InputCostPer1MUSD   float64
 	OutputCostPer1MUSD  float64
@@ -151,6 +165,66 @@ func HasOpenAIProviderConfigured(baseURLOverride string) bool {
 	return strings.TrimSpace(Env.OpenaiBaseURL) != ""
 }
 
+// ParseOpenAICustomHeaders는 JSON 배열/객체 또는 "Key: Value" 형식 문자열을 헤더 목록으로 파싱한다.
+func ParseOpenAICustomHeaders(raw string) []CustomHeader {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return []CustomHeader{}
+	}
+	var list []CustomHeader
+	if strings.HasPrefix(trimmed, "[") {
+		if err := json.Unmarshal([]byte(trimmed), &list); err == nil {
+			return normalizeCustomHeaders(list)
+		}
+	}
+	if strings.HasPrefix(trimmed, "{") {
+		var mapped map[string]string
+		if err := json.Unmarshal([]byte(trimmed), &mapped); err == nil {
+			out := make([]CustomHeader, 0, len(mapped))
+			for k, v := range mapped {
+				out = append(out, CustomHeader{Key: k, Value: v})
+			}
+			return normalizeCustomHeaders(out)
+		}
+	}
+	parts := strings.FieldsFunc(trimmed, func(r rune) bool {
+		return r == '\n' || r == '\r' || r == ';'
+	})
+	out := make([]CustomHeader, 0, len(parts))
+	for _, part := range parts {
+		idx := strings.Index(part, ":")
+		if idx <= 0 {
+			continue
+		}
+		out = append(out, CustomHeader{
+			Key:   strings.TrimSpace(part[:idx]),
+			Value: strings.TrimSpace(part[idx+1:]),
+		})
+	}
+	return normalizeCustomHeaders(out)
+}
+
+func normalizeCustomHeaders(in []CustomHeader) []CustomHeader {
+	out := make([]CustomHeader, 0, len(in))
+	for _, h := range in {
+		k := strings.TrimSpace(h.Key)
+		v := strings.TrimSpace(h.Value)
+		if k == "" {
+			continue
+		}
+		out = append(out, CustomHeader{Key: k, Value: v})
+	}
+	return out
+}
+
+func GetOpenAIInsecureSkipVerify() bool {
+	parsed, err := strconv.ParseBool(strings.TrimSpace(Env.OpenaiInsecureSkipVerify))
+	if err != nil {
+		return false
+	}
+	return parsed
+}
+
 // GetAiWritingDefaultConfig는 환경 변수 기준 AI 글쓰기 어시스턴트 기본 정책을 반환한다.
 func GetAiWritingDefaultConfig() AiWritingConfig {
 	enabled, err := strconv.ParseBool(strings.TrimSpace(Env.AiWriting.Enabled))
@@ -161,13 +235,25 @@ func GetAiWritingDefaultConfig() AiWritingConfig {
 	if model == "" {
 		model = "gpt-6-luna"
 	}
+	provider := strings.ToLower(strings.TrimSpace(Env.OpenaiProvider))
+	if provider == "" {
+		if strings.TrimSpace(Env.OpenaiBaseURL) != "" {
+			provider = "custom"
+		} else {
+			provider = "openai"
+		}
+	}
 	return AiWritingConfig{
 		Enabled:             enabled,
+		Provider:            provider,
 		BaseURL:             strings.TrimSpace(Env.OpenaiBaseURL),
 		Model:               model,
+		ReasoningEffort:     strings.ToLower(strings.TrimSpace(Env.AiWriting.ReasoningEffort)),
+		CustomHeaders:       ParseOpenAICustomHeaders(Env.OpenaiCustomHeaders),
+		InsecureSkipVerify:  GetOpenAIInsecureSkipVerify(),
 		MonthlyBudgetUSD:    parseNonNegativeFloat(Env.AiWriting.MonthlyBudgetUSD, 0),
-		InputCostPer1MUSD:   parseNonNegativeFloat(Env.AiWriting.InputCostPer1MUSD, 0.15),
-		OutputCostPer1MUSD:  parseNonNegativeFloat(Env.AiWriting.OutputCostPer1MUSD, 0.60),
+		InputCostPer1MUSD:   parseNonNegativeFloat(Env.AiWriting.InputCostPer1MUSD, 0.10),
+		OutputCostPer1MUSD:  parseNonNegativeFloat(Env.AiWriting.OutputCostPer1MUSD, 0.50),
 		DailyLimitPerUser:   parseBoundedInt(Env.AiWriting.DailyLimitPerUser, 20, 0, 1000),
 		PointCostOutline:    parseBoundedInt(Env.AiWriting.PointCostOutline, 10, 0, 10000),
 		PointCostReview:     parseBoundedInt(Env.AiWriting.PointCostReview, 15, 0, 10000),
@@ -279,6 +365,9 @@ func LoadConfig() error {
 		OAuthKakaoSecret:         getEnv("OAUTH_KAKAO_SECRET", ""),
 		OpenaiKey:                getEnv("OPENAI_API_KEY", ""),
 		OpenaiBaseURL:            getEnv("OPENAI_BASE_URL", ""),
+		OpenaiProvider:           getEnv("OPENAI_PROVIDER", ""),
+		OpenaiCustomHeaders:      getEnv("OPENAI_CUSTOM_HEADERS", ""),
+		OpenaiInsecureSkipVerify: getEnv("OPENAI_INSECURE_SKIP_VERIFY", "false"),
 		FirebaseProjectID:        getEnv("FIREBASE_PROJECT_ID", ""),
 		FirebaseCredentialsFile:  getEnv("FIREBASE_CREDENTIALS_FILE", ""),
 		ImageDescription: ImageDescriptionEnv{
@@ -290,9 +379,10 @@ func LoadConfig() error {
 		AiWriting: AiWritingEnv{
 			Enabled:             getEnv("AI_WRITING_ENABLED", "false"),
 			Model:               getEnv("AI_WRITING_MODEL", "gpt-6-luna"),
+			ReasoningEffort:     getEnv("AI_REASONING_EFFORT", ""),
 			MonthlyBudgetUSD:    getEnv("AI_MONTHLY_BUDGET_USD", "0"),
-			InputCostPer1MUSD:   getEnv("AI_INPUT_COST_PER_1M_USD", "0.15"),
-			OutputCostPer1MUSD:  getEnv("AI_OUTPUT_COST_PER_1M_USD", "0.60"),
+			InputCostPer1MUSD:   getEnv("AI_INPUT_COST_PER_1M_USD", "0.10"),
+			OutputCostPer1MUSD:  getEnv("AI_OUTPUT_COST_PER_1M_USD", "0.50"),
 			DailyLimitPerUser:   getEnv("AI_DAILY_LIMIT_PER_USER", "20"),
 			PointCostOutline:    getEnv("AI_POINT_COST_OUTLINE", "10"),
 			PointCostReview:     getEnv("AI_POINT_COST_REVIEW", "15"),

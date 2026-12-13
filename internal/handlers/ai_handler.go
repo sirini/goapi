@@ -14,6 +14,7 @@ type AiHandler interface {
 	EditorAssistHandler(c fiber.Ctx) error
 	AdminSettingsLoadHandler(c fiber.Ctx) error
 	AdminSettingsUpdateHandler(c fiber.Ctx) error
+	AdminTestConnectionHandler(c fiber.Ctx) error
 }
 
 type NuboAiHandler struct {
@@ -80,5 +81,15 @@ func (h *NuboAiHandler) AdminSettingsUpdateHandler(c fiber.Ctx) error {
 	if err != nil {
 		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
 	}
+	return utils.Ok(c, result)
+}
+
+// 관리자 화면에서 현재 AI 제공자·헤더·SSL·모델 연결 상태를 즉시 테스트한다.
+func (h *NuboAiHandler) AdminTestConnectionHandler(c fiber.Ctx) error {
+	var param models.AdminAiSettingsUpdateParam
+	if err := c.Bind().Body(&param); err != nil {
+		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+	}
+	result := h.service.Ai.TestAdminConnection(c.Context(), param)
 	return utils.Ok(c, result)
 }
