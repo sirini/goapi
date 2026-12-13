@@ -63,6 +63,9 @@ const (
 	POINT_ACTION_WRITE
 	POINT_ACTION_COMMENT
 	POINT_ACTION_DOWNLOAD
+	POINT_ACTION_REACTION
+	POINT_ACTION_AI_ASSIST
+	POINT_ACTION_HELPFUL
 )
 
 // 포인트 변경 액션 이름 반환
@@ -74,6 +77,12 @@ func (pa PointAction) String() string {
 		return "comment"
 	case POINT_ACTION_DOWNLOAD:
 		return "download"
+	case POINT_ACTION_REACTION:
+		return "reaction"
+	case POINT_ACTION_AI_ASSIST:
+		return "ai_assist"
+	case POINT_ACTION_HELPFUL:
+		return "helpful"
 	default:
 		return "view"
 	}

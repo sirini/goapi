@@ -415,9 +415,9 @@ func applyPointChangeTx(tx *sql.Tx, param models.UpdatePointParam) error {
 		return ErrInsufficientPoint
 	}
 
-	query = fmt.Sprintf(`INSERT INTO %s%s (user_uid, board_uid, action, point)
-		VALUES (?, ?, ?, ?)`, configs.Env.Prefix, models.TABLE_POINT_HISTORY)
-	_, err = tx.Exec(query, param.UserUid, param.BoardUid, uint(param.Action), param.Point)
+	query = fmt.Sprintf(`INSERT INTO %s%s (user_uid, board_uid, action, point, created)
+		VALUES (?, ?, ?, ?, ?)`, configs.Env.Prefix, models.TABLE_POINT_HISTORY)
+	_, err = tx.Exec(query, param.UserUid, param.BoardUid, uint(param.Action), param.Point, uint64(time.Now().UnixMilli()))
 	return err
 }
 

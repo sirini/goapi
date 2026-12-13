@@ -5,6 +5,7 @@ import "database/sql"
 // 모든 리포지토리들을 관리
 type Repository struct {
 	Admin         AdminRepository
+	Ai            AiRepository
 	Auth          AuthRepository
 	Badge         BadgeRepository
 	Board         BoardRepository
@@ -16,6 +17,7 @@ type Repository struct {
 	MailCampaign  MailCampaignRepository
 	MailDelivery  MailDeliveryRepository
 	SignupInvite  SignupInviteRepository
+	SiteSetting   SiteSettingRepository
 	Noti          NotiRepository
 	OAuthIdentity OAuthIdentityRepository
 	Push          PushRepository
@@ -29,6 +31,7 @@ func NewRepository(db *sql.DB) *Repository {
 	board := NewNuboBoardRepository(db)
 	return &Repository{
 		Admin:         NewNuboAdminRepository(db),
+		Ai:            NewNuboAiRepository(db),
 		Auth:          NewNuboAuthRepository(db),
 		Badge:         NewNuboBadgeRepository(db),
 		Board:         board,
@@ -40,6 +43,7 @@ func NewRepository(db *sql.DB) *Repository {
 		MailCampaign:  NewNuboMailCampaignRepository(db),
 		MailDelivery:  NewNuboMailDeliveryRepository(db),
 		SignupInvite:  NewNuboSignupInviteRepository(db),
+		SiteSetting:   NewNuboSiteSettingRepository(db),
 		Noti:          NewNuboNotiRepository(db),
 		OAuthIdentity: NewNuboOAuthIdentityRepository(db),
 		Push:          NewNuboPushRepository(db),

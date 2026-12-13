@@ -21,6 +21,11 @@ func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 	user := admin.Group("/user")
 	skin := admin.Group("/skin")
 	system := admin.Group("/system")
+	ai := admin.Group("/ai")
+	if h.Ai != nil {
+		ai.Get("/settings", h.Ai.AdminSettingsLoadHandler)
+		ai.Put("/settings", h.Ai.AdminSettingsUpdateHandler)
+	}
 	skin.Put("/setting", h.Admin.SkinSettingModifyHandler)
 	system.Post("/audit/review", securitylog.AuditReviewHandler)
 	system.Get("/audit", securitylog.AuditReadHandler)

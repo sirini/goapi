@@ -10,6 +10,7 @@ import (
 type Handler struct {
 	CanAuthenticate func(uint) bool
 	Admin           AdminHandler
+	Ai              AiHandler
 	Auth            AuthHandler
 	Board           BoardHandler
 	Blog            BlogHandler
@@ -31,6 +32,7 @@ func NewHandler(s *services.Service, db *sql.DB) *Handler {
 	return &Handler{
 		CanAuthenticate: s.Auth.CanAuthenticate,
 		Admin:           NewNuboAdminHandler(s),
+		Ai:              NewNuboAiHandler(s),
 		Auth:            NewNuboAuthHandler(s),
 		Board:           NewNuboBoardHandler(s),
 		Blog:            NewNuboBlogHandler(s),

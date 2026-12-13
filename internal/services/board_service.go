@@ -103,6 +103,7 @@ func (s *NuboBoardService) GetOriginalImage(boardUid uint, fileUid uint, userUid
 type NuboBoardService struct {
 	repos                  *repositories.Repository
 	notifications          *notificationPublisher
+	ai                     AiService
 	imageDescriptionConfig configs.ImageDescriptionConfig
 	imageDescriptionSlots  chan struct{}
 	describeImage          func(context.Context, string, string) (utils.ImageDescriptionResult, error)
@@ -491,10 +492,17 @@ func (s *NuboBoardService) SetPostReaction(param models.BoardReactionParam) (mod
 		}
 	}
 	param.ReactionCode = code
+	var writerUid uint
+	if s.repos.Comment != nil && (param.ReactionCode == models.REACTION_LIKE || (s.ai != nil && !param.ReactionIsNull)) {
+		writerUid = s.repos.Comment.GetPostWriterUid(param.PostUid)
+	}
 	if param.ReactionCode == models.REACTION_LIKE {
-		targetUserUid := s.repos.Comment.GetPostWriterUid(param.PostUid)
-		param.TargetUserUid = targetUserUid
-		param.Notify = param.UserUid != targetUserUid
+		param.TargetUserUid = writerUid
+		param.Notify = param.UserUid != writerUid
+	}
+	hadPreviousRow := false
+	if s.ai != nil && s.repos.Ai != nil && !param.ReactionIsNull {
+		hadPreviousRow = s.repos.Ai.HasPostReactionRow(param.PostUid, param.UserUid)
 	}
 	changed, err := s.repos.BoardView.SetPostReaction(param)
 	if err != nil {
@@ -503,6 +511,9 @@ func (s *NuboBoardService) SetPostReaction(param models.BoardReactionParam) (mod
 	state, err := s.repos.BoardView.GetPostReactionState(param.PostUid, param.UserUid)
 	if err != nil {
 		return models.ReactionState{}, err
+	}
+	if changed && !param.ReactionIsNull && s.ai != nil {
+		s.ai.RewardPostReaction(param.UserUid, param.BoardUid, writerUid, hadPreviousRow)
 	}
 	if changed && param.ReactionCode == models.REACTION_LIKE && param.Notify {
 		s.notifications.Save(models.InsertNotificationParam{

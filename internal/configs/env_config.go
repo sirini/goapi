@@ -60,9 +60,11 @@ type Config struct {
 	OAuthKakaoID             string
 	OAuthKakaoSecret         string
 	OpenaiKey                string
+	OpenaiBaseURL            string
 	FirebaseProjectID        string
 	FirebaseCredentialsFile  string
 	ImageDescription         ImageDescriptionEnv
+	AiWriting                AiWritingEnv
 }
 
 type ImageDescriptionEnv struct {
@@ -70,6 +72,35 @@ type ImageDescriptionEnv struct {
 	Model       string
 	MaxPerPost  string
 	Concurrency string
+}
+
+type AiWritingEnv struct {
+	Enabled             string
+	Model               string
+	MonthlyBudgetUSD    string
+	InputCostPer1MUSD   string
+	OutputCostPer1MUSD  string
+	DailyLimitPerUser   string
+	PointCostOutline    string
+	PointCostReview     string
+	PointCostPolish     string
+	ReactionRewardPoint string
+	ReactionDailyLimit  string
+}
+
+type AiWritingConfig struct {
+	Enabled             bool
+	BaseURL             string
+	Model               string
+	MonthlyBudgetUSD    float64
+	InputCostPer1MUSD   float64
+	OutputCostPer1MUSD  float64
+	DailyLimitPerUser   int
+	PointCostOutline    int
+	PointCostReview     int
+	PointCostPolish     int
+	ReactionRewardPoint int
+	ReactionDailyLimit  int
 }
 
 type ImageDescriptionConfig struct {
@@ -102,11 +133,56 @@ func GetImageDescriptionConfig() ImageDescriptionConfig {
 	}
 
 	return ImageDescriptionConfig{
-		Enabled:       enabled && strings.TrimSpace(Env.OpenaiKey) != "",
+		Enabled:       enabled && HasOpenAIProviderConfigured(Env.OpenaiBaseURL),
 		Model:         model,
 		MaxPerPost:    parseBoundedInt(Env.ImageDescription.MaxPerPost, 3, 0, 100),
 		MaxConcurrent: parseBoundedInt(Env.ImageDescription.Concurrency, 1, 1, 10),
 	}
+}
+
+// HasOpenAIProviderConfigured는 OpenAI API 키 또는 사내 OpenAI 호환 엔드포인트가 설정됐는지 확인한다.
+func HasOpenAIProviderConfigured(baseURLOverride string) bool {
+	if strings.TrimSpace(Env.OpenaiKey) != "" {
+		return true
+	}
+	if strings.TrimSpace(baseURLOverride) != "" {
+		return true
+	}
+	return strings.TrimSpace(Env.OpenaiBaseURL) != ""
+}
+
+// GetAiWritingDefaultConfig는 환경 변수 기준 AI 글쓰기 어시스턴트 기본 정책을 반환한다.
+func GetAiWritingDefaultConfig() AiWritingConfig {
+	enabled, err := strconv.ParseBool(strings.TrimSpace(Env.AiWriting.Enabled))
+	if err != nil {
+		enabled = false
+	}
+	model := strings.TrimSpace(Env.AiWriting.Model)
+	if model == "" {
+		model = "gpt-6-luna"
+	}
+	return AiWritingConfig{
+		Enabled:             enabled,
+		BaseURL:             strings.TrimSpace(Env.OpenaiBaseURL),
+		Model:               model,
+		MonthlyBudgetUSD:    parseNonNegativeFloat(Env.AiWriting.MonthlyBudgetUSD, 0),
+		InputCostPer1MUSD:   parseNonNegativeFloat(Env.AiWriting.InputCostPer1MUSD, 0.15),
+		OutputCostPer1MUSD:  parseNonNegativeFloat(Env.AiWriting.OutputCostPer1MUSD, 0.60),
+		DailyLimitPerUser:   parseBoundedInt(Env.AiWriting.DailyLimitPerUser, 20, 0, 1000),
+		PointCostOutline:    parseBoundedInt(Env.AiWriting.PointCostOutline, 10, 0, 10000),
+		PointCostReview:     parseBoundedInt(Env.AiWriting.PointCostReview, 15, 0, 10000),
+		PointCostPolish:     parseBoundedInt(Env.AiWriting.PointCostPolish, 10, 0, 10000),
+		ReactionRewardPoint: parseBoundedInt(Env.AiWriting.ReactionRewardPoint, 2, 0, 1000),
+		ReactionDailyLimit:  parseBoundedInt(Env.AiWriting.ReactionDailyLimit, 10, 0, 1000),
+	}
+}
+
+func parseNonNegativeFloat(value string, fallback float64) float64 {
+	parsed, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+	if err != nil || parsed < 0 {
+		return fallback
+	}
+	return parsed
 }
 
 func parseBoundedInt(value string, fallback, minimum, maximum int) int {
@@ -202,6 +278,7 @@ func LoadConfig() error {
 		OAuthKakaoID:             getEnv("OAUTH_KAKAO_CLIENT_ID", ""),
 		OAuthKakaoSecret:         getEnv("OAUTH_KAKAO_SECRET", ""),
 		OpenaiKey:                getEnv("OPENAI_API_KEY", ""),
+		OpenaiBaseURL:            getEnv("OPENAI_BASE_URL", ""),
 		FirebaseProjectID:        getEnv("FIREBASE_PROJECT_ID", ""),
 		FirebaseCredentialsFile:  getEnv("FIREBASE_CREDENTIALS_FILE", ""),
 		ImageDescription: ImageDescriptionEnv{
@@ -209,6 +286,19 @@ func LoadConfig() error {
 			Model:       getEnv("OPENAI_IMAGE_DESCRIPTION_MODEL", "gpt-6-luna"),
 			MaxPerPost:  getEnv("OPENAI_IMAGE_DESCRIPTION_MAX_PER_POST", "3"),
 			Concurrency: getEnv("OPENAI_IMAGE_DESCRIPTION_CONCURRENCY", "1"),
+		},
+		AiWriting: AiWritingEnv{
+			Enabled:             getEnv("AI_WRITING_ENABLED", "false"),
+			Model:               getEnv("AI_WRITING_MODEL", "gpt-6-luna"),
+			MonthlyBudgetUSD:    getEnv("AI_MONTHLY_BUDGET_USD", "0"),
+			InputCostPer1MUSD:   getEnv("AI_INPUT_COST_PER_1M_USD", "0.15"),
+			OutputCostPer1MUSD:  getEnv("AI_OUTPUT_COST_PER_1M_USD", "0.60"),
+			DailyLimitPerUser:   getEnv("AI_DAILY_LIMIT_PER_USER", "20"),
+			PointCostOutline:    getEnv("AI_POINT_COST_OUTLINE", "10"),
+			PointCostReview:     getEnv("AI_POINT_COST_REVIEW", "15"),
+			PointCostPolish:     getEnv("AI_POINT_COST_POLISH", "10"),
+			ReactionRewardPoint: getEnv("AI_REACTION_REWARD_POINT", "2"),
+			ReactionDailyLimit:  getEnv("AI_REACTION_DAILY_LIMIT", "10"),
 		},
 	}
 	return nil

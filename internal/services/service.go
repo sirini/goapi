@@ -15,6 +15,7 @@ import (
 // 모든 서비스들을 관리
 type Service struct {
 	Admin   AdminService
+	Ai      AiService
 	Auth    AuthService
 	Board   BoardService
 	Blog    BlogService
@@ -56,11 +57,14 @@ func NewService(repos *repositories.Repository) *Service {
 		log.Printf("push: Firebase sender disabled: %v", err)
 	}
 	notifications := newNotificationPublisher(repos, pushSender)
+	ai := NewNuboAiService(repos)
 	board.notifications = notifications
+	board.ai = ai
 	chat.notifications = notifications
 	comment.notifications = notifications
 	return &Service{
 		Admin:   newNuboAdminService(repos, user, mailer, mailer),
+		Ai:      ai,
 		Auth:    newNuboAuthService(repos, transactionalMailer),
 		Board:   board,
 		Blog:    NewNuboBlogService(repos),

@@ -166,6 +166,15 @@ func InstallSchema(db *sql.DB, prefix string) error {
 	if err := ensureUserLocaleSchema(db, prefix); err != nil {
 		return err
 	}
+	if err := ensureSiteSettingSchema(db, prefix); err != nil {
+		return err
+	}
+	if err := ensureAiUsageSchema(db, prefix); err != nil {
+		return err
+	}
+	if err := ensurePointHistorySchema(db, prefix); err != nil {
+		return err
+	}
 	var count uint
 	err := db.QueryRow(`SELECT COUNT(*) FROM information_schema.COLUMNS
 		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'skin_key'`, prefix+"board").Scan(&count)
@@ -189,6 +198,54 @@ func ensureUserLocaleSchema(db *sql.DB, prefix string) error {
 	}
 	if count == 0 {
 		_, err = db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN locale VARCHAR(16) NOT NULL DEFAULT '' AFTER signature", table))
+	}
+	return err
+}
+
+// 런타임 사이트·AI·보상 정책을 저장하는 site_setting 테이블을 생성한다.
+func ensureSiteSettingSchema(db *sql.DB, prefix string) error {
+	query := fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %ssite_setting (
+  setting_key VARCHAR(100) NOT NULL,
+  setting_value TEXT NOT NULL,
+  updated BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (setting_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`, prefix)
+	_, err := db.Exec(query)
+	return err
+}
+
+// 월별 AI 예산과 사용자 일일 사용량을 추적하는 ai_usage_log 테이블을 생성한다.
+func ensureAiUsageSchema(db *sql.DB, prefix string) error {
+	query := fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %sai_usage_log (
+  uid INT UNSIGNED NOT NULL auto_increment,
+  user_uid INT UNSIGNED NOT NULL DEFAULT 0,
+  board_uid INT UNSIGNED NOT NULL DEFAULT 0,
+  action VARCHAR(32) NOT NULL DEFAULT '',
+  model VARCHAR(120) NOT NULL DEFAULT '',
+  input_tokens INT UNSIGNED NOT NULL DEFAULT 0,
+  output_tokens INT UNSIGNED NOT NULL DEFAULT 0,
+  cost_micro_usd BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  points_charged INT NOT NULL DEFAULT 0,
+  created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (uid),
+  KEY idx_ai_usage_created (created),
+  KEY idx_ai_usage_user_created (user_uid, created)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`, prefix)
+	_, err := db.Exec(query)
+	return err
+}
+
+// point_history 테이블에 생성 시각(created) 컬럼이 없으면 추가한다.
+func ensurePointHistorySchema(db *sql.DB, prefix string) error {
+	table := prefix + "point_history"
+	var count uint
+	err := db.QueryRow(`SELECT COUNT(*) FROM information_schema.COLUMNS
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'created'`, table).Scan(&count)
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		_, err = db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN created BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER point", table))
 	}
 	return err
 }
@@ -822,6 +879,8 @@ func createTables(db *sql.DB, dbInfo DBInfo) error {
 	createTradeTable(db, dbInfo.Prefix)
 	_ = createMailCampaignTable(db, dbInfo.Prefix)
 	_ = createMailDeliveryTable(db, dbInfo.Prefix)
+	_ = ensureSiteSettingSchema(db, dbInfo.Prefix)
+	_ = ensureAiUsageSchema(db, dbInfo.Prefix)
 	return nil
 }
 
@@ -1229,6 +1288,7 @@ func createPointHistoryTable(db *sql.DB, prefix string) {
   board_uid INT UNSIGNED NOT NULL DEFAULT 0,
   action TINYINT UNSIGNED NOT NULL DEFAULT 0,
   point INT NOT NULL DEFAULT 0,
+  created BIGINT UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (uid),
   KEY (user_uid),
   CONSTRAINT fk_ph_u FOREIGN KEY (user_uid) REFERENCES %suser(uid),

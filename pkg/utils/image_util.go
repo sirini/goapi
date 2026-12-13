@@ -13,7 +13,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/option"
 	"github.com/rwcarlsen/goexif/exif"
 	"github.com/sirini/goapi/internal/configs"
 	"github.com/sirini/goapi/pkg/imageprocessor"
@@ -45,7 +44,7 @@ func newDefaultImageProcessor() imageprocessor.Processor {
 
 // OpenAI의 API를 이용해서 사진에 대한 설명 가져오기
 func AskImageDescription(ctx context.Context, path, model string) (ImageDescriptionResult, error) {
-	if len(configs.Env.OpenaiKey) < 1 {
+	if !configs.HasOpenAIProviderConfigured("") {
 		return ImageDescriptionResult{}, fmt.Errorf("api key of openai is empty")
 	}
 	encoded, err := EncodeImage(path)
@@ -56,7 +55,7 @@ func AskImageDescription(ctx context.Context, path, model string) (ImageDescript
 	tc, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 
-	client := openai.NewClient(option.WithAPIKey(configs.Env.OpenaiKey))
+	client := NewOpenAIClient(configs.Env.OpenaiKey, configs.Env.OpenaiBaseURL)
 	cc := openai.ChatCompletionNewParams{
 		Messages: []openai.ChatCompletionMessageParamUnion{
 			openai.UserMessage([]openai.ChatCompletionContentPartUnionParam{
@@ -69,7 +68,9 @@ func AskImageDescription(ctx context.Context, path, model string) (ImageDescript
 		},
 		Model:               model,
 		MaxCompletionTokens: openai.Int(imageDescriptionMaxCompletionTokens),
-		ReasoningEffort:     openai.ReasoningEffortNone,
+	}
+	if strings.TrimSpace(configs.Env.OpenaiBaseURL) == "" {
+		cc.ReasoningEffort = openai.ReasoningEffortNone
 	}
 	resp, err := client.Chat.Completions.New(tc, cc)
 	if err != nil {
