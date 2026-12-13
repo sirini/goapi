@@ -55,4 +55,7 @@ func RegisterAuthRouters(api fiber.Router, h *handlers.Handler) {
 	user.Post("/manage", middlewares.JWTMiddleware(h.CanAuthenticate), h.User.ManageUserPermissionHandler)
 	user.Put("/block", middlewares.JWTMiddleware(h.CanAuthenticate), h.User.BlockUserHandler)
 	user.Delete("/block", middlewares.JWTMiddleware(h.CanAuthenticate), h.User.UnblockUserHandler)
+	if h.Reward != nil {
+		user.Get("/points", middlewares.JWTMiddleware(h.CanAuthenticate), h.Reward.MyPointSummaryHandler)
+	}
 }

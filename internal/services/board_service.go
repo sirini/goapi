@@ -6,6 +6,7 @@ import (
 	"log"
 	"mime/multipart"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -104,6 +105,7 @@ type NuboBoardService struct {
 	repos                  *repositories.Repository
 	notifications          *notificationPublisher
 	ai                     AiService
+	reward                 RewardService
 	imageDescriptionConfig configs.ImageDescriptionConfig
 	imageDescriptionSlots  chan struct{}
 	describeImage          func(context.Context, string, string) (utils.ImageDescriptionResult, error)
@@ -514,6 +516,9 @@ func (s *NuboBoardService) SetPostReaction(param models.BoardReactionParam) (mod
 	}
 	if changed && !param.ReactionIsNull && s.ai != nil {
 		s.ai.RewardPostReaction(param.UserUid, param.BoardUid, writerUid, hadPreviousRow)
+	}
+	if changed && !param.ReactionIsNull && s.reward != nil {
+		s.reward.OnPostReacted(param.PostUid, writerUid, param.UserUid)
 	}
 	if changed && param.ReactionCode == models.REACTION_LIKE && param.Notify {
 		s.notifications.Save(models.InsertNotificationParam{
@@ -1069,6 +1074,10 @@ func (s *NuboBoardService) WritePost(param models.EditorWriteParam) (uint, error
 		log.Printf("board: failed to save attachments for post %d: %v", postUid, err)
 	}
 	grantAchievement(s.repos.Badge, param.UserUid, models.BADGE_FIRST_POST, "post", postUid)
+	if s.reward != nil {
+		hasPhoto := (attachmentsSaved && containsImage(param.Files)) || strings.Contains(param.Content, "<img")
+		s.reward.OnPostCreated(param.UserUid, postUid, hasPhoto)
+	}
 
 	if models.IsSenstaClient(param.ClientKey) && attachmentsSaved && containsImage(param.Files) && s.repos.Badge != nil {
 		now := uint64(time.Now().UnixMilli())

@@ -18,4 +18,7 @@ func RegisterCommentRouters(api fiber.Router, h *handlers.Handler) {
 	protected.Delete("/remove", h.Comment.RemoveCommentHandler)
 	protected.Post("/reply", h.Comment.ReplyCommentHandler)
 	protected.Post("/write", h.Comment.WriteCommentHandler)
+	if h.Reward != nil {
+		protected.Post("/helpful", h.Reward.MarkCommentHelpfulHandler)
+	}
 }

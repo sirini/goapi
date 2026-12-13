@@ -25,6 +25,7 @@ type NuboCommentService struct {
 	repos         *repositories.Repository
 	mailer        utils.Mailer
 	notifications *notificationPublisher
+	reward        RewardService
 }
 
 // 리포지토리 묶음 주입받기
@@ -269,6 +270,9 @@ func (s *NuboCommentService) writeThread(param models.CommentWriteParam, replyUi
 		return models.FAILED, err
 	}
 	grantAchievement(s.repos.Badge, param.UserUid, models.BADGE_FIRST_COMMENT, "comment", insertId)
+	if s.reward != nil {
+		s.reward.OnCommentCreated(param.UserUid, param.PostUid, insertId, param.Content)
+	}
 
 	targetUserUid := s.repos.Comment.GetPostWriterUid(param.PostUid)
 	if param.UserUid != targetUserUid {

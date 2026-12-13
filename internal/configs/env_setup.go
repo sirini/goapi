@@ -175,6 +175,9 @@ func InstallSchema(db *sql.DB, prefix string) error {
 	if err := ensurePointHistorySchema(db, prefix); err != nil {
 		return err
 	}
+	if err := ensureCommentHelpfulSchema(db, prefix); err != nil {
+		return err
+	}
 	var count uint
 	err := db.QueryRow(`SELECT COUNT(*) FROM information_schema.COLUMNS
 		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'skin_key'`, prefix+"board").Scan(&count)
@@ -230,6 +233,19 @@ func ensureAiUsageSchema(db *sql.DB, prefix string) error {
   PRIMARY KEY (uid),
   KEY idx_ai_usage_created (created),
   KEY idx_ai_usage_user_created (user_uid, created)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`, prefix)
+	_, err := db.Exec(query)
+	return err
+}
+
+// 댓글 '도움이 됐어요' 감사 기록 테이블을 생성한다.
+func ensureCommentHelpfulSchema(db *sql.DB, prefix string) error {
+	query := fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %scomment_helpful (
+  comment_uid INT UNSIGNED NOT NULL,
+  user_uid INT UNSIGNED NOT NULL,
+  created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (comment_uid, user_uid),
+  KEY idx_ch_comment (comment_uid)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`, prefix)
 	_, err := db.Exec(query)
 	return err
@@ -881,6 +897,7 @@ func createTables(db *sql.DB, dbInfo DBInfo) error {
 	_ = createMailDeliveryTable(db, dbInfo.Prefix)
 	_ = ensureSiteSettingSchema(db, dbInfo.Prefix)
 	_ = ensureAiUsageSchema(db, dbInfo.Prefix)
+	_ = ensureCommentHelpfulSchema(db, dbInfo.Prefix)
 	return nil
 }
 
@@ -1007,6 +1024,11 @@ func seedBuiltInBadges(db *sql.DB, prefix string) error {
 		{"first-post", "첫 발자국", "첫 게시글을 작성했습니다.", "notebook-pen", "first-post", 0, 10},
 		{"first-comment", "첫 대화", "첫 댓글을 작성했습니다.", "message-circle", "first-comment", 0, 20},
 		{"sensta-app", "SENSTA 앱 포토그래퍼", "SENSTA 앱으로 사진을 공유한 사용자입니다.", "aperture", "sensta-app", 1, 30},
+		{"first-photo", "첫 사진 기록", "사진이 담긴 첫 게시글을 남겼습니다.", "camera", "first-photo", 0, 40},
+		{"active-writer-10", "꾸준한 기록가", "게시글 10개를 작성해 커뮤니티의 결을 쌓았습니다.", "award", "active-writer-10", 0, 50},
+		{"kind-commenter-10", "다정한 대화 상대", "댓글 10개로 이웃과 따뜻하게 소통했습니다.", "heart", "kind-commenter-10", 0, 60},
+		{"beloved-post", "공감받은 이야기", "내 게시글에 5개 이상의 공감을 받았습니다.", "sparkles", "beloved-post", 0, 70},
+		{"helpful-neighbor", "고마운 이웃", "다른 회원에게 '도움이 됐어요' 감사를 받았습니다.", "award", "helpful-neighbor", 0, 80},
 	}
 	for _, badge := range badges {
 		if _, err := db.Exec(query, badge.key, badge.name, badge.description, badge.icon, badge.rule,

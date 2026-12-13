@@ -1,9 +1,14 @@
 package models
 
 const (
-	BADGE_FIRST_POST    = "first-post"
-	BADGE_FIRST_COMMENT = "first-comment"
-	BADGE_SENSTA_APP    = "sensta-app"
+	BADGE_FIRST_POST        = "first-post"
+	BADGE_FIRST_COMMENT     = "first-comment"
+	BADGE_SENSTA_APP        = "sensta-app"
+	BADGE_FIRST_PHOTO       = "first-photo"
+	BADGE_ACTIVE_WRITER_10  = "active-writer-10"
+	BADGE_KIND_COMMENTER_10 = "kind-commenter-10"
+	BADGE_BELOVED_POST      = "beloved-post"
+	BADGE_HELPFUL_NEIGHBOR  = "helpful-neighbor"
 
 	CLIENT_SENSTA_ANDROID = "sensta-android"
 	CLIENT_SENSTA_IOS     = "sensta-ios"

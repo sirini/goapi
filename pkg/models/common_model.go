@@ -48,8 +48,9 @@ const (
 	TABLE_MAIL_DELIVERY Table = "mail_delivery"
 	TABLE_OAUTH_NONCE   Table = "oauth_nonce"
 	TABLE_SIGNUP_INVITE Table = "signup_invite"
-	TABLE_SITE_SETTING  Table = "site_setting"
-	TABLE_AI_USAGE_LOG  Table = "ai_usage_log"
+	TABLE_SITE_SETTING    Table = "site_setting"
+	TABLE_AI_USAGE_LOG    Table = "ai_usage_log"
+	TABLE_COMMENT_HELPFUL Table = "comment_helpful"
 )
 
 // 고유값과 이름 구조체 정의
