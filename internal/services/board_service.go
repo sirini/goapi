@@ -106,6 +106,7 @@ type NuboBoardService struct {
 	notifications          *notificationPublisher
 	ai                     AiService
 	reward                 RewardService
+	policy                 PolicyService
 	imageDescriptionConfig configs.ImageDescriptionConfig
 	imageDescriptionSlots  chan struct{}
 	describeImage          func(context.Context, string, string) (utils.ImageDescriptionResult, error)
@@ -1044,6 +1045,11 @@ func (s *NuboBoardService) WritePost(param models.EditorWriteParam) (uint, error
 	}
 	if needPt < 0 && userPt < utils.Abs(needPt) {
 		return models.FAILED, fmt.Errorf("not enough point")
+	}
+	if s.policy != nil {
+		if err := s.policy.CheckPostSubmission(param.UserUid, userLv, param.Title, param.Content); err != nil {
+			return models.FAILED, err
+		}
 	}
 	if param.IsNotice {
 		if isAdmin := s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid); !isAdmin {

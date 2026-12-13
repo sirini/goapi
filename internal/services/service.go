@@ -24,6 +24,7 @@ type Service struct {
 	Home    HomeService
 	Noti    NotiService
 	OAuth   OAuthService
+	Policy  PolicyService
 	Push    PushService
 	Reward  RewardService
 	Sync    SyncService
@@ -60,12 +61,15 @@ func NewService(repos *repositories.Repository) *Service {
 	notifications := newNotificationPublisher(repos, pushSender)
 	ai := NewNuboAiService(repos)
 	reward := NewNuboRewardService(repos, notifications)
+	policy := NewNuboPolicyService(repos)
 	board.notifications = notifications
 	board.ai = ai
 	board.reward = reward
+	board.policy = policy
 	chat.notifications = notifications
 	comment.notifications = notifications
 	comment.reward = reward
+	comment.policy = policy
 	return &Service{
 		Admin:   newNuboAdminService(repos, user, mailer, mailer),
 		Ai:      ai,
@@ -77,6 +81,7 @@ func NewService(repos *repositories.Repository) *Service {
 		Home:    NewNuboHomeService(repos),
 		Noti:    &NuboNotiService{repos: repos, publisher: notifications},
 		OAuth:   NewNuboOAuthService(repos),
+		Policy:  policy,
 		Push:    NewNuboPushService(repos.Push),
 		Reward:  reward,
 		Sync:    NewNuboSyncService(repos),

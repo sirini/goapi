@@ -33,6 +33,10 @@ func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 	system.Get("/visits", securitylog.VisitsReadHandler)
 	system.Get("/visit-statistics", securitylog.VisitStatisticsHandler)
 	system.Get("/mail", h.Admin.MailStatusHandler)
+	if h.Policy != nil {
+		system.Get("/policy", h.Policy.LoadPolicyHandler)
+		system.Put("/policy", h.Policy.UpdatePolicyHandler)
+	}
 	mail.Get("/deliveries", h.Admin.MailDeliveryListHandler)
 	mail.Get("/campaigns", h.Admin.MailCampaignListHandler)
 	mail.Get("/campaign/:uid", h.Admin.MailCampaignLoadHandler)

@@ -20,6 +20,7 @@ type Handler struct {
 	Home            HomeHandler
 	Noti            NotiHandler
 	OAuth2          OAuth2Handler
+	Policy          PolicyHandler
 	Push            PushHandler
 	Reward          RewardHandler
 	Status          StatusHandler
@@ -43,6 +44,7 @@ func NewHandler(s *services.Service, db *sql.DB) *Handler {
 		Home:            NewNuboHomeHandler(s),
 		Noti:            NewNuboNotiHandler(s),
 		OAuth2:          NewNuboOAuth2Handler(s),
+		Policy:          NewNuboPolicyHandler(s),
 		Push:            NewNuboPushHandler(s),
 		Reward:          NewNuboRewardHandler(s),
 		Status:          NewNuboStatusHandler(db),

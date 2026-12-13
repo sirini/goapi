@@ -26,6 +26,7 @@ type NuboCommentService struct {
 	mailer        utils.Mailer
 	notifications *notificationPublisher
 	reward        RewardService
+	policy        PolicyService
 }
 
 // 리포지토리 묶음 주입받기
@@ -259,6 +260,11 @@ func (s *NuboCommentService) writeThread(param models.CommentWriteParam, replyUi
 	}
 	if needPt < 0 && userPt < utils.Abs(needPt) {
 		return models.FAILED, fmt.Errorf("not enough point")
+	}
+	if s.policy != nil {
+		if err := s.policy.CheckCommentSubmission(param.UserUid, userLv, param.Content); err != nil {
+			return models.FAILED, err
+		}
 	}
 	insertId, err := s.repos.Comment.InsertComment(param, replyUid, parentUid, depth, models.UpdatePointParam{
 		UserUid:  param.UserUid,
