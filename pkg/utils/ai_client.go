@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"net/http"
@@ -13,11 +14,13 @@ import (
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
+	"github.com/openai/openai-go/v3/shared"
 	"github.com/sirini/goapi/pkg/models"
 )
 
 const (
-	aiWritingRequestTimeout = 35 * time.Second
+	aiWritingRequestTimeout = 45 * time.Second
+	aiWritingMaxHTTPTimeout = 120 * time.Second
 	aiMaxContentRunes       = 8000
 	aiMaxSelectionRunes     = 2000
 )
@@ -86,10 +89,54 @@ func NewOpenAIClientWithConfig(cfg OpenAIClientConfig) openai.Client {
 		transport.TLSClientConfig.InsecureSkipVerify = true
 		opts = append(opts, option.WithHTTPClient(&http.Client{
 			Transport: transport,
-			Timeout:   aiWritingRequestTimeout,
+			Timeout:   aiWritingMaxHTTPTimeout,
 		}))
 	}
 	return openai.NewClient(opts...)
+}
+
+// computeCompletionTokenBudget는 추론 모델의 reasoning 토큰과 실제 JSON 출력 토큰이
+// max_completion_tokens를 공유하므로 effort 단계에 맞춰 충분한 여유 예산을 확보한다.
+func computeCompletionTokenBudget(baseTokens int64, effort string) int64 {
+	switch strings.ToLower(strings.TrimSpace(effort)) {
+	case "minimal", "low":
+		return baseTokens + 2048
+	case "medium":
+		return baseTokens + 4096
+	case "high":
+		return baseTokens + 8192
+	case "xhigh", "max":
+		return baseTokens + 12288
+	default:
+		return baseTokens
+	}
+}
+
+func computeAiRequestTimeout(effort string) time.Duration {
+	switch strings.ToLower(strings.TrimSpace(effort)) {
+	case "high", "xhigh", "max":
+		return 120 * time.Second
+	case "medium":
+		return 75 * time.Second
+	default:
+		return aiWritingRequestTimeout
+	}
+}
+
+func isResponseFormatUnsupportedError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	if strings.Contains(msg, "response_format") || strings.Contains(msg, "json_object") {
+		return true
+	}
+	var apiErr *openai.Error
+	if errors.As(err, &apiErr) {
+		raw := strings.ToLower(apiErr.RawJSON() + " " + apiErr.Message)
+		return strings.Contains(raw, "response_format") || strings.Contains(raw, "json_object")
+	}
+	return false
 }
 
 func applyReasoningEffort(cc *openai.ChatCompletionNewParams, effort string, baseURL string) {
@@ -183,7 +230,7 @@ func buildAiWritingPrompts(req models.AiAssistRequest) (systemPrompt, userPrompt
 {"titles":["제목 아이디어 3개"],"outline":[{"heading":"소제목","hint":"작성자가 자기 이야기로 채울 수 있는 짧은 가이드 1문장"}],"openingIdeas":["부담 없이 시작할 수 있는 첫 문장 예시 2개"]}`
 			userPrompt = fmt.Sprintf("게시판 성격: %s\n주제: %s\n메모/키워드:\n%s\n\n소제목 3~5개로 부담 없이 채울 수 있는 초안 뼈대를 제안해 주세요.", req.BoardType, topic, memo)
 		}
-		return systemPrompt, userPrompt, 750, nil
+		return systemPrompt, userPrompt, 1200, nil
 
 	case models.AI_ACTION_REVIEW:
 		title := truncateRunes(req.Title, 300)
@@ -201,7 +248,7 @@ func buildAiWritingPrompts(req models.AiAssistRequest) (systemPrompt, userPrompt
 {"summary":"글의 핵심 요약 1~2문장","encouragement":"글에서 특히 좋았던 점에 대한 구체적이고 따뜻한 격려 1문장","spellingFixes":[{"original":"원문의 짧은 구절","suggestion":"다듬은 표현","reason":"간단한 이유"}],"structureTips":["논지·흐름·가독성 개선 팁 최대 4개"],"titleSuggestions":["제목 후보 최대 3개"],"tagSuggestions":["# 없는 핵심 태그 최대 5개"]}`
 			userPrompt = fmt.Sprintf("게시판 성격: %s\n현재 제목: %s\n현재 태그: %s\n\n초안:\n%s", req.BoardType, title, tagsLine, plain)
 		}
-		return systemPrompt, userPrompt, 1000, nil
+		return systemPrompt, userPrompt, 2000, nil
 
 	case models.AI_ACTION_POLISH:
 		selected := truncateRunes(req.SelectedText, aiMaxSelectionRunes)
@@ -218,7 +265,7 @@ func buildAiWritingPrompts(req models.AiAssistRequest) (systemPrompt, userPrompt
 {"polished":"다듬어진 문장","note":"어떻게 개선했는지 짧은 설명 1문장"}`
 			userPrompt = fmt.Sprintf("원하는 톤: %s\n\n선택한 문장:\n%s", toneDesc, selected)
 		}
-		return systemPrompt, userPrompt, 650, nil
+		return systemPrompt, userPrompt, 1000, nil
 
 	default:
 		return "", "", 0, fmt.Errorf("unsupported AI action: %s", req.Action)
@@ -257,26 +304,34 @@ func RunAiWritingAssist(
 	model string,
 	req models.AiAssistRequest,
 ) (*models.AiAssistResponse, AiCompletionTokens, error) {
-	systemPrompt, userPrompt, maxTokens, err := buildAiWritingPrompts(req)
+	systemPrompt, userPrompt, baseMaxTokens, err := buildAiWritingPrompts(req)
 	if err != nil {
 		return nil, AiCompletionTokens{}, err
 	}
 
-	tc, cancel := context.WithTimeout(ctx, aiWritingRequestTimeout)
+	tc, cancel := context.WithTimeout(ctx, computeAiRequestTimeout(clientCfg.ReasoningEffort))
 	defer cancel()
 
 	client := NewOpenAIClientWithConfig(clientCfg)
+	jsonFormat := shared.NewResponseFormatJSONObjectParam()
 	cc := openai.ChatCompletionNewParams{
 		Messages: []openai.ChatCompletionMessageParamUnion{
 			openai.SystemMessage(systemPrompt),
 			openai.UserMessage(userPrompt),
 		},
 		Model:               model,
-		MaxCompletionTokens: openai.Int(maxTokens),
+		MaxCompletionTokens: openai.Int(computeCompletionTokenBudget(baseMaxTokens, clientCfg.ReasoningEffort)),
+		ResponseFormat: openai.ChatCompletionNewParamsResponseFormatUnion{
+			OfJSONObject: &jsonFormat,
+		},
 	}
 	applyReasoningEffort(&cc, clientCfg.ReasoningEffort, clientCfg.BaseURL)
 
 	resp, err := client.Chat.Completions.New(tc, cc)
+	if err != nil && isResponseFormatUnsupportedError(err) {
+		cc.ResponseFormat = openai.ChatCompletionNewParamsResponseFormatUnion{}
+		resp, err = client.Chat.Completions.New(tc, cc)
+	}
 	if err != nil {
 		return nil, AiCompletionTokens{}, err
 	}
@@ -284,7 +339,15 @@ func RunAiWritingAssist(
 		return nil, AiCompletionTokens{}, fmt.Errorf("ai response has no choices")
 	}
 
-	raw := extractJSONObject(resp.Choices[0].Message.Content)
+	content := strings.TrimSpace(resp.Choices[0].Message.Content)
+	if content == "" {
+		if resp.Choices[0].FinishReason == "length" {
+			return nil, AiCompletionTokens{}, fmt.Errorf("ai response ran out of completion tokens while reasoning; try lowering reasoning effort")
+		}
+		return nil, AiCompletionTokens{}, fmt.Errorf("ai returned an empty response")
+	}
+
+	raw := extractJSONObject(content)
 	tokens := AiCompletionTokens{
 		Model:        resp.Model,
 		InputTokens:  uint64(maxInt64(resp.Usage.PromptTokens, 0)),
@@ -296,6 +359,9 @@ func RunAiWritingAssist(
 
 	out, err := parseAiAssistJSON(req.Action, tokens.Model, raw)
 	if err != nil {
+		if resp.Choices[0].FinishReason == "length" {
+			return nil, tokens, fmt.Errorf("ai response was truncated before completing JSON; try lowering reasoning effort")
+		}
 		return nil, tokens, err
 	}
 	return out, tokens, nil
@@ -304,7 +370,11 @@ func RunAiWritingAssist(
 // TestAiConnection은 관리자 화면에서 현재 엔드포인트·헤더·SSL·모델 조합을 즉시 점검한다.
 func TestAiConnection(ctx context.Context, clientCfg OpenAIClientConfig, model string) models.AdminAiTestResult {
 	started := time.Now()
-	tc, cancel := context.WithTimeout(ctx, 15*time.Second)
+	timeout := 20 * time.Second
+	if computeAiRequestTimeout(clientCfg.ReasoningEffort) > aiWritingRequestTimeout {
+		timeout = 45 * time.Second
+	}
+	tc, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	client := NewOpenAIClientWithConfig(clientCfg)
@@ -313,7 +383,7 @@ func TestAiConnection(ctx context.Context, clientCfg OpenAIClientConfig, model s
 			openai.UserMessage("Reply with OK."),
 		},
 		Model:               model,
-		MaxCompletionTokens: openai.Int(16),
+		MaxCompletionTokens: openai.Int(computeCompletionTokenBudget(64, clientCfg.ReasoningEffort)),
 	}
 	applyReasoningEffort(&cc, clientCfg.ReasoningEffort, clientCfg.BaseURL)
 

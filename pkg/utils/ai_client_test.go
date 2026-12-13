@@ -96,3 +96,54 @@ func TestOpenAICompatibleClientSupportsSelfSignedTLSAndCustomHeaders(t *testing.
 		t.Fatalf("headers/effort mismatch: tenant=%q app=%q effort=%q", receivedTenant, receivedApp, receivedEffort)
 	}
 }
+
+func TestHighReasoningEffortAllocatesTokenHeadroomAndFallsBackWithoutResponseFormat(t *testing.T) {
+	if got := computeCompletionTokenBudget(2000, "high"); got < 10000 {
+		t.Fatalf("high reasoning budget too small: %d", got)
+	}
+	if got := computeCompletionTokenBudget(2000, "none"); got != 2000 {
+		t.Fatalf("none reasoning budget = %d, want 2000", got)
+	}
+
+	attempts := 0
+	var lastMaxTokens float64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		var payload map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&payload)
+		if v, ok := payload["max_completion_tokens"].(float64); ok {
+			lastMaxTokens = v
+		}
+		if attempts == 1 && payload["response_format"] != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"response_format json_object is not supported"}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"chatcmpl-2","object":"chat.completion","model":"gpt-6-luna","choices":[{"index":0,"message":{"role":"assistant","content":"{\"summary\":\"요약\",\"encouragement\":\"좋아요\",\"spellingFixes\":[],\"structureTips\":[],\"titleSuggestions\":[],\"tagSuggestions\":[]}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":120,"completion_tokens":80}}`))
+	}))
+	defer server.Close()
+
+	res, _, err := RunAiWritingAssist(context.Background(), OpenAIClientConfig{
+		APIKey:          "test-key",
+		BaseURL:         server.URL + "/v1",
+		ReasoningEffort: "high",
+	}, "gpt-6-luna", models.AiAssistRequest{
+		Action:  models.AI_ACTION_REVIEW,
+		Title:   "테스트",
+		Content: "<p>초안 내용입니다.</p>",
+	})
+	if err != nil {
+		t.Fatalf("RunAiWritingAssist failed: %v", err)
+	}
+	if attempts != 2 {
+		t.Fatalf("expected fallback retry without response_format, attempts=%d", attempts)
+	}
+	if lastMaxTokens < 10000 {
+		t.Fatalf("expected high reasoning max_completion_tokens >= 10000, got %v", lastMaxTokens)
+	}
+	if res.Review == nil || res.Review.Summary != "요약" {
+		t.Fatalf("unexpected review response: %+v", res.Review)
+	}
+}
