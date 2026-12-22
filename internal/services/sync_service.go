@@ -32,6 +32,8 @@ func (s *NuboSyncService) GetLatestPosts(bunch uint) []models.SyncPostItem {
 		},
 		UserUid:  0,
 		BoardUid: 0,
+		// 동기화 키를 가진 신뢰된 시스템은 기존 계약대로 모든 게시판의 일반글을 가져간다.
+		ViewerLevel: superAdminLevel,
 	})
 	if err != nil {
 		return items

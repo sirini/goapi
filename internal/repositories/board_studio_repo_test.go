@@ -41,6 +41,13 @@ func TestGetStudioAggregatesAndPagesOnlyRequestedUserPosts(t *testing.T) {
 		}).
 			AddRow(19, "Secret work", "/upload/thumbnails/2026/08/tcover.webp", 3000, 3100, models.CONTENT_SECRET, 3, 40, 2, 1).
 			AddRow(18, "Normal work", "/srv/nubo/upload/attachments/original.jpg", 2000, 2100, models.CONTENT_NORMAL, 2, 21, 2, 2))
+	mock.ExpectQuery(`(?s)SELECT post_uid,.*FROM nubo_post_like WHERE post_uid IN \(\?,\?\) GROUP BY post_uid`).
+		WithArgs(uint(19), uint(18)).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"post_uid", "like_c", "best_c", "facepalm_c", "hmm_c", "laugh_c", "celebrate_c", "fire_c", "support_c", "sad_c", "eyes_c",
+		}))
+	mock.ExpectQuery(`(?s)SELECT post_uid, reaction_type FROM nubo_post_like`).
+		WillReturnRows(sqlmock.NewRows([]string{"post_uid", "reaction_type"}))
 
 	result, err := repo.GetStudio(models.BoardStudioParam{
 		BoardUid: 7,

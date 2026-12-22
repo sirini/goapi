@@ -1,0 +1,60 @@
+package services
+
+import (
+	"github.com/sirini/goapi/internal/repositories"
+	"github.com/sirini/goapi/pkg/models"
+)
+
+const (
+	secretPostTitle   = "A Secret Post"
+	secretPostContent = "Unauthorized access: secret post"
+
+	// 최고 관리자는 게시판 레벨 설정과 무관하게 모든 게시판을 열람한다.
+	superAdminUid   uint = 1
+	superAdminLevel int  = 255
+
+	// 공개 조회 API에서 한 번에 가져갈 수 있는 최대 항목 수
+	maxPublicBunch uint = 100
+)
+
+// 열람자 정보. 비로그인 방문자는 UserUid와 Level이 모두 0이다.
+func contentViewer(repos *repositories.Repository, userUid uint) models.ContentViewer {
+	viewer := models.ContentViewer{UserUid: userUid}
+	switch {
+	case userUid == superAdminUid:
+		viewer.Level = superAdminLevel
+	case userUid > 0:
+		viewer.Level, _ = repos.User.GetUserLevelPoint(userUid)
+	}
+	return viewer
+}
+
+// 비밀글은 작성자와 해당 게시판 관리자만 읽을 수 있다. 다른 상태의 글은 여기서 제한하지 않는다.
+func canReadSecret(post models.BoardListItem, userUid uint, isAdmin bool) bool {
+	if post.Status != models.CONTENT_SECRET || isAdmin {
+		return true
+	}
+	return userUid > 0 && post.Writer.UserUid == userUid
+}
+
+// 비밀글에서 제목·본문·대표 이미지를 제거한다. 목록과 상세 보기가 같은 규칙을 쓴다.
+func maskSecretPost(post *models.BoardListItem) {
+	post.Title = secretPostTitle
+	post.Content = secretPostContent
+	post.Cover = ""
+}
+
+// 목록 응답에서 열람자가 볼 수 없는 내용을 제거한다.
+// canReadBody가 false이면 목록 권한만 있고 본문 보기 권한(레벨·포인트)이 없으므로 본문을 비운다.
+func protectListItems(items []models.BoardListItem, userUid uint, isAdmin bool, canReadBody bool) {
+	for i := range items {
+		if !canReadSecret(items[i], userUid, isAdmin) {
+			maskSecretPost(&items[i])
+			continue
+		}
+		isWriter := userUid > 0 && items[i].Writer.UserUid == userUid
+		if !canReadBody && !isAdmin && !isWriter {
+			items[i].Content = ""
+		}
+	}
+}

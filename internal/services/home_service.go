@@ -32,6 +32,9 @@ func (s *NuboHomeService) GetLatestPosts(param models.HomePostParam) ([]models.B
 	items := make([]models.BoardHomePostItem, 0)
 	posts := make([]models.HomePostItem, 0)
 	var err error
+	viewer := contentViewer(s.repos, param.UserUid)
+	param.ViewerLevel = viewer.Level
+	param.Bunch = min(param.Bunch, maxPublicBunch)
 
 	if len(param.Keyword) < 2 {
 		posts, err = s.repos.Home.GetLatestPosts(param)
@@ -39,12 +42,11 @@ func (s *NuboHomeService) GetLatestPosts(param models.HomePostParam) ([]models.B
 		switch param.Option {
 		case models.SEARCH_TAG:
 			posts, err = s.repos.Home.FindLatestPostsByTag(param)
-		case models.SEARCH_CATEGORY:
-		case models.SEARCH_WRITER:
+		case models.SEARCH_CATEGORY, models.SEARCH_WRITER:
 			posts, err = s.repos.Home.FindLatestPostsByUserUidCatUid(param)
 		case models.SEARCH_IMAGE_DESC:
 			posts, err = s.repos.Home.FindLatestPostsByImageDescription(param)
-		default:
+		case models.SEARCH_TITLE, models.SEARCH_CONTENT:
 			posts, err = s.repos.Home.FindLatestPostsByTitleContent(param)
 		}
 	}
@@ -57,7 +59,7 @@ func (s *NuboHomeService) GetLatestPosts(param models.HomePostParam) ([]models.B
 
 	// 배치 조회를 지원하는 실제 DB 저장소에서는 N+1 쿼리를 6개의 병렬 IN 쿼리로 축소한다.
 	if batcher, ok := s.repos.Home.(repositories.HomeBatchEnricher); ok {
-		return s.enrichLatestPostsBatched(batcher, posts, param.UserUid), nil
+		return s.enrichLatestPostsBatched(batcher, posts, viewer), nil
 	}
 
 	for _, post := range posts {
@@ -69,7 +71,9 @@ func (s *NuboHomeService) GetLatestPosts(param models.HomePostParam) ([]models.B
 		item := models.BoardHomePostItem{}
 		item.Uid = post.Uid
 		item.Title = post.Title
-		item.Content = post.Content
+		if canReadHomeBody(settings, post, viewer) {
+			item.Content = post.Content
+		}
 		item.Submitted = post.Submitted
 		item.Modified = post.Modified
 		item.Hit = post.Hit
@@ -106,10 +110,18 @@ func (s *NuboHomeService) GetLatestPosts(param models.HomePostParam) ([]models.B
 	return items, nil
 }
 
+// 본문 보기 레벨이 부족하거나 포인트가 필요한 게시판의 본문은 작성자 본인에게만 전달한다.
+func canReadHomeBody(settings models.BoardBasicSettingResult, post models.HomePostItem, viewer models.ContentViewer) bool {
+	if viewer.UserUid == superAdminUid || (viewer.UserUid > 0 && viewer.UserUid == post.UserUid) {
+		return true
+	}
+	return viewer.Level >= settings.LevelView && settings.PointView >= 0
+}
+
 func (s *NuboHomeService) enrichLatestPostsBatched(
 	batcher repositories.HomeBatchEnricher,
 	posts []models.HomePostItem,
-	viewerUid uint,
+	viewer models.ContentViewer,
 ) []models.BoardHomePostItem {
 	boardUids := make([]uint, 0, len(posts))
 	categoryUids := make([]uint, 0, len(posts))
@@ -156,7 +168,7 @@ func (s *NuboHomeService) enrichLatestPostsBatched(
 	}()
 	go func() {
 		defer wg.Done()
-		summaries, _ = s.repos.Board.GetPostReactionSummaries(postUids, viewerUid)
+		summaries, _ = s.repos.Board.GetPostReactionSummaries(postUids, viewer.UserUid)
 	}()
 	go func() {
 		defer wg.Done()
@@ -177,7 +189,9 @@ func (s *NuboHomeService) enrichLatestPostsBatched(
 		item := models.BoardHomePostItem{}
 		item.Uid = post.Uid
 		item.Title = post.Title
-		item.Content = post.Content
+		if canReadHomeBody(settings, post, viewer) {
+			item.Content = post.Content
+		}
 		item.Submitted = post.Submitted
 		item.Modified = post.Modified
 		item.Hit = post.Hit

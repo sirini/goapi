@@ -65,7 +65,7 @@ func NewNuboBoardHandler(service *services.Service) *NuboBoardHandler {
 
 // 게시글 목록 가져오기 핸들러
 func (h *NuboBoardHandler) BoardListHandler(c fiber.Ctx) error {
-	actionUserUid := max(utils.ExtractUserUid(c.Get(models.AUTH_KEY)), 0)
+	actionUserUid := viewerUid(c, h.service)
 	id := c.Query("id")
 	option, err := strconv.ParseUint(c.Query("option"), 10, 32)
 	if err != nil {
@@ -84,12 +84,15 @@ func (h *NuboBoardHandler) BoardListHandler(c fiber.Ctx) error {
 
 	parameter := models.BoardListParam{}
 	parameter.BoardUid = h.service.Board.GetBoardUid(id)
+	if parameter.BoardUid < 1 {
+		return utils.Err(c, "Invalid board id, cannot find a board", models.CODE_INVALID_PARAMETER)
+	}
 	config := h.service.Board.GetBoardConfig(parameter.BoardUid)
 
 	parameter.Limit = config.RowCount
 	parameter.Option = models.Search(option)
 	parameter.Keyword = keyword
-	parameter.UserUid = uint(actionUserUid)
+	parameter.UserUid = actionUserUid
 	parameter.Page = uint(page)
 	if config.Type == models.BOARD_TRADE {
 		result, err := h.service.Trade.GetList(parameter)
@@ -165,7 +168,7 @@ func (h *NuboBoardHandler) BoardRecentTagListHandler(c fiber.Ctx) error {
 		return utils.Err(c, "Invalid limit, not a valid number", models.CODE_INVALID_PARAMETER)
 	}
 
-	result, err := h.service.Board.GetRecentTags(uint(boardUid), uint(limit))
+	result, err := h.service.Board.GetRecentTags(uint(boardUid), viewerUid(c, h.service), uint(limit))
 	if err != nil {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
@@ -174,12 +177,12 @@ func (h *NuboBoardHandler) BoardRecentTagListHandler(c fiber.Ctx) error {
 
 // 게시글 보기 핸들러
 func (h *NuboBoardHandler) BoardViewHandler(c fiber.Ctx) error {
-	actionUserUid := max(utils.ExtractUserUid(c.Get(models.AUTH_KEY)), 0)
+	actionUserUid := viewerUid(c, h.service)
 	param := models.BoardViewParam{}
 	if err := c.Bind().Query(&param); err != nil {
 		return utils.Err(c, "Invalid parameters", models.CODE_INVALID_PARAMETER)
 	}
-	param.UserUid = uint(actionUserUid)
+	param.UserUid = actionUserUid
 
 	boardUid := h.service.Board.GetBoardUid(param.Id)
 	if boardUid < 1 {
@@ -268,7 +271,7 @@ func (h *NuboBoardHandler) LatestUserContentHandler(c fiber.Ctx) error {
 		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
 	}
 
-	result := h.service.Board.GetLatestUserContents(uint(uid), uint(limit))
+	result := h.service.Board.GetLatestUserContents(uint(uid), viewerUid(c, h.service), uint(limit))
 	return utils.Ok(c, result)
 }
 

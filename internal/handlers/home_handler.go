@@ -59,7 +59,7 @@ func (h *NuboHomeHandler) LoadSidebarLinkHandler(c fiber.Ctx) error {
 
 // 홈화면에서 모든 최근 게시글들 가져오기 (검색 지원) 핸들러
 func (h *NuboHomeHandler) LoadAllPostsHandler(c fiber.Ctx) error {
-	actionUserUid := max(utils.ExtractUserUid(c.Get(models.AUTH_KEY)), 0)
+	actionUserUid := viewerUid(c, h.service)
 	param := models.HomeLoadAllPostParam{}
 	if err := c.Bind().Query(&param); err != nil {
 		return utils.Err(c, "Invalid parameter", models.CODE_INVALID_PARAMETER)
@@ -74,7 +74,7 @@ func (h *NuboHomeHandler) LoadAllPostsHandler(c fiber.Ctx) error {
 			Option:   models.Search(param.Option),
 			Keyword:  param.Keyword,
 		},
-		UserUid:  uint(actionUserUid),
+		UserUid:  actionUserUid,
 		BoardUid: 0,
 	}
 
@@ -88,7 +88,7 @@ func (h *NuboHomeHandler) LoadAllPostsHandler(c fiber.Ctx) error {
 
 // 홈화면에서 지정된 게시판 ID에 해당하는 최근 게시글들 가져오기 핸들러
 func (h *NuboHomeHandler) LoadPostsByIdHandler(c fiber.Ctx) error {
-	actionUserUid := max(utils.ExtractUserUid(c.Get(models.AUTH_KEY)), 0)
+	actionUserUid := viewerUid(c, h.service)
 	id := c.Params("id")
 	limit, err := strconv.ParseUint(c.Query("limit"), 10, 32)
 	if err != nil || limit < 1 || limit > 100 {
@@ -107,7 +107,7 @@ func (h *NuboHomeHandler) LoadPostsByIdHandler(c fiber.Ctx) error {
 			Option:   models.SEARCH_NONE,
 			Keyword:  "",
 		},
-		UserUid:  uint(actionUserUid),
+		UserUid:  actionUserUid,
 		BoardUid: uint(boardUid),
 	}
 	items, err := h.service.Home.GetLatestPosts(parameter)

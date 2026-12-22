@@ -64,11 +64,22 @@ func (r *NuboHomeRepository) AppendItem(rows *sql.Rows) ([]models.HomePostItem, 
 	return items, nil
 }
 
+// 열람자가 목록을 볼 수 있는 게시판으로 조회 범위를 제한한다.
+// 본문·이미지 설명 검색은 본문 보기 자격까지 있어야 검색 결과로 내용을 추측할 수 없다.
+func visibleBoardClause(param models.HomePostParam, alias string) string {
+	condition := fmt.Sprintf("level_list <= %d", param.ViewerLevel)
+	if len(param.Keyword) > 0 && (param.Option == models.SEARCH_CONTENT || param.Option == models.SEARCH_IMAGE_DESC) {
+		condition += fmt.Sprintf(" AND level_view <= %d", param.ViewerLevel)
+	}
+	return fmt.Sprintf("AND %sboard_uid IN (SELECT uid FROM %s%s WHERE %s)",
+		alias, configs.Env.Prefix, models.TABLE_BOARD, condition)
+}
+
 // 홈화면에서 게시글에 첨부된 이미지에 대한 AI 분석 내용으로 검색해서 가져오기
 func (r *NuboHomeRepository) FindLatestPostsByImageDescription(param models.HomePostParam) ([]models.HomePostItem, error) {
-	whereBoard := ""
+	whereBoard := visibleBoardClause(param, "")
 	if param.BoardUid > 0 {
-		whereBoard = fmt.Sprintf("AND board_uid = %d", param.BoardUid)
+		whereBoard += fmt.Sprintf(" AND board_uid = %d", param.BoardUid)
 	}
 	option := param.Option.String()
 	keyword := "%" + param.Keyword + "%"
@@ -89,9 +100,9 @@ func (r *NuboHomeRepository) FindLatestPostsByImageDescription(param models.Home
 
 // 홈화면에서 게시글 제목 혹은 내용 일부를 검색해서 가져오기
 func (r *NuboHomeRepository) FindLatestPostsByTitleContent(param models.HomePostParam) ([]models.HomePostItem, error) {
-	whereBoard := ""
+	whereBoard := visibleBoardClause(param, "")
 	if param.BoardUid > 0 {
-		whereBoard = fmt.Sprintf("AND board_uid = %d", param.BoardUid)
+		whereBoard += fmt.Sprintf(" AND board_uid = %d", param.BoardUid)
 	}
 	option := param.Option.String()
 	keyword := "%" + param.Keyword + "%"
@@ -111,9 +122,9 @@ func (r *NuboHomeRepository) FindLatestPostsByTitleContent(param models.HomePost
 
 // 홈화면에서 사용자 고유 번호 혹은 게시글 카테고리 번호로 검색해서 가져오기
 func (r *NuboHomeRepository) FindLatestPostsByUserUidCatUid(param models.HomePostParam) ([]models.HomePostItem, error) {
-	whereBoard := ""
+	whereBoard := visibleBoardClause(param, "")
 	if param.BoardUid > 0 {
-		whereBoard = fmt.Sprintf("AND board_uid = %d", param.BoardUid)
+		whereBoard += fmt.Sprintf(" AND board_uid = %d", param.BoardUid)
 	}
 	option := param.Option.String()
 	table := models.TABLE_USER
@@ -136,9 +147,9 @@ func (r *NuboHomeRepository) FindLatestPostsByUserUidCatUid(param models.HomePos
 
 // 홈화면에서 태그 이름에 해당하는 최근 게시글들만 가져오기
 func (r *NuboHomeRepository) FindLatestPostsByTag(param models.HomePostParam) ([]models.HomePostItem, error) {
-	whereBoard := ""
+	whereBoard := visibleBoardClause(param, "p.")
 	if param.BoardUid > 0 {
-		whereBoard = fmt.Sprintf("AND p.board_uid = %d", param.BoardUid)
+		whereBoard += fmt.Sprintf(" AND p.board_uid = %d", param.BoardUid)
 	}
 	tagUidStr, tagCount := r.board.GetTagUids(param.Keyword)
 	if tagUidStr == "" {
@@ -147,7 +158,7 @@ func (r *NuboHomeRepository) FindLatestPostsByTag(param models.HomePostParam) ([
 	query := fmt.Sprintf(`SELECT p.uid, p.board_uid, p.user_uid, p.category_uid, 
 												p.title, p.content, p.submitted, p.modified, p.hit, p.status 
 												FROM %s%s AS p JOIN %s%s AS ph ON p.uid = ph.post_uid 
-												WHERE p.status = ? %s AND uid < ? AND ph.hashtag_uid IN (%s) 
+												WHERE p.status = ? %s AND p.uid < ? AND ph.hashtag_uid IN (%s) 
 												GROUP BY ph.post_uid HAVING (COUNT(ph.hashtag_uid) = ?) 
 												ORDER BY p.uid DESC LIMIT ?`,
 		configs.Env.Prefix, models.TABLE_POST, configs.Env.Prefix, models.TABLE_POST_HASHTAG, whereBoard, tagUidStr)
@@ -165,10 +176,10 @@ func (r *NuboHomeRepository) GetBoardBasicSettings(boardUid uint) models.BoardBa
 	var useCategory uint
 	settings := models.BoardBasicSettingResult{}
 
-	query := fmt.Sprintf("SELECT id, type, use_category FROM %s%s WHERE uid = ? LIMIT 1",
+	query := fmt.Sprintf("SELECT id, type, use_category, level_view, point_view FROM %s%s WHERE uid = ? LIMIT 1",
 		configs.Env.Prefix, models.TABLE_BOARD)
 
-	r.db.QueryRow(query, boardUid).Scan(&settings.Id, &settings.Type, &useCategory)
+	r.db.QueryRow(query, boardUid).Scan(&settings.Id, &settings.Type, &useCategory, &settings.LevelView, &settings.PointView)
 	settings.UseCategory = useCategory > 0
 	return settings
 }
@@ -261,9 +272,9 @@ func (r *NuboHomeRepository) GetGroupBoardLinks() ([]models.HomeSidebarGroupResu
 
 // 홈화면 최근 게시글들 가져오기
 func (r *NuboHomeRepository) GetLatestPosts(param models.HomePostParam) ([]models.HomePostItem, error) {
-	whereBoard := ""
+	whereBoard := visibleBoardClause(param, "")
 	if param.BoardUid > 0 {
-		whereBoard = fmt.Sprintf("AND board_uid = %d", param.BoardUid)
+		whereBoard += fmt.Sprintf(" AND board_uid = %d", param.BoardUid)
 	}
 	query := fmt.Sprintf(`SELECT uid, board_uid, user_uid, category_uid, 
 												title, content, submitted, modified, hit, status
@@ -312,7 +323,7 @@ func (r *NuboHomeRepository) GetBoardBasicSettingsBatch(boardUids []uint) (map[u
 	if len(args) == 0 {
 		return result, nil
 	}
-	query := fmt.Sprintf("SELECT uid, id, type, use_category FROM %s%s WHERE uid IN (%s)",
+	query := fmt.Sprintf("SELECT uid, id, type, use_category, level_view, point_view FROM %s%s WHERE uid IN (%s)",
 		configs.Env.Prefix, models.TABLE_BOARD, placeholders)
 	rows, err := r.db.Query(query, args...)
 	if err != nil {
@@ -322,7 +333,7 @@ func (r *NuboHomeRepository) GetBoardBasicSettingsBatch(boardUids []uint) (map[u
 	for rows.Next() {
 		var uid, useCategory uint
 		var s models.BoardBasicSettingResult
-		if err := rows.Scan(&uid, &s.Id, &s.Type, &useCategory); err != nil {
+		if err := rows.Scan(&uid, &s.Id, &s.Type, &useCategory, &s.LevelView, &s.PointView); err != nil {
 			return result, err
 		}
 		s.UseCategory = useCategory > 0

@@ -176,7 +176,7 @@ func (h *NuboEditorHandler) SuggestionTitleHandler(c fiber.Ctx) error {
 		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
 	}
 
-	titles := h.service.Board.GetSuggestionTitles(input, uint(bunch))
+	titles := h.service.Board.GetSuggestionTitles(input, viewerUid(c, h.service), uint(bunch))
 	return utils.Ok(c, titles)
 }
 

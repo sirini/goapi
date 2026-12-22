@@ -27,7 +27,7 @@ type BoardRepository interface {
 	GetPostUserReaction(postUid uint, userUid uint) models.ReactionType
 	GetNoticePosts(boardUid uint, actionUserUid uint) ([]models.BoardListItem, error)
 	GetMaxUid(table models.Table) uint
-	GetRecentTags(boardUid uint, limit uint) ([]models.BoardTag, error)
+	GetRecentTags(boardUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardTag, error)
 	GetStudio(param models.BoardStudioParam) (models.BoardStudioResult, error)
 	GetTagUids(names string) (string, int)
 	GetUidByTable(table models.Table, name string) uint
@@ -322,17 +322,20 @@ func reactionState(counts models.ReactionCounts, current models.ReactionType) mo
 }
 
 // 최근 사용된 해시태그 가져오기
-func (r *NuboBoardRepository) GetRecentTags(boardUid uint, limit uint) ([]models.BoardTag, error) {
+func (r *NuboBoardRepository) GetRecentTags(boardUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardTag, error) {
 	items := make([]models.BoardTag, 0)
 	query := fmt.Sprintf(`SELECT h.uid AS hashtag_uid, h.name AS hashtag_name, IFNULL(MAX(p.post_uid), 0) AS latest_post 
 												FROM %s%s p 
 												JOIN %s%s h ON p.hashtag_uid = h.uid 
-												WHERE board_uid = ? 
+												JOIN %s%s post ON post.uid = p.post_uid 
+												JOIN %s%s b ON b.uid = post.board_uid 
+												WHERE post.board_uid = ? AND post.status IN (?, ?) AND b.level_list <= ? 
 												GROUP BY h.uid, h.name 
 												ORDER BY latest_post 
 												DESC limit ?`,
-		configs.Env.Prefix, models.TABLE_POST_HASHTAG, configs.Env.Prefix, models.TABLE_HASHTAG)
-	rows, err := r.db.Query(query, boardUid, limit)
+		configs.Env.Prefix, models.TABLE_POST_HASHTAG, configs.Env.Prefix, models.TABLE_HASHTAG,
+		configs.Env.Prefix, models.TABLE_POST, configs.Env.Prefix, models.TABLE_BOARD)
+	rows, err := r.db.Query(query, boardUid, models.CONTENT_NORMAL, models.CONTENT_NOTICE, viewer.Level, limit)
 	if err != nil {
 		return items, err
 	}
@@ -486,8 +489,9 @@ func (r *NuboBoardRepository) GetTotalCount(param models.BoardListParam) uint {
 	whereClauses := []string{"p.board_uid = ?"}
 	args := []any{param.BoardUid}
 
-	whereClauses = append(whereClauses, "p.status IN (?, ?)")
-	args = append(args, models.CONTENT_NORMAL, models.CONTENT_SECRET)
+	statusClause, statusArgs := searchableStatus(param, "p.")
+	whereClauses = append(whereClauses, statusClause)
+	args = append(args, statusArgs...)
 
 	if len(param.Keyword) > 0 {
 		switch param.Option {
@@ -517,9 +521,12 @@ func (r *NuboBoardRepository) GetTotalCount(param models.BoardListParam) uint {
 			whereClauses = append(whereClauses, fmt.Sprintf("p.%s = ?", param.Option.String()))
 			args = append(args, uid)
 
-		default:
+		case models.SEARCH_TITLE, models.SEARCH_CONTENT:
 			whereClauses = append(whereClauses, fmt.Sprintf("p.%s LIKE ?", param.Option.String()))
 			args = append(args, "%"+param.Keyword+"%")
+
+		default:
+			return 0
 		}
 	}
 
@@ -534,15 +541,35 @@ func (r *NuboBoardRepository) GetTotalCount(param models.BoardListParam) uint {
 	return count
 }
 
+// 게시글 내용으로 검색할 때는 열람할 수 없는 비밀글을 제외한다.
+// 제목을 가리더라도 검색 결과 유무만으로 비밀글의 내용을 추측할 수 있기 때문이다.
+func searchableStatus(param models.BoardListParam, alias string) (string, []any) {
+	inspectsContent := len(param.Keyword) > 0 &&
+		param.Option != models.SEARCH_WRITER && param.Option != models.SEARCH_CATEGORY
+	if !inspectsContent || param.SearchAllSecrets {
+		return alias + "status IN (?, ?)", []any{models.CONTENT_NORMAL, models.CONTENT_SECRET}
+	}
+	return fmt.Sprintf("(%sstatus = ? OR (%sstatus = ? AND %suser_uid = ?))", alias, alias, alias),
+		[]any{models.CONTENT_NORMAL, models.CONTENT_SECRET, param.UserUid}
+}
+
 // 게시글 목록 가져오기
 func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.BoardListItem, error) {
 	items := make([]models.BoardListItem, 0)
-	normalLimit := param.Limit - param.NoticeCount
-	offset := (param.Page - 1) * normalLimit
+	normalLimit := param.Limit
+	if param.NoticeCount < param.Limit {
+		normalLimit -= param.NoticeCount
+	}
+	offset := (max(param.Page, 1) - 1) * normalLimit
 
 	var subQuery string
-	var args []any
+	args := []any{param.BoardUid}
 	prefix := configs.Env.Prefix
+	statusAlias := ""
+	if len(param.Keyword) > 0 && (param.Option == models.SEARCH_IMAGE_DESC || param.Option == models.SEARCH_TAG) {
+		statusAlias = "p2."
+	}
+	statusClause, statusArgs := searchableStatus(param, statusAlias)
 
 	if len(param.Keyword) > 0 {
 		switch param.Option {
@@ -550,12 +577,13 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 			subQuery = fmt.Sprintf(`
             SELECT DISTINCT d.post_uid as uid FROM %s%s AS d
             JOIN %s%s AS p2 ON d.post_uid = p2.uid
-            WHERE p2.board_uid = ? AND p2.status IN (?, ?) AND d.%s LIKE ?
+            WHERE p2.board_uid = ? AND %s AND d.%s LIKE ?
             ORDER BY d.post_uid DESC LIMIT ? OFFSET ?`,
 				prefix, models.TABLE_IMAGE_DESC,
 				prefix, models.TABLE_POST,
-				param.Option.String())
-			args = append(args, param.BoardUid, models.CONTENT_NORMAL, models.CONTENT_SECRET, "%"+param.Keyword+"%", normalLimit, offset)
+				statusClause, param.Option.String())
+			args = append(args, statusArgs...)
+			args = append(args, "%"+param.Keyword+"%", normalLimit, offset)
 
 		case models.SEARCH_TAG:
 			tagUids, _ := r.GetTagUids(param.Keyword)
@@ -565,12 +593,13 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 			subQuery = fmt.Sprintf(`
             SELECT DISTINCT ph.post_uid as uid FROM %s%s AS ph
             JOIN %s%s AS p2 ON ph.post_uid = p2.uid
-            WHERE ph.board_uid = ? AND p2.status IN (?, ?) AND ph.hashtag_uid IN (%s)
+            WHERE ph.board_uid = ? AND %s AND ph.hashtag_uid IN (%s)
             ORDER BY ph.post_uid DESC LIMIT ? OFFSET ?`,
 				prefix, models.TABLE_POST_HASHTAG,
 				prefix, models.TABLE_POST,
-				tagUids)
-			args = append(args, param.BoardUid, models.CONTENT_NORMAL, models.CONTENT_SECRET, normalLimit, offset)
+				statusClause, tagUids)
+			args = append(args, statusArgs...)
+			args = append(args, normalLimit, offset)
 
 		case models.SEARCH_WRITER, models.SEARCH_CATEGORY:
 			whereCol := param.Option.String() + " ="
@@ -581,28 +610,34 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 			searchValue := r.GetUidByTable(table, param.Keyword)
 			subQuery = fmt.Sprintf(`
             SELECT uid FROM %s%s 
-            WHERE board_uid = ? AND status IN (?, ?) AND %s ?
+            WHERE board_uid = ? AND %s AND %s ?
             ORDER BY uid DESC LIMIT ? OFFSET ?`,
-				prefix, models.TABLE_POST, whereCol)
-			args = append(args, param.BoardUid, models.CONTENT_NORMAL, models.CONTENT_SECRET, searchValue, normalLimit, offset)
+				prefix, models.TABLE_POST, statusClause, whereCol)
+			args = append(args, statusArgs...)
+			args = append(args, searchValue, normalLimit, offset)
 
 		case models.SEARCH_TITLE, models.SEARCH_CONTENT:
 			whereCol := param.Option.String()
 			searchValue := "%" + param.Keyword + "%"
 			subQuery = fmt.Sprintf(`
 						SELECT uid FROM %s%s
-						WHERE board_uid = ? AND status IN (?, ?) AND %s LIKE ?
+						WHERE board_uid = ? AND %s AND %s LIKE ?
 						ORDER BY uid DESC LIMIT ? OFFSET ?`,
-				prefix, models.TABLE_POST, whereCol)
-			args = append(args, param.BoardUid, models.CONTENT_NORMAL, models.CONTENT_SECRET, searchValue, normalLimit, offset)
+				prefix, models.TABLE_POST, statusClause, whereCol)
+			args = append(args, statusArgs...)
+			args = append(args, searchValue, normalLimit, offset)
+
+		default:
+			return items, nil
 		}
 	} else {
 		subQuery = fmt.Sprintf(`
             SELECT uid FROM %s%s 
-            WHERE board_uid = ? AND status IN (?, ?)
+            WHERE board_uid = ? AND %s
             ORDER BY uid DESC LIMIT ? OFFSET ?`,
-			prefix, models.TABLE_POST)
-		args = append(args, param.BoardUid, models.CONTENT_NORMAL, models.CONTENT_SECRET, normalLimit, offset)
+			prefix, models.TABLE_POST, statusClause)
+		args = append(args, statusArgs...)
+		args = append(args, normalLimit, offset)
 	}
 
 	finalQuery := fmt.Sprintf(`SELECT 

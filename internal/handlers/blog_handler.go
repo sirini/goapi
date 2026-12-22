@@ -32,7 +32,7 @@ func (h *NuboBlogHandler) BlogRssLoadHandler(c fiber.Ctx) error {
 	boardUid := h.service.Board.GetBoardUid(id)
 	config := h.service.Board.GetBoardConfig(boardUid)
 
-	if config.Uid < 1 {
+	if boardUid < 1 || config.Uid < 1 {
 		return c.SendString(`<error>Invalid board id.</error>`)
 	}
 
@@ -41,6 +41,8 @@ func (h *NuboBlogHandler) BlogRssLoadHandler(c fiber.Ctx) error {
 		return c.SendString(`<error>Unable to load the latest posts from server, please visit website instead.</error>`)
 	}
 
+	// 본문 보기에 레벨이나 포인트가 필요한 게시판은 제목만 공개한다.
+	canReadBody := config.Level.View <= 0 && config.Point.View >= 0
 	latestDate := ""
 	var items []string
 	for _, post := range posts {
@@ -49,6 +51,10 @@ func (h *NuboBlogHandler) BlogRssLoadHandler(c fiber.Ctx) error {
 			return c.SendString(`<error>Unable to find the information of writer.</error>`)
 		}
 
+		description := ""
+		if canReadBody {
+			description = utils.Unescape(post.Content)
+		}
 		t := time.UnixMilli(int64(post.Submitted))
 		pubDate := t.Format(time.RFC1123)
 		item := fmt.Sprintf(`<item>
@@ -61,7 +67,7 @@ func (h *NuboBlogHandler) BlogRssLoadHandler(c fiber.Ctx) error {
         </item>`,
 			utils.Unescape(post.Title),
 			configs.Env.Domain, id, post.Uid,
-			utils.Unescape(post.Content),
+			description,
 			writer.Name,
 			pubDate,
 			configs.Env.Domain, id, post.Uid,

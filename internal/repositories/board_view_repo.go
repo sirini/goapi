@@ -3,6 +3,7 @@ package repositories
 import (
 	"database/sql"
 	"fmt"
+	"math"
 	"path/filepath"
 	"strings"
 	"time"
@@ -28,8 +29,8 @@ type BoardViewRepository interface {
 	GetTags(postUid uint) []models.Pair
 	GetTagName(hashtagUid uint) string
 	GetThumbnailImage(fileUid uint) models.BoardThumbnail
-	GetWriterLatestComment(writerUid uint, limit uint) ([]models.BoardWriterLatestComment, error)
-	GetWriterLatestPost(writerUid uint, limit uint) ([]models.BoardWriterLatestPost, error)
+	GetWriterLatestComment(writerUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardWriterLatestComment, error)
+	GetWriterLatestPost(writerUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardWriterLatestPost, error)
 	InsertLikePost(param models.BoardViewLikeParam)
 	SetPostReaction(param models.BoardReactionParam) (bool, error)
 	GetPostUserReaction(postUid uint, userUid uint) models.ReactionType
@@ -300,10 +301,18 @@ func (r *NuboBoardViewRepository) GetImageDescription(fileUid uint) string {
 func (r *NuboBoardViewRepository) GetNeededLevelPoint(boardUid uint, action models.BoardAction) (int, int) {
 	var level, point int
 	act := action.String()
-	query := fmt.Sprintf("SELECT level_%s, point_%s FROM %s%s WHERE uid = ? LIMIT 1",
-		act, act, configs.Env.Prefix, models.TABLE_BOARD)
+	pointColumn := "point_" + act
+	if action == models.BOARD_ACTION_LIST {
+		// 목록 보기는 레벨만 설정할 수 있어 point_list 컬럼이 없다.
+		pointColumn = "0"
+	}
+	query := fmt.Sprintf("SELECT level_%s, %s FROM %s%s WHERE uid = ? LIMIT 1",
+		act, pointColumn, configs.Env.Prefix, models.TABLE_BOARD)
 
-	r.db.QueryRow(query, boardUid).Scan(&level, &point)
+	if err := r.db.QueryRow(query, boardUid).Scan(&level, &point); err != nil {
+		// 권한 설정을 읽지 못했을 때 레벨 0(누구나 가능)으로 처리하지 않는다.
+		return math.MaxInt32, 0
+	}
 	return level, point
 }
 
@@ -456,12 +465,20 @@ func (r *NuboBoardViewRepository) GetThumbnailImage(fileUid uint) models.BoardTh
 }
 
 // 게시글 작성자의 최근 댓글들 가져오기
-func (r *NuboBoardViewRepository) GetWriterLatestComment(writerUid uint, limit uint) ([]models.BoardWriterLatestComment, error) {
-	query := fmt.Sprintf(`SELECT uid, board_uid, post_uid, content, submitted 
-												FROM %s%s WHERE user_uid = ? AND status != ? 
-												ORDER BY uid DESC LIMIT ?`, configs.Env.Prefix, models.TABLE_COMMENT)
+func (r *NuboBoardViewRepository) GetWriterLatestComment(writerUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardWriterLatestComment, error) {
+	prefix := configs.Env.Prefix
+	// 댓글은 부모 게시글을 읽을 수 있는 열람자에게만 보여준다.
+	query := fmt.Sprintf(`SELECT c.uid, c.board_uid, c.post_uid, c.content, c.submitted
+		FROM %s%s AS c
+		JOIN %s%s AS p ON p.uid = c.post_uid
+		JOIN %s%s AS b ON b.uid = p.board_uid
+		WHERE c.user_uid = ? AND c.status != ? AND b.level_view <= ?
+			AND (p.status IN (?, ?) OR (p.status = ? AND p.user_uid = ?))
+		ORDER BY c.uid DESC LIMIT ?`,
+		prefix, models.TABLE_COMMENT, prefix, models.TABLE_POST, prefix, models.TABLE_BOARD)
 
-	rows, err := r.db.Query(query, writerUid, models.CONTENT_REMOVED, limit)
+	rows, err := r.db.Query(query, writerUid, models.CONTENT_REMOVED, viewer.Level,
+		models.CONTENT_NORMAL, models.CONTENT_NOTICE, models.CONTENT_SECRET, viewer.UserUid, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -486,12 +503,18 @@ func (r *NuboBoardViewRepository) GetWriterLatestComment(writerUid uint, limit u
 }
 
 // 게시글 작성자의 최근 포스트들 가져오기
-func (r *NuboBoardViewRepository) GetWriterLatestPost(writerUid uint, limit uint) ([]models.BoardWriterLatestPost, error) {
-	query := fmt.Sprintf(`SELECT uid, board_uid, title, submitted FROM %s%s 
-												WHERE user_uid = ? AND status != ? 
-												ORDER BY uid DESC LIMIT ?`, configs.Env.Prefix, models.TABLE_POST)
+func (r *NuboBoardViewRepository) GetWriterLatestPost(writerUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardWriterLatestPost, error) {
+	prefix := configs.Env.Prefix
+	query := fmt.Sprintf(`SELECT p.uid, p.board_uid, p.title, p.submitted
+		FROM %s%s AS p
+		JOIN %s%s AS b ON b.uid = p.board_uid
+		WHERE p.user_uid = ? AND b.level_list <= ?
+			AND (p.status IN (?, ?) OR (p.status = ? AND p.user_uid = ?))
+		ORDER BY p.uid DESC LIMIT ?`,
+		prefix, models.TABLE_POST, prefix, models.TABLE_BOARD)
 
-	rows, err := r.db.Query(query, writerUid, models.CONTENT_REMOVED, limit)
+	rows, err := r.db.Query(query, writerUid, viewer.Level,
+		models.CONTENT_NORMAL, models.CONTENT_NOTICE, models.CONTENT_SECRET, viewer.UserUid, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -524,6 +547,9 @@ func (r *NuboBoardViewRepository) IsLikedPost(postUid uint, actionUserUid uint) 
 
 // 게시글 혹은 댓글 작성자인지 확인
 func (r *NuboBoardViewRepository) IsWriter(table models.Table, targetUid uint, userUid uint) bool {
+	if userUid < 1 {
+		return false
+	}
 	var uid uint
 	query := fmt.Sprintf("SELECT user_uid FROM %s%s WHERE uid = ? LIMIT 1", configs.Env.Prefix, table)
 	r.db.QueryRow(query, targetUid).Scan(&uid)

@@ -80,7 +80,7 @@ func TestGetTotalCountSearchesImageDescriptionForThePost(t *testing.T) {
 	repo := NewNuboBoardRepository(db)
 
 	mock.ExpectQuery(`(?s)SELECT COUNT\(\*\) FROM nubo_post AS p WHERE p\.board_uid = \?.*d\.post_uid = p\.uid.*d\.description LIKE \?`).
-		WithArgs(uint(7), models.CONTENT_NORMAL, models.CONTENT_SECRET, "%노을%").
+		WithArgs(uint(7), models.CONTENT_NORMAL, models.CONTENT_SECRET, uint(0), "%노을%").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 	got := repo.GetTotalCount(models.BoardListParam{
@@ -141,6 +141,7 @@ func TestFindPostsSearchesImageDescription(t *testing.T) {
 			uint(7),
 			models.CONTENT_NORMAL,
 			models.CONTENT_SECRET,
+			uint(9),
 			"%해변%",
 			uint(12),
 			uint(0),

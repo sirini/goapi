@@ -48,6 +48,10 @@ func NewNuboAuthRepository(db *sql.DB) *NuboAuthRepository {
 
 // 게시판, 그룹 혹은 최고 관리자인지 확인
 func (r *NuboAuthRepository) CheckPermissionByUid(userUid uint, boardUid uint) bool {
+	if userUid < 1 {
+		// 관리자 정보를 찾지 못하면 관리자 번호도 0이므로 비로그인 방문자와 일치하면 안 된다.
+		return false
+	}
 	if userUid == 1 {
 		return true
 	}

@@ -18,7 +18,7 @@ type BoardEditRepository interface {
 	GetInsertedImages(param models.EditorInsertImageParam) ([]models.Pair, error)
 	GetMaxImageUid(boardUid uint, actionUserUid uint) (uint, error)
 	GetSuggestionTags(input string, bunch uint) ([]models.EditorTagItem, error)
-	GetSuggestionTitles(input string, bunch uint) ([]string, error)
+	GetSuggestionTitles(input string, viewer models.ContentViewer, bunch uint) ([]string, error)
 	GetTotalImageCount(boardUid uint, actionUserUid uint) (uint, error)
 	InsertExif(fileUid uint, postUid uint, exif models.BoardExif) error
 	InsertFile(param models.EditorSaveFileParam) (uint, error)
@@ -118,10 +118,13 @@ func (r *NuboBoardEditRepository) GetMaxImageUid(boardUid uint, actionUserUid ui
 }
 
 // 유사 제목들 가져오기
-func (r *NuboBoardEditRepository) GetSuggestionTitles(input string, bunch uint) ([]string, error) {
+func (r *NuboBoardEditRepository) GetSuggestionTitles(input string, viewer models.ContentViewer, bunch uint) ([]string, error) {
 	items := make([]string, 0)
-	query := fmt.Sprintf("SELECT title FROM %s%s WHERE title LIKE ? LIMIT ?", configs.Env.Prefix, models.TABLE_POST)
-	rows, err := r.db.Query(query, "%"+input+"%", bunch)
+	query := fmt.Sprintf(`SELECT p.title FROM %s%s AS p
+		JOIN %s%s AS b ON b.uid = p.board_uid
+		WHERE p.title LIKE ? AND p.status IN (?, ?) AND b.level_list <= ? LIMIT ?`,
+		configs.Env.Prefix, models.TABLE_POST, configs.Env.Prefix, models.TABLE_BOARD)
+	rows, err := r.db.Query(query, "%"+input+"%", models.CONTENT_NORMAL, models.CONTENT_NOTICE, viewer.Level, bunch)
 	if err != nil {
 		return items, err
 	}

@@ -56,7 +56,7 @@ func (r *fakeBatchBoardRepo) GetPostReactionSummaries([]uint, uint) (map[uint]mo
 	like := models.REACTIONS.LIKE
 	return map[uint]models.ReactionState{
 		101: {
-			Reactions: models.ReactionCountsDTO{Like: 9, Best: 2},
+			Reactions:  models.ReactionCountsDTO{Like: 9, Best: 2},
 			MyReaction: &like,
 		},
 	}, nil
@@ -82,6 +82,7 @@ func TestHomeServiceUsesConcurrentBatchedEnrichment(t *testing.T) {
 	svc := NewNuboHomeService(&repositories.Repository{
 		Home:  homeRepo,
 		Board: &fakeBatchBoardRepo{},
+		User:  listAccessUserRepo{},
 	})
 
 	var param models.HomePostParam

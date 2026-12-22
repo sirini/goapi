@@ -30,6 +30,8 @@ type HomePostParam struct {
 	HomeLoadAllPostParam
 	UserUid  uint `json:"userUid"`
 	BoardUid uint `json:"boardUid"`
+	// 이 레벨로 목록을 볼 수 있는 게시판의 글만 조회한다. 빈 값은 비로그인 방문자다.
+	ViewerLevel int `json:"-"`
 }
 
 // 홈 사이드바에 출력할 그룹 목록 형태 정의

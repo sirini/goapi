@@ -26,7 +26,7 @@ func NewNuboTradeHandler(service *services.Service) *NuboTradeHandler {
 }
 
 func (h *NuboTradeHandler) TradeListHandler(c fiber.Ctx) error {
-	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
+	actionUserUid := viewerUid(c, h.service)
 	option, err := strconv.ParseUint(c.Query("option"), 10, 32)
 	if err != nil {
 		return utils.Err(c, "invalid search option", models.CODE_INVALID_PARAMETER)
@@ -42,7 +42,7 @@ func (h *NuboTradeHandler) TradeListHandler(c fiber.Ctx) error {
 	boardUid := h.service.Board.GetBoardUid(c.Query("id"))
 	config := h.service.Board.GetBoardConfig(boardUid)
 	result, err := h.service.Trade.GetList(models.BoardListParam{
-		BoardUid: boardUid, UserUid: uint(actionUserUid), Option: models.Search(option),
+		BoardUid: boardUid, UserUid: actionUserUid, Option: models.Search(option),
 		Keyword: utils.Escape(keyword), Page: uint(page), Limit: config.RowCount,
 	})
 	if err != nil {
@@ -52,12 +52,12 @@ func (h *NuboTradeHandler) TradeListHandler(c fiber.Ctx) error {
 }
 
 func (h *NuboTradeHandler) TradeViewHandler(c fiber.Ctx) error {
-	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
+	actionUserUid := viewerUid(c, h.service)
 	param := models.BoardViewParam{}
 	if err := c.Bind().Query(&param); err != nil {
 		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
 	}
-	param.UserUid = uint(max(actionUserUid, 0))
+	param.UserUid = actionUserUid
 	param.BoardUid = h.service.Board.GetBoardUid(param.Id)
 	if param.BoardUid < 1 {
 		return utils.Err(c, "invalid board id", models.CODE_INVALID_PARAMETER)

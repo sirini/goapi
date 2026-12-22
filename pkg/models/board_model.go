@@ -107,6 +107,14 @@ type BoardBasicSettingResult struct {
 	Id          string
 	Type        Board
 	UseCategory bool
+	LevelView   int
+	PointView   int
+}
+
+// 게시판·게시글 열람 자격을 판단할 열람자 정보 정의. 빈 값은 비로그인 방문자다.
+type ContentViewer struct {
+	UserUid uint
+	Level   int
 }
 
 // 홈화면 게시글 공통 리턴 타입 정의
@@ -204,6 +212,8 @@ type BoardListParam struct {
 	BoardUid    uint   `json:"boardUid"`
 	Page        uint
 	NoticeCount uint
+	// 게시판 관리자만 다른 회원의 비밀글까지 제목·본문·태그 검색 대상에 포함한다.
+	SearchAllSecrets bool
 }
 
 // 게시글 목록보기 리턴 값 정의

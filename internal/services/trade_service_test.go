@@ -47,11 +47,11 @@ func TestHasProductImage(t *testing.T) {
 
 func TestMergeTradeItemsPreservesPostAssociation(t *testing.T) {
 	posts := []models.BoardListItem{{BoardCommonPostItem: models.BoardCommonPostItem{Uid: 3}}}
-	items, err := mergeTradeItems(posts, map[uint]models.TradeResult{3: {Uid: 9}})
+	items, err := mergeTradeItems(posts, map[uint]models.TradeResult{3: {Uid: 9}}, 0, false)
 	if err != nil || len(items) != 1 || items[0].Post.Uid != 3 || items[0].Trade.Uid != 9 {
 		t.Fatalf("unexpected merged items: %#v, %v", items, err)
 	}
-	if _, err := mergeTradeItems(posts, nil); err == nil {
+	if _, err := mergeTradeItems(posts, nil, 0, false); err == nil {
 		t.Fatal("missing trade metadata was silently accepted")
 	}
 }

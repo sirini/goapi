@@ -33,13 +33,13 @@ type BoardService interface {
 	GetBoardUid(id string) uint
 	GetEditorConfig(boardUid uint, userUid uint) models.EditorConfigResult
 	GetInsertedImages(param models.EditorInsertImageParam) (models.EditorInsertImageResult, error)
-	GetLatestUserContents(userUid uint, limit uint) models.BoardWriterLatestContent
+	GetLatestUserContents(userUid uint, viewerUid uint, limit uint) models.BoardWriterLatestContent
 	GetListItem(param models.BoardListParam) (models.BoardListResult, error)
 	GetMaxUid() uint
-	GetRecentTags(boardUid uint, limit uint) ([]models.BoardTag, error)
+	GetRecentTags(boardUid uint, viewerUid uint, limit uint) ([]models.BoardTag, error)
 	GetStudio(param models.BoardStudioParam) (models.BoardStudioResult, error)
 	GetSuggestionTags(input string, bunch uint) []models.EditorTagItem
-	GetSuggestionTitles(input string, bunch uint) []string
+	GetSuggestionTitles(input string, viewerUid uint, bunch uint) []string
 	GetThumbnailImage(fileUid uint, userUid uint) (string, error)
 	GetViewItem(param models.BoardViewParam) (models.BoardViewResult, error)
 	LikeThisPost(param models.BoardViewLikeParam) error
@@ -280,9 +280,11 @@ func (s *NuboBoardService) GetInsertedImages(param models.EditorInsertImageParam
 }
 
 // 사용자의 최근 활동(글, 댓글) 가져오기
-func (s *NuboBoardService) GetLatestUserContents(userUid uint, limit uint) models.BoardWriterLatestContent {
-	posts, _ := s.repos.BoardView.GetWriterLatestPost(userUid, limit)
-	comments, _ := s.repos.BoardView.GetWriterLatestComment(userUid, limit)
+func (s *NuboBoardService) GetLatestUserContents(userUid uint, viewerUid uint, limit uint) models.BoardWriterLatestContent {
+	viewer := contentViewer(s.repos, viewerUid)
+	limit = min(limit, maxPublicBunch)
+	posts, _ := s.repos.BoardView.GetWriterLatestPost(userUid, viewer, limit)
+	comments, _ := s.repos.BoardView.GetWriterLatestComment(userUid, viewer, limit)
 	return models.BoardWriterLatestContent{
 		Posts:    posts,
 		Comments: comments,
@@ -291,10 +293,28 @@ func (s *NuboBoardService) GetLatestUserContents(userUid uint, limit uint) model
 
 // 게시판 목록글들 가져오기
 func (s *NuboBoardService) GetListItem(param models.BoardListParam) (models.BoardListResult, error) {
-	posts := make([]models.BoardListItem, 0)
-	var err error
-
 	result := models.BoardListResult{}
+	if param.BoardUid < 1 {
+		return result, fmt.Errorf("board does not exist")
+	}
+	param.Page = max(param.Page, 1)
+
+	// 데이터를 조회하기 전에 게시판 목록 보기 자격을 먼저 확인한다.
+	isAdmin := s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid)
+	userLv, _ := s.repos.User.GetUserLevelPoint(param.UserUid)
+	needListLv, _ := s.repos.BoardView.GetNeededLevelPoint(param.BoardUid, models.BOARD_ACTION_LIST)
+	if !isAdmin && userLv < needListLv {
+		return result, fmt.Errorf("level restriction")
+	}
+	needViewLv, needViewPt := s.repos.BoardView.GetNeededLevelPoint(param.BoardUid, models.BOARD_ACTION_VIEW)
+	canView := isAdmin || userLv >= needViewLv
+	if !canView && len(param.Keyword) > 0 &&
+		(param.Option == models.SEARCH_CONTENT || param.Option == models.SEARCH_IMAGE_DESC) {
+		// 읽을 수 없는 본문을 검색 결과 유무로 추측하지 못하게 한다.
+		return result, fmt.Errorf("level restriction")
+	}
+	param.SearchAllSecrets = isAdmin
+
 	notices, err := s.repos.Board.GetNoticePosts(param.BoardUid, param.UserUid)
 	if err != nil {
 		return result, err
@@ -302,14 +322,14 @@ func (s *NuboBoardService) GetListItem(param models.BoardListParam) (models.Boar
 
 	param.NoticeCount = uint(len(notices))
 	var (
+		posts          []models.BoardListItem
 		totalPostCount uint
 		boardConfig    models.BoardConfig
 		blackList      []uint
-		isAdmin        bool
 		findErr        error
 		wg             sync.WaitGroup
 	)
-	wg.Add(5)
+	wg.Add(4)
 	go func() {
 		defer wg.Done()
 		totalPostCount = s.repos.Board.GetTotalCount(param)
@@ -326,30 +346,29 @@ func (s *NuboBoardService) GetListItem(param models.BoardListParam) (models.Boar
 		defer wg.Done()
 		blackList = s.repos.User.GetUserBlackList(param.UserUid)
 	}()
-	go func() {
-		defer wg.Done()
-		isAdmin = s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid)
-	}()
 	wg.Wait()
 	if findErr != nil {
 		return result, findErr
 	}
+	// 포인트가 필요한 본문은 상세 보기에서 차감한 뒤에만 전달한다.
+	canReadBody := canView && needViewPt >= 0
+	protectListItems(notices, param.UserUid, isAdmin, canReadBody)
+	protectListItems(posts, param.UserUid, isAdmin, canReadBody)
 	s.attachFeaturedBadges(notices, posts)
 
-	result = models.BoardListResult{
+	return models.BoardListResult{
 		TotalPostCount: totalPostCount,
 		Config:         boardConfig,
 		Notices:        notices,
 		Posts:          posts,
 		BlackList:      blackList,
 		IsAdmin:        isAdmin,
-	}
-	return result, nil
+	}, nil
 }
 
 // 최근 사용된 해시태그 가져오기
-func (s *NuboBoardService) GetRecentTags(boardUid uint, limit uint) ([]models.BoardTag, error) {
-	return s.repos.Board.GetRecentTags(boardUid, limit)
+func (s *NuboBoardService) GetRecentTags(boardUid uint, viewerUid uint, limit uint) ([]models.BoardTag, error) {
+	return s.repos.Board.GetRecentTags(boardUid, contentViewer(s.repos, viewerUid), min(limit, maxPublicBunch))
 }
 
 // 사용자와 게시판으로 범위를 명시한 작품 스튜디오를 반환한다.
@@ -358,14 +377,14 @@ func (s *NuboBoardService) GetStudio(param models.BoardStudioParam) (models.Boar
 }
 
 // 유사 제목들 가져오기
-func (s *NuboBoardService) GetSuggestionTitles(input string, bunch uint) []string {
-	titles, _ := s.repos.BoardEdit.GetSuggestionTitles(input, bunch)
+func (s *NuboBoardService) GetSuggestionTitles(input string, viewerUid uint, bunch uint) []string {
+	titles, _ := s.repos.BoardEdit.GetSuggestionTitles(input, contentViewer(s.repos, viewerUid), min(bunch, maxPublicBunch))
 	return titles
 }
 
 // 추천할 태그 목록들 가져오기
 func (s *NuboBoardService) GetSuggestionTags(input string, bunch uint) []models.EditorTagItem {
-	tags, _ := s.repos.BoardEdit.GetSuggestionTags(input, bunch)
+	tags, _ := s.repos.BoardEdit.GetSuggestionTags(input, min(bunch, maxPublicBunch))
 	return tags
 }
 
@@ -419,6 +438,11 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 	result.Files = make([]models.BoardAttachment, 0)
 	result.Images = make([]models.BoardAttachedImage, 0)
 
+	locked := !canReadSecret(post, param.UserUid, isAdmin)
+	if locked {
+		maskSecretPost(&result.Post)
+	}
+
 	var (
 		files     []models.BoardAttachment
 		filesErr  error
@@ -426,18 +450,20 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 		imagesErr error
 		mediaWg   sync.WaitGroup
 	)
-	if config.Level.Download <= userLv {
+	if !locked && config.Level.Download <= userLv {
 		mediaWg.Add(1)
 		go func() {
 			defer mediaWg.Done()
 			files, filesErr = s.repos.BoardView.GetAttachments(param.PostUid)
 		}()
 	}
-	mediaWg.Add(1)
-	go func() {
-		defer mediaWg.Done()
-		images, imagesErr = s.repos.BoardView.GetAttachedImages(param.PostUid)
-	}()
+	if !locked {
+		mediaWg.Add(1)
+		go func() {
+			defer mediaWg.Done()
+			images, imagesErr = s.repos.BoardView.GetAttachedImages(param.PostUid)
+		}()
+	}
 	mediaWg.Wait()
 	if filesErr != nil {
 		return result, filesErr
@@ -448,29 +474,27 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 	if files != nil {
 		result.Files = files
 	}
-	result.Images = images
+	if images != nil {
+		result.Images = images
+	}
 
-	if param.NeedUpdateHit {
+	// 읽지 못한 비밀글은 조회수와 포인트에 반영하지 않는다.
+	if param.NeedUpdateHit && !locked {
 		s.repos.BoardView.UpdatePostHit(param.PostUid)
 	}
 
-	if post.Status == models.CONTENT_SECRET {
-		isWriter := post.Writer.UserUid == param.UserUid
-
-		if !isAdmin && !isWriter {
-			result.Post.Title = "A Secret Post"
-			result.Post.Content = "Unauthorized access: secret post"
-			result.Files = make([]models.BoardAttachment, 0)
-			result.Images = make([]models.BoardAttachedImage, 0)
-		}
-	}
-
+	viewer := contentViewer(s.repos, param.UserUid)
+	latestLimit := min(param.LatestLimit, maxPublicBunch)
+	result.Tags = make([]models.Pair, 0)
 	var metaWg sync.WaitGroup
-	metaWg.Add(5)
-	go func() {
-		defer metaWg.Done()
-		result.Tags = s.repos.BoardView.GetTags(param.PostUid)
-	}()
+	metaWg.Add(4)
+	if !locked {
+		metaWg.Add(1)
+		go func() {
+			defer metaWg.Done()
+			result.Tags = s.repos.BoardView.GetTags(param.PostUid)
+		}()
+	}
 	go func() {
 		defer metaWg.Done()
 		result.PrevPostUid = s.repos.BoardView.GetPrevPostUid(param.BoardUid, param.PostUid)
@@ -481,13 +505,16 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 	}()
 	go func() {
 		defer metaWg.Done()
-		result.WriterPosts, _ = s.repos.BoardView.GetWriterLatestPost(post.Writer.UserUid, param.LatestLimit)
+		result.WriterPosts, _ = s.repos.BoardView.GetWriterLatestPost(post.Writer.UserUid, viewer, latestLimit)
 	}()
 	go func() {
 		defer metaWg.Done()
-		result.WriterComments, _ = s.repos.BoardView.GetWriterLatestComment(post.Writer.UserUid, param.LatestLimit)
+		result.WriterComments, _ = s.repos.BoardView.GetWriterLatestComment(post.Writer.UserUid, viewer, latestLimit)
 	}()
 	metaWg.Wait()
+	if locked {
+		return result, nil
+	}
 	if err := applyPointChange(s.repos.User, models.UpdatePointParam{
 		UserUid:  param.UserUid,
 		BoardUid: param.BoardUid,

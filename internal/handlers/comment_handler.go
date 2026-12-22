@@ -31,13 +31,12 @@ func NewNuboCommentHandler(service *services.Service) *NuboCommentHandler {
 
 // 댓글 목록 가져오기 핸들러
 func (h *NuboCommentHandler) CommentListHandler(c fiber.Ctx) error {
-	actionUserUid := max(utils.ExtractUserUid(c.Get(models.AUTH_KEY)), 0)
 	param := models.CommentListParam{}
 	if err := c.Bind().Query(&param); err != nil {
 		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
 	}
 
-	param.UserUid = uint(actionUserUid)
+	param.UserUid = viewerUid(c, h.service)
 	result, err := h.service.Comment.List(param)
 	if err != nil {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)

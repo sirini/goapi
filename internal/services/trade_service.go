@@ -37,12 +37,16 @@ func (s *NuboTradeService) requireTradeBoard(boardUid uint) (models.BoardConfig,
 	return config, nil
 }
 
-func mergeTradeItems(posts []models.BoardListItem, tradeByPost map[uint]models.TradeResult) ([]models.TradeListItem, error) {
+func mergeTradeItems(posts []models.BoardListItem, tradeByPost map[uint]models.TradeResult, userUid uint, isAdmin bool) ([]models.TradeListItem, error) {
 	items := make([]models.TradeListItem, 0, len(posts))
 	for _, post := range posts {
 		trade, ok := tradeByPost[post.Uid]
 		if !ok {
 			return nil, fmt.Errorf("trade metadata not found for post %d", post.Uid)
+		}
+		if !canReadSecret(post, userUid, isAdmin) {
+			// 비밀글의 가격·브랜드·거래 지역도 게시글 본문과 같이 보호한다.
+			trade = models.TradeResult{}
 		}
 		items = append(items, models.TradeListItem{Post: post, Trade: trade})
 	}
@@ -69,11 +73,11 @@ func (s *NuboTradeService) GetList(param models.BoardListParam) (models.TradeLis
 	if err != nil {
 		return result, err
 	}
-	notices, err := mergeTradeItems(boardResult.Notices, tradeByPost)
+	notices, err := mergeTradeItems(boardResult.Notices, tradeByPost, param.UserUid, boardResult.IsAdmin)
 	if err != nil {
 		return result, err
 	}
-	posts, err := mergeTradeItems(boardResult.Posts, tradeByPost)
+	posts, err := mergeTradeItems(boardResult.Posts, tradeByPost, param.UserUid, boardResult.IsAdmin)
 	if err != nil {
 		return result, err
 	}
@@ -95,6 +99,10 @@ func (s *NuboTradeService) GetView(param models.BoardViewParam) (models.TradeVie
 	boardResult, err := s.board.GetViewItem(param)
 	if err != nil {
 		return result, err
+	}
+	if !canReadSecret(boardResult.Post, param.UserUid, boardResult.IsAdmin) {
+		result.BoardViewResult = boardResult
+		return result, nil
 	}
 	trade, err := s.repos.Trade.GetTradeItem(param.PostUid)
 	if err != nil {
