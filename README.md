@@ -51,7 +51,7 @@ PHP 기반 커뮤니티(그누보드·라이믹스 등)의 요청당 프로세�
 | :--- | :--- | :--- |
 | **서버** | `GOAPI_HOST`, `GOAPI_PORT`, `GOAPI_BASE`, `GOAPI_DOMAIN` | 기본 `127.0.0.1:3006`, 경로 `/nuboapi` |
 | **DB** | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME`, `DB_TABLE_PREFIX`, `DB_MAX_IDLE`, `DB_MAX_OPEN` | MySQL 8 / MariaDB 10.6+ (기본 풀 `25 / 50`) |
-| **보안** | `ADMIN_ID`, `ADMIN_PW`, `JWT_SECRET_KEY`, `SYNC_SECRET_KEY`, `SIGNUP_MODE` | 최초 관리자 및 JWT 서명 키 |
+| **보안** | `ADMIN_ID`, `ADMIN_PW`, `JWT_SECRET_KEY`, `SIGNUP_MODE` | 최초 관리자 및 JWT 서명 키 |
 | **업로드·로그** | `NUBO_UPLOAD_DIR`, `NUBO_SECURITY_LOG_DIR`, `NUBO_SECURITY_LOG_DAYS` | 업로드 경로 및 보안/방문 로그 경로 |
 | **AI 게이트웨이** | `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_PROVIDER`, `OPENAI_CUSTOM_HEADERS`, `OPENAI_INSECURE_SKIP_VERIFY`, `AI_WRITING_ENABLED`, `AI_WRITING_MODEL`, `AI_REASONING_EFFORT`, `AI_MONTHLY_BUDGET_USD` | OpenAI·OpenRouter·사내 호환 API 설정 (대부분 `/admin/ai`에서 실시간 변경 가능) |
 | **이메일** | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_FROM_NAME` | 가입 인증·비밀번호 초기화·단체 메일 |

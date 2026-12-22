@@ -22,7 +22,6 @@ type Repository struct {
 	OAuthIdentity OAuthIdentityRepository
 	Push          PushRepository
 	Reward        RewardRepository
-	Sync          SyncRepository
 	Trade         TradeRepository
 	User          UserRepository
 }
@@ -49,7 +48,6 @@ func NewRepository(db *sql.DB) *Repository {
 		OAuthIdentity: NewNuboOAuthIdentityRepository(db),
 		Push:          NewNuboPushRepository(db),
 		Reward:        NewNuboRewardRepository(db),
-		Sync:          NewNuboSyncRepository(db),
 		Trade:         NewNuboTradeRepository(db),
 		User:          NewNuboUserRepository(db),
 	}

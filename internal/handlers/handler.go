@@ -24,7 +24,6 @@ type Handler struct {
 	Push            PushHandler
 	Reward          RewardHandler
 	Status          StatusHandler
-	Sync            SyncHandler
 	Trade           TradeHandler
 	User            UserHandler
 }
@@ -48,7 +47,6 @@ func NewHandler(s *services.Service, db *sql.DB) *Handler {
 		Push:            NewNuboPushHandler(s),
 		Reward:          NewNuboRewardHandler(s),
 		Status:          NewNuboStatusHandler(db),
-		Sync:            NewNuboSyncHandler(s),
 		Trade:           NewNuboTradeHandler(s),
 		User:            NewNuboUserHandler(s),
 	}

@@ -27,7 +27,6 @@ type Service struct {
 	Policy  PolicyService
 	Push    PushService
 	Reward  RewardService
-	Sync    SyncService
 	Trade   TradeService
 	User    UserService
 }
@@ -84,7 +83,6 @@ func NewService(repos *repositories.Repository) *Service {
 		Policy:  policy,
 		Push:    NewNuboPushService(repos.Push),
 		Reward:  reward,
-		Sync:    NewNuboSyncService(repos),
 		Trade:   NewNuboTradeService(repos, board),
 		User:    user,
 	}

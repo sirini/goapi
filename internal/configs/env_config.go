@@ -45,7 +45,6 @@ type Config struct {
 	AdminID                  string
 	AdminPW                  string
 	JWTSecretKey             string
-	SyncSecretKey            string
 	JWTAccessHours           string
 	JWTRefreshDays           string
 	ResendKey                string
@@ -343,7 +342,6 @@ func LoadConfig() error {
 		AdminID:                  getEnv("ADMIN_ID", ""),
 		AdminPW:                  getEnv("ADMIN_PW", ""),
 		JWTSecretKey:             getEnv("JWT_SECRET_KEY", ""),
-		SyncSecretKey:            getEnv("SYNC_SECRET_KEY", ""),
 		JWTAccessHours:           getEnv("JWT_ACCESS_HOURS", "2"),
 		JWTRefreshDays:           getEnv("JWT_REFRESH_DAYS", "30"),
 		ResendKey:                getEnv("RESEND_API_KEY", ""),

@@ -840,7 +840,6 @@ func makeEnv(dbInfo DBInfo, adminInfo AdminInfo) bool {
 	env = strings.ReplaceAll(env, "#dbmaxidle#", dbInfo.MaxIdle)
 	env = strings.ReplaceAll(env, "#dbmaxopen#", dbInfo.MaxOpen)
 	env = strings.ReplaceAll(env, "#jwtsecret#", uuid.New().String())
-	env = strings.ReplaceAll(env, "#syncsecret#", uuid.New().String())
 	env = strings.ReplaceAll(env, "#adminid#", adminInfo.Id)
 	env = strings.ReplaceAll(env, "#adminpw#", adminInfo.Pw)
 

@@ -26,7 +26,6 @@ DB_UNIX_SOCKET=#dbsock#
 DB_MAX_IDLE=#dbmaxidle#
 DB_MAX_OPEN=#dbmaxopen#
 JWT_SECRET_KEY=#jwtsecret#
-SYNC_SECRET_KEY=#syncsecret#
 ADMIN_ID=#adminid#
 ADMIN_PW=#adminpw#
 RESEND_API_KEY=
@@ -76,7 +75,7 @@ SIGNUP_MODE=verified_email
 	if strings.Contains(result, "GMAIL_") {
 		t.Error("generated .env must not contain legacy Gmail settings")
 	}
-	if strings.Contains(result, "#syncsecret#") || strings.Contains(result, "#jwtsecret#") {
+	if strings.Contains(result, "#jwtsecret#") {
 		t.Error("generated .env contains an unresolved secret placeholder")
 	}
 
