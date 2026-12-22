@@ -377,6 +377,9 @@ func (h *NuboOAuth2Handler) GoogleOAuthCallbackHandler(c fiber.Ctx) error {
 	if err != nil {
 		return c.Redirect().To(configs.Env.Domain)
 	}
+	if !userInfo.VerifiedEmail {
+		return c.Redirect().To(configs.Env.Domain)
+	}
 
 	userUid := h.UtilRegisterUser(userInfo.Email, userInfo.Name, userInfo.Picture)
 	if userUid < 1 {
@@ -416,14 +419,15 @@ func (h *NuboOAuth2Handler) NaverOAuthCallbackHandler(c fiber.Ctx) error {
 	}
 	c.ClearCookie(models.OAUTH_STATE)
 
-	apiURL := fmt.Sprintf(
-		"https://nid.naver.com/oauth2.0/token?grant_type=authorization_code&client_id=%s&client_secret=%s&redirect_uri=%s&code=%s&state=%s",
-		configs.Env.OAuthNaverID,
-		configs.Env.OAuthNaverSecret,
-		url.QueryEscape(naverRedirectURL),
-		code,
-		state,
-	)
+	query := url.Values{
+		"grant_type":    {"authorization_code"},
+		"client_id":     {configs.Env.OAuthNaverID},
+		"client_secret": {configs.Env.OAuthNaverSecret},
+		"redirect_uri":  {naverRedirectURL},
+		"code":          {code},
+		"state":         {state},
+	}
+	apiURL := "https://nid.naver.com/oauth2.0/token?" + query.Encode()
 	req, err := http.NewRequest("GET", apiURL, nil)
 	if err != nil {
 		return c.Redirect().To(configs.Env.Domain)
@@ -431,12 +435,15 @@ func (h *NuboOAuth2Handler) NaverOAuthCallbackHandler(c fiber.Ctx) error {
 	req.Header.Set("X-Naver-Client-Id", configs.Env.OAuthNaverID)
 	req.Header.Set("X-Naver-Client-Secret", configs.Env.OAuthNaverSecret)
 
-	client := &http.Client{}
+	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
-	if err != nil || resp.StatusCode != http.StatusOK {
+	if err != nil {
 		return c.Redirect().To(configs.Env.Domain)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return c.Redirect().To(configs.Env.Domain)
+	}
 
 	var tokenResp map[string]any
 	if err = json.NewDecoder(resp.Body).Decode(&tokenResp); err != nil {
@@ -520,6 +527,11 @@ func (h *NuboOAuth2Handler) KakaoOAuthCallbackHandler(c fiber.Ctx) error {
 		return c.Redirect().To(configs.Env.Domain)
 	}
 
+	// 이메일이 기존 계정과의 연결 고리이므로 카카오가 확인한 주소만 받아들인다.
+	if !userInfo.KakaoAccount.IsEmailValid || !userInfo.KakaoAccount.IsEmailVerified {
+		return c.Redirect().To(configs.Env.Domain)
+	}
+
 	id := userInfo.KakaoAccount.Email
 	name := userInfo.KakaoAccount.Profile.Nickname
 	profile := userInfo.KakaoAccount.Profile.ProfileImageUrl
@@ -532,6 +544,11 @@ func (h *NuboOAuth2Handler) KakaoOAuthCallbackHandler(c fiber.Ctx) error {
 
 // 이미 등록된 사용자인지 확인하고 필요 시 등록 후 고유번호 반환
 func (h *NuboOAuth2Handler) UtilRegisterUser(id string, name string, profile string) uint {
+	id = strings.TrimSpace(id)
+	if !utils.IsValidEmail(id) {
+		return 0
+	}
+	name = oauthDisplayName(name)
 	isRegistered := h.service.Auth.CheckEmailExists(id)
 	var userUid uint
 	if !isRegistered {
@@ -558,6 +575,22 @@ func (h *NuboOAuth2Handler) UtilFinishLogin(c fiber.Ctx, userUid uint) error {
 	utils.SaveCookie(c, models.REFRESH_TOKEN, refresh, refreshDays*24)
 
 	return c.Redirect().To(configs.Env.Domain)
+}
+
+// 외부에서 받은 이름을 다른 가입 경로와 같이 이스케이프하고 이름 컬럼 길이(30자)에 맞춘다.
+func oauthDisplayName(raw string) string {
+	const maxNameLength = 30
+	runes := []rune(strings.TrimSpace(raw))
+	if len(runes) > maxNameLength {
+		runes = runes[:maxNameLength]
+	}
+	for len(runes) > 0 {
+		if name := utils.Escape(string(runes)); len([]rune(name)) <= maxNameLength {
+			return name
+		}
+		runes = runes[:len(runes)-1]
+	}
+	return ""
 }
 
 func oauthRedirectURL(provider string) string {

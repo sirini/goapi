@@ -714,6 +714,9 @@ func (s *NuboAdminService) ModifyUserAccount(param models.AdminUserModifyParam) 
 	if err := s.repos.Admin.ModifyUser(param); err != nil {
 		return err
 	}
+	if len(param.Password) > 0 {
+		s.repos.Auth.ClearRefreshToken(param.UserUid)
+	}
 
 	if param.Profile != nil {
 		return s.userService.ChangeUserProfile(param.UserUid, param.Profile, param.OldProfile)

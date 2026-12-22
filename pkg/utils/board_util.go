@@ -111,6 +111,9 @@ func CutString(s string, max int) string {
 	return s
 }
 
+// 본문에 삽입하는 프레임은 외부 https 주소만 허용한다.
+var embedURLPattern = regexp.MustCompile(`^(?i:https:)?//[^/\\]`)
+
 // Sanitize 정책 초기화
 func initSanitizePolicy() {
 	sanitizePolicy = bluemonday.NewPolicy()
@@ -167,10 +170,16 @@ func initSanitizePolicy() {
 		"modestbranding",
 		"origin",
 		"playlist",
-		"src",
 		"start",
 		"width",
 	).OnElements("iframe")
+	sanitizePolicy.AllowAttrs("src").Matching(embedURLPattern).OnElements("iframe")
+
+	// 스킴을 지정하지 않으면 javascript: 같은 실행 가능한 주소가 그대로 저장된다.
+	sanitizePolicy.RequireParseableURLs(true)
+	sanitizePolicy.AllowRelativeURLs(true)
+	sanitizePolicy.AllowURLSchemes("http", "https", "mailto", "tel")
+	sanitizePolicy.AllowDataURIImages()
 }
 
 // 게시글/댓글 상태값 반환

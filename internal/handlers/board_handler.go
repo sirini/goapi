@@ -466,7 +466,11 @@ func (h *NuboBoardHandler) TransferHandler(c fiber.Ctx) error {
 	c.Set("Pragma", "no-cache")
 	c.Set("Expires", "0")
 
-	filePath := fmt.Sprintf(".%s", data.Path)
+	filePath, err := utils.UploadFilePath(data.Path)
+	if err != nil {
+		return c.Status(fiber.StatusNotFound).SendString("file not found")
+	}
+	c.Set("X-Content-Type-Options", "nosniff")
 	return c.Download(filePath, data.Name)
 }
 

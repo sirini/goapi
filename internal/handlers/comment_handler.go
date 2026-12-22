@@ -101,6 +101,11 @@ func (h *NuboCommentHandler) ModifyCommentHandler(c fiber.Ctx) error {
 
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	param.UserUid = uint(actionUserUid)
+	param.Content = utils.Sanitize(param.Content)
+
+	if len(param.Content) < 10 {
+		return utils.Err(c, "content is too short", models.CODE_INVALID_PARAMETER)
+	}
 
 	if err := h.service.Comment.Modify(param); err != nil {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)

@@ -123,7 +123,12 @@ func (s *NuboUserService) ChangePassword(verifyUid uint, userCode string, newPas
 	if userUid < 1 {
 		return false
 	}
-	return s.repos.Auth.UpdateUserPasswordHash(userUid, string(newBcryptHash)) == nil
+	if err := s.repos.Auth.UpdateUserPasswordHash(userUid, string(newBcryptHash)); err != nil {
+		return false
+	}
+	// 비밀번호를 되찾은 뒤에는 이전에 발급된 세션이 연장되지 않게 한다.
+	s.repos.Auth.ClearRefreshToken(userUid)
+	return true
 }
 
 // 사용자 정보 변경하기

@@ -2,6 +2,8 @@ module github.com/sirini/goapi
 
 go 1.26.0
 
+toolchain go1.27.5
+
 require (
 	firebase.google.com/go/v4 v4.23.0
 	github.com/AlecAivazis/survey/v2 v2.3.7

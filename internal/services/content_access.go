@@ -1,6 +1,8 @@
 package services
 
 import (
+	"fmt"
+
 	"github.com/sirini/goapi/internal/repositories"
 	"github.com/sirini/goapi/pkg/models"
 )
@@ -57,4 +59,27 @@ func protectListItems(items []models.BoardListItem, userUid uint, isAdmin bool, 
 			items[i].Content = ""
 		}
 	}
+}
+
+// 글에 딸린 기능(댓글·리액션·다운로드)이 글 보기와 같은 열람 자격을 요구하도록 한 곳에서 검사한다.
+// 보기 포인트는 검사하지 않는다. 이미 포인트를 내고 글을 연 회원의 잔액이 부족할 수 있기 때문이다.
+func checkPostAccess(repos *repositories.Repository, boardUid uint, postUid uint, userUid uint) error {
+	status := repos.Comment.GetPostStatus(postUid)
+	if postUid < 1 || status == models.CONTENT_REMOVED {
+		return fmt.Errorf("post is not available")
+	}
+	if repos.BoardView.CheckBannedByWriter(postUid, userUid) {
+		return fmt.Errorf("you have been blocked by writer")
+	}
+	userLv, _ := repos.User.GetUserLevelPoint(userUid)
+	needLv, _ := repos.BoardView.GetNeededLevelPoint(boardUid, models.BOARD_ACTION_VIEW)
+	if userLv < needLv {
+		return fmt.Errorf("level restriction")
+	}
+	if status == models.CONTENT_SECRET &&
+		!repos.Auth.CheckPermissionByUid(userUid, boardUid) &&
+		!repos.BoardView.IsWriter(models.TABLE_POST, postUid, userUid) {
+		return fmt.Errorf("you have no permission to access this post")
+	}
+	return nil
 }

@@ -119,10 +119,21 @@ func TestMarkCommentHelpfulPreventsSelfAndRewardsOnce(t *testing.T) {
 		commentMeta: map[uint][3]uint{42: {1, 10, 9}},
 	}
 	userRepo := &fakeRewardUserRepo{level: 1, point: 46}
+	comments := reactionAccessCommentRepo{postStatus: map[uint]models.Status{10: models.CONTENT_NORMAL}}
 	svc := NewNuboRewardService(&repositories.Repository{
-		Reward: rewardRepo,
-		User:   userRepo,
+		Reward:    rewardRepo,
+		User:      userRepo,
+		Comment:   comments,
+		BoardView: reactionAccessBoardViewRepo{},
+		Auth:      writableDenyAuthRepo{},
 	}, nil)
+
+	// 읽을 수 없는 비밀글의 댓글에는 추천할 수 없다.
+	comments.postStatus[10] = models.CONTENT_SECRET
+	if _, err := svc.MarkCommentHelpful(7, 42); !errors.Is(err, ErrCommentMissing) {
+		t.Fatalf("helpful mark on an unreadable post = %v, want ErrCommentMissing", err)
+	}
+	comments.postStatus[10] = models.CONTENT_NORMAL
 
 	// Self helpful rejected
 	if _, err := svc.MarkCommentHelpful(9, 42); !errors.Is(err, ErrSelfHelpful) {

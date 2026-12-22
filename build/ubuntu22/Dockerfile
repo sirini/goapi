@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-ARG GO_VERSION=1.26.4
+ARG GO_VERSION=1.27.5
 FROM golang:${GO_VERSION}-bookworm AS go-toolchain
 
 FROM node:24-bookworm-slim AS sharp-libvips

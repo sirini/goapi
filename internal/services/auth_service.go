@@ -53,6 +53,9 @@ type AuthService interface {
 
 // 토큰의 사용자가 현재도 존재하며 로그인 가능한 상태인지 확인한다.
 func (s *NuboAuthService) CanAuthenticate(userUid uint) bool {
+	if userUid < 1 {
+		return false
+	}
 	user := s.repos.Auth.FindMyInfoByUid(userUid)
 	return user.Uid == userUid && !user.Blocked
 }
@@ -169,7 +172,7 @@ func (s *NuboAuthService) ResetPassword(param models.ResetPasswordParam) error {
 		return nil
 	}
 
-	code, err := generateVerificationCode()
+	code, err := generateResetCode()
 	if err != nil {
 		return fmt.Errorf("generate password reset code: %w", err)
 	}
@@ -369,6 +372,20 @@ func generateVerificationCode() (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("%06d", value.Int64()), nil
+}
+
+// 재설정 코드는 사용자가 직접 입력하지 않고 링크로만 전달되므로 같은 길이에 영문 대소문자까지 쓴다.
+func generateResetCode() (string, error) {
+	const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+	code := make([]byte, 6)
+	for i := range code {
+		value, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
+		if err != nil {
+			return "", err
+		}
+		code[i] = alphabet[value.Int64()]
+	}
+	return string(code), nil
 }
 
 func mailIdempotencyKey(kind string, target uint, secret string) string {

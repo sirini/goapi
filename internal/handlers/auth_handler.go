@@ -5,9 +5,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/sirini/goapi/internal/configs"
+	"github.com/sirini/goapi/internal/securitylog"
 	"github.com/sirini/goapi/internal/services"
 	"github.com/sirini/goapi/pkg/models"
 	"github.com/sirini/goapi/pkg/utils"
@@ -127,7 +129,7 @@ func (h *NuboAuthHandler) RefreshAccessTokenHandler(c fiber.Ctx) error {
 	}
 
 	actionUserUid := utils.ExtractUserUidFrom(refreshToken)
-	if actionUserUid < 1 {
+	if actionUserUid < 1 || !h.service.Auth.CanAuthenticate(uint(actionUserUid)) {
 		return utils.Err(c, "Expired token", models.CODE_FAILED_OPERATION)
 	}
 
@@ -158,6 +160,9 @@ func (h *NuboAuthHandler) MobileRefreshAccessTokenHandler(c fiber.Ctx) error {
 	return utils.Ok(c, tokens)
 }
 
+// 같은 계정에 대한 연속 로그인 실패 허용 횟수
+var signinAttempts = utils.NewAttemptLimiter(10, 10*time.Minute)
+
 // 로그인 하기
 func (h *NuboAuthHandler) SigninHandler(c fiber.Ctx) error {
 	form := models.SigninParam{}
@@ -170,6 +175,12 @@ func (h *NuboAuthHandler) SigninHandler(c fiber.Ctx) error {
 
 	if len(pw) < 1 || !utils.IsValidEmail(id) {
 		return utils.Err(c, "Failed to sign in, invalid ID or password", models.CODE_INVALID_PARAMETER)
+	}
+
+	// 접속 주소와 계정 조합으로 제한해 다른 곳에서 접속한 실제 사용자는 잠기지 않게 한다.
+	attemptKey := strings.ToLower(id) + "|" + securitylog.RequestPeer(c)
+	if !signinAttempts.Reserve(attemptKey, time.Now()) {
+		return utils.Err(c, "Too many failed sign-in attempts, please try again later", models.CODE_RATE_LIMITED)
 	}
 
 	user, storedHash := h.service.Auth.GetUserAndHash(id)
@@ -204,6 +215,7 @@ func (h *NuboAuthHandler) SigninHandler(c fiber.Ctx) error {
 	if user.Uid < 1 {
 		return utils.Err(c, "Failed to sign in", models.CODE_FAILED_OPERATION)
 	}
+	signinAttempts.Reset(attemptKey)
 	if migratedHash != "" {
 		_ = h.service.Auth.ChangeHashForPassword(user.Uid, migratedHash)
 	}

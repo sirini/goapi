@@ -124,3 +124,31 @@ func TestRotateRefreshTokenRequiresSingleConditionalUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestConsumeVerificationCodeStopsGuessingEvenWithTheRightCode(t *testing.T) {
+	withAuthRepositoryTestPrefix(t)
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	repo := NewNuboAuthRepository(db)
+	issuedAt := time.Now().UnixMilli()
+	for attempt := 0; attempt <= maxVerificationAttempts; attempt++ {
+		mock.ExpectBegin()
+		mock.ExpectQuery("SELECT email, code, timestamp").WithArgs(uint(77)).WillReturnRows(
+			sqlmock.NewRows([]string{"email", "code", "timestamp"}).AddRow("member@example.com", "123456", issuedAt),
+		)
+		mock.ExpectRollback()
+		code := "000000"
+		if attempt == maxVerificationAttempts {
+			code = "123456"
+		}
+		if _, ok := repo.ConsumeVerificationCode(77, code, ""); ok {
+			t.Fatalf("attempt %d was accepted", attempt)
+		}
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}

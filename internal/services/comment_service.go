@@ -126,27 +126,13 @@ func (s *NuboCommentService) checkCommentReactionAccess(commentUid uint, boardUi
 		return fmt.Errorf("comment has been removed")
 	}
 	postUid, _ := s.repos.Comment.FindPostUserUidByUid(commentUid)
-	status := s.repos.Comment.GetPostStatus(postUid)
-	if postUid < 1 || status == models.CONTENT_REMOVED {
-		return fmt.Errorf("post is not available")
+	if err := checkPostAccess(s.repos, boardUid, postUid, userUid); err != nil {
+		return err
 	}
-	if isBanned := s.repos.BoardView.CheckBannedByWriter(postUid, userUid); isBanned {
-		return fmt.Errorf("you have been blocked by writer")
-	}
-	userLv, userPt := s.repos.User.GetUserLevelPoint(userUid)
-	needLv, needPt := s.repos.BoardView.GetNeededLevelPoint(boardUid, models.BOARD_ACTION_VIEW)
-	if userLv < needLv {
-		return fmt.Errorf("level restriction")
-	}
+	_, userPt := s.repos.User.GetUserLevelPoint(userUid)
+	_, needPt := s.repos.BoardView.GetNeededLevelPoint(boardUid, models.BOARD_ACTION_VIEW)
 	if needPt < 0 && userPt < utils.Abs(needPt) {
 		return fmt.Errorf("not enough point")
-	}
-	if status == models.CONTENT_SECRET {
-		isAdmin := s.repos.Auth.CheckPermissionByUid(userUid, boardUid)
-		isWriter := s.repos.BoardView.IsWriter(models.TABLE_POST, postUid, userUid)
-		if !isAdmin && !isWriter {
-			return fmt.Errorf("you have no permission to react to this comment")
-		}
 	}
 	return nil
 }
@@ -157,23 +143,13 @@ func (s *NuboCommentService) List(param models.CommentListParam) (models.Comment
 	if !s.repos.BoardView.IsPostInBoard(param.PostUid, param.BoardUid) {
 		return result, fmt.Errorf("post does not belong to this board")
 	}
-	userLv, _ := s.repos.User.GetUserLevelPoint(param.UserUid)
-	needLv, _ := s.repos.BoardView.GetNeededLevelPoint(param.BoardUid, models.BOARD_ACTION_VIEW)
-	if userLv < needLv {
-		return result, fmt.Errorf("level restriction")
+	if err := checkPostAccess(s.repos, param.BoardUid, param.PostUid, param.UserUid); err != nil {
+		return result, err
 	}
-
-	status := s.repos.Comment.GetPostStatus(param.PostUid)
-	if status == models.CONTENT_SECRET {
-		isAdmin := s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid)
-		isAuthor := s.repos.BoardView.IsWriter(models.TABLE_POST, param.PostUid, param.UserUid)
-		if !isAdmin && !isAuthor {
-			return result, fmt.Errorf("you have no permission to read comments on this post")
-		}
+	if param.Page < 1 {
+		param.Page = 1
 	}
-	if status == models.CONTENT_REMOVED {
-		return result, fmt.Errorf("post has been removed")
-	}
+	param.Limit = min(param.Limit, maxPublicBunch)
 
 	result.BoardUid = param.BoardUid
 	result.TotalCommentCount = s.repos.Board.GetCommentCount(param.PostUid)
@@ -195,6 +171,9 @@ func (s *NuboCommentService) Modify(param models.CommentModifyParam) error {
 	isAuthor := s.repos.BoardView.IsWriter(models.TABLE_COMMENT, param.ModifyTargetUid, param.UserUid)
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("you have no permission to edit this comment")
+	}
+	if s.repos.Comment.GetCommentStatus(param.ModifyTargetUid) == models.CONTENT_REMOVED {
+		return fmt.Errorf("comment has been removed")
 	}
 	s.repos.Comment.UpdateComment(param.ModifyTargetUid, param.Content)
 	return nil
@@ -246,11 +225,8 @@ func (s *NuboCommentService) writeThread(param models.CommentWriteParam, replyUi
 	if hasPerm := s.repos.Auth.CheckPermissionForAction(param.UserUid, models.USER_ACTION_WRITE_COMMENT); !hasPerm {
 		return models.FAILED, fmt.Errorf("you have no permission to write a comment")
 	}
-	if isBanned := s.repos.BoardView.CheckBannedByWriter(param.PostUid, param.UserUid); isBanned {
-		return models.FAILED, fmt.Errorf("you have been blocked by writer")
-	}
-	if status := s.repos.Comment.GetPostStatus(param.PostUid); status == models.CONTENT_REMOVED {
-		return models.FAILED, fmt.Errorf("leaving a comment on a removed post is not allowed")
+	if err := checkPostAccess(s.repos, param.BoardUid, param.PostUid, param.UserUid); err != nil {
+		return models.FAILED, err
 	}
 
 	userLv, userPt := s.repos.User.GetUserLevelPoint(param.UserUid)

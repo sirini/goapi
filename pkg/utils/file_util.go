@@ -108,6 +108,26 @@ func MakeSavePath(target models.UploadCategory) (string, error) {
 	return finalPath, nil
 }
 
+// 업로드 폴더는 사이트와 같은 주소에서 정적으로 제공된다. 브라우저가 문서나 스크립트로 실행하거나
+// 웹서버가 실행할 수 있는 확장자는 디스크에 남기지 않는다. 원래 파일명은 DB에 보관되어 다운로드에 쓰인다.
+var inertExtensions = map[string]struct{}{
+	".avif": {}, ".jpg": {}, ".jpeg": {}, ".png": {}, ".bmp": {}, ".webp": {}, ".gif": {}, ".heic": {}, ".heif": {}, ".tif": {}, ".tiff": {},
+	".mp3": {}, ".m4a": {}, ".aac": {}, ".ogg": {}, ".opus": {}, ".wav": {}, ".flac": {},
+	".mp4": {}, ".m4v": {}, ".mov": {}, ".webm": {}, ".mkv": {}, ".avi": {},
+	".pdf": {}, ".txt": {}, ".csv": {}, ".md": {}, ".rtf": {},
+	".doc": {}, ".docx": {}, ".xls": {}, ".xlsx": {}, ".ppt": {}, ".pptx": {}, ".odt": {}, ".ods": {}, ".odp": {},
+	".hwp": {}, ".hwpx": {}, ".epub": {},
+	".zip": {}, ".7z": {}, ".rar": {}, ".tar": {}, ".gz": {}, ".tgz": {}, ".bz2": {}, ".xz": {},
+}
+
+func storedExtension(fileName string) string {
+	ext := strings.ToLower(filepath.Ext(fileName))
+	if _, ok := inertExtensions[ext]; ok {
+		return ext
+	}
+	return ".bin"
+}
+
 // 업로드 된 파일을 attachments 폴더에 저장하고 경로 반환
 func SaveAttachmentFile(file *multipart.FileHeader) (string, error) {
 	result := ""
@@ -116,7 +136,7 @@ func SaveAttachmentFile(file *multipart.FileHeader) (string, error) {
 		return result, err
 	}
 	randName := uuid.New().String()[:8]
-	ext := filepath.Ext(file.Filename)
+	ext := storedExtension(file.Filename)
 	result = fmt.Sprintf("%s/%s%s", savePath, randName, ext)
 
 	srcFile, err := file.Open()
@@ -140,7 +160,7 @@ func SaveUploadedFile(file multipart.File, fileName string) (string, error) {
 		return result, err
 	}
 
-	ext := filepath.Ext(fileName)
+	ext := storedExtension(fileName)
 	safeFileName := uuid.New().String() + ext
 	result = fmt.Sprintf("%s/%s", tempDir, safeFileName)
 

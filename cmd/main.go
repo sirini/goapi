@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -39,6 +40,11 @@ func main() {
 
 	if err := configs.LoadConfig(); err != nil {
 		log.Fatal(err)
+	}
+	if secret := strings.TrimSpace(configs.Env.JWTSecretKey); secret == "" || secret == "#jwtsecret#" {
+		log.Fatal("JWT_SECRET_KEY must be set to a long random value; an empty key lets anyone forge an administrator session")
+	} else if len(secret) < 16 {
+		log.Println("⚠️ JWT_SECRET_KEY is shorter than 16 characters; replace it with a long random value")
 	}
 	db := models.Connect(&configs.Env)
 	defer db.Close()

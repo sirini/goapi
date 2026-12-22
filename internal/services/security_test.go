@@ -292,6 +292,7 @@ func TestDownloadRejectsSecretPostAttachmentForNonOwner(t *testing.T) {
 		Auth:      denyAuthRepo{},
 		BoardView: boardView,
 		Comment:   postStatusCommentRepo{statuses: map[uint]models.Status{10: models.CONTENT_SECRET}},
+		User:      reactionAccessUserRepo{},
 	}
 	s := NewNuboBoardService(repos)
 	if _, err := s.Download(1, 20, 8); err == nil {

@@ -67,7 +67,17 @@ func ExtractUserUid(tokenString string) int {
 	if len(parts) != 2 || parts[0] != "Bearer" {
 		return models.JWT_NOT_BEARER
 	}
-	return ExtractUserUidFrom(parts[1])
+	token, err := ValidateJWT(parts[1])
+	if err != nil {
+		return models.JWT_INVALID_TOKEN
+	}
+	// 리프레시 토큰은 갱신 API에서만 쓸 수 있고 액세스 토큰을 대신할 수 없다.
+	if claims, ok := token.Claims.(jwt.MapClaims); ok {
+		if _, isRefresh := claims["jti"]; isRefresh {
+			return models.JWT_INVALID_TOKEN
+		}
+	}
+	return userUidFromToken(token)
 }
 
 // 쿠키로 넘겨받은 (리프레시) 토큰에서 User Uid 추출하기
@@ -76,6 +86,10 @@ func ExtractUserUidFrom(tokenString string) int {
 	if err != nil {
 		return models.JWT_INVALID_TOKEN
 	}
+	return userUidFromToken(token)
+}
+
+func userUidFromToken(token *jwt.Token) int {
 	claims, ok := token.Claims.(jwt.MapClaims)
 	if !ok {
 		return models.JWT_NO_CLAIMS
@@ -135,6 +149,10 @@ func SaveCookie(c fiber.Ctx, name string, value string, hours int) {
 
 // JWT 토큰 검증
 func ValidateJWT(tokenStr string) (*jwt.Token, error) {
+	// 비밀키가 비어 있으면 누구나 관리자 토큰을 만들 수 있으므로 모두 거부한다.
+	if configs.Env.JWTSecretKey == "" {
+		return nil, fmt.Errorf("jwt secret is not configured")
+	}
 	token, err := jwt.Parse(tokenStr, func(token *jwt.Token) (any, error) {
 		if token.Method != jwt.SigningMethodHS256 {
 			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])

@@ -63,7 +63,7 @@ func (s *NuboOAuthService) SaveProfileImage(userUid uint, profile string) {
 
 // OAuth 로그인 시 미가입 상태이면 바로 등록해주기 (프로필도 있으면 함께)
 func (s *NuboOAuthService) RegisterOAuthUser(id string, name string, profile string) uint {
-	pw := uuid.New().String()[:10]
+	pw := uuid.NewString()
 	pw = utils.GetHashedString(pw)
 	userUid := s.repos.User.InsertNewUser(id, pw, name)
 	if userUid > 0 && profile != "" {

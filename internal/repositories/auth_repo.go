@@ -109,6 +109,11 @@ func (r *NuboAuthRepository) ConsumeVerificationCode(verifyUid uint, code string
 	if err := tx.QueryRow(query, verifyUid).Scan(&email, &storedCode, &timestamp); err != nil {
 		return "", false
 	}
+	// 6자리 코드를 추측하지 못하도록 발급된 코드마다 시도 횟수를 제한한다.
+	// 행은 남겨 두어 재발급 대기 시간(VerificationRecentlyIssued)이 유지되게 한다.
+	if !verificationAttempts.Reserve(fmt.Sprintf("%d:%d", verifyUid, timestamp), time.Now()) {
+		return "", false
+	}
 	if storedCode != code || (expectedEmail != "" && email != expectedEmail) || !verificationCodeValid(timestamp, time.Now()) {
 		return "", false
 	}
@@ -124,6 +129,10 @@ func (r *NuboAuthRepository) ConsumeVerificationCode(verifyUid uint, code string
 	}
 	return email, true
 }
+
+const maxVerificationAttempts = 5
+
+var verificationAttempts = utils.NewAttemptLimiter(maxVerificationAttempts, verificationCodeLifetime)
 
 func verificationCodeValid(timestamp int64, now time.Time) bool {
 	createdAt := time.UnixMilli(timestamp)

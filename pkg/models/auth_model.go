@@ -63,6 +63,7 @@ type GoogleUser struct {
 	Audience      string `json:"aud"`
 	Email         string `json:"email"`
 	EmailVerified string `json:"email_verified"`
+	VerifiedEmail bool   `json:"verified_email"` // userinfo v2 응답 필드
 	Name          string `json:"name"`
 	Picture       string `json:"picture"`
 }
@@ -80,8 +81,10 @@ type NaverUser struct {
 type KakaoUser struct {
 	ID           int64 `json:"id"`
 	KakaoAccount struct {
-		Email   string `json:"email"`
-		Profile struct {
+		Email           string `json:"email"`
+		IsEmailValid    bool   `json:"is_email_valid"`
+		IsEmailVerified bool   `json:"is_email_verified"`
+		Profile         struct {
 			Nickname        string `json:"nickname"`
 			ProfileImageUrl string `json:"profile_image_url"`
 		} `json:"profile"`

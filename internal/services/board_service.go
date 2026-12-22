@@ -167,16 +167,8 @@ func (s *NuboBoardService) Download(boardUid uint, fileUid uint, userUid uint) (
 		return result, fmt.Errorf("file does not belong to this board")
 	}
 	postUid := s.repos.BoardView.GetFilePostUid(fileUid, boardUid)
-	status := s.repos.Comment.GetPostStatus(postUid)
-	if postUid < 1 || status == models.CONTENT_REMOVED {
-		return result, fmt.Errorf("file is not available")
-	}
-	if status == models.CONTENT_SECRET {
-		isAdmin := s.repos.Auth.CheckPermissionByUid(userUid, boardUid)
-		isWriter := s.repos.BoardView.IsWriter(models.TABLE_POST, postUid, userUid)
-		if !isAdmin && !isWriter {
-			return result, fmt.Errorf("you have no permission to download this file")
-		}
+	if err := checkPostAccess(s.repos, boardUid, postUid, userUid); err != nil {
+		return result, err
 	}
 	userLv, userPt := s.repos.User.GetUserLevelPoint(userUid)
 	needLv, needPt := s.repos.BoardView.GetNeededLevelPoint(boardUid, models.BOARD_ACTION_DOWNLOAD)

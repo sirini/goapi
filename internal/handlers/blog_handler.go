@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/xml"
 	"fmt"
 	"strings"
 	"time"
@@ -23,6 +24,15 @@ type NuboBlogHandler struct {
 // services.Service 주입 받기
 func NewNuboBlogHandler(service *services.Service) *NuboBlogHandler {
 	return &NuboBlogHandler{service: service}
+}
+
+// 글 제목이나 이름이 RSS의 XML 구조를 깨거나 새 항목을 끼워 넣지 못하게 이스케이프한다.
+func rssText(value string) string {
+	var buffer strings.Builder
+	if err := xml.EscapeText(&buffer, []byte(value)); err != nil {
+		return ""
+	}
+	return buffer.String()
 }
 
 // RSS 불러오기 핸들러
@@ -53,7 +63,7 @@ func (h *NuboBlogHandler) BlogRssLoadHandler(c fiber.Ctx) error {
 
 		description := ""
 		if canReadBody {
-			description = utils.Unescape(post.Content)
+			description = post.Content
 		}
 		t := time.UnixMilli(int64(post.Submitted))
 		pubDate := t.Format(time.RFC1123)
@@ -65,12 +75,12 @@ func (h *NuboBlogHandler) BlogRssLoadHandler(c fiber.Ctx) error {
           <pubDate>%s</pubDate>
           <guid isPermaLink="true">%s/blog/%s/%d</guid>
         </item>`,
-			utils.Unescape(post.Title),
-			configs.Env.Domain, id, post.Uid,
-			description,
-			writer.Name,
+			rssText(utils.Unescape(post.Title)),
+			configs.Env.Domain, config.Id, post.Uid,
+			rssText(description),
+			rssText(utils.Unescape(writer.Name)),
 			pubDate,
-			configs.Env.Domain, id, post.Uid,
+			configs.Env.Domain, config.Id, post.Uid,
 		)
 		items = append(items, item)
 
@@ -80,9 +90,9 @@ func (h *NuboBlogHandler) BlogRssLoadHandler(c fiber.Ctx) error {
 	}
 
 	var rss string
-	rss = strings.ReplaceAll(templates.RssBody, "#BLOG.TITLE#", utils.Unescape(config.Name))
-	rss = strings.ReplaceAll(rss, "#BLOG.LINK#", fmt.Sprintf("%s/board/%s", configs.Env.Domain, id))
-	rss = strings.ReplaceAll(rss, "#BLOG.INFO#", utils.Unescape(config.Info))
+	rss = strings.ReplaceAll(templates.RssBody, "#BLOG.TITLE#", rssText(utils.Unescape(config.Name)))
+	rss = strings.ReplaceAll(rss, "#BLOG.LINK#", fmt.Sprintf("%s/board/%s", configs.Env.Domain, config.Id))
+	rss = strings.ReplaceAll(rss, "#BLOG.INFO#", rssText(utils.Unescape(config.Info)))
 	rss = strings.ReplaceAll(rss, "#BLOG.LANG#", "ko-kr")
 	rss = strings.ReplaceAll(rss, "#BLOG.DATE#", latestDate)
 	rss = strings.ReplaceAll(rss, "#BLOG.GENERATOR#", fmt.Sprintf("NUBO %s", configs.Env.Version))
