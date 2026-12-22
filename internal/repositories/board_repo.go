@@ -3,6 +3,7 @@ package repositories
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sirini/goapi/internal/configs"
@@ -256,7 +257,7 @@ func (r *NuboBoardRepository) GetPostReactionSummaries(postUids []uint, userUid 
 	for countRows.Next() {
 		var postUid uint
 		var counts models.ReactionCountsDTO
-		if err := countRows.Scan(&postUid, &counts.Like, &counts.Best, &counts.Facepalm, &counts.Hmm, &counts.Laugh, &counts.Celebrate, &counts.Fire, &counts.Support, &counts.Sad, &counts.Eyes); err != nil {
+		if err := countRows.Scan(append([]any{&postUid}, counts.ScanTargets()...)...); err != nil {
 			return nil, err
 		}
 		state := summaries[postUid]
@@ -456,7 +457,7 @@ func (r *NuboBoardRepository) GetNoticePosts(boardUid uint, actionUserUid uint) 
 		var reactions models.ReactionCountsDTO
 		var userReactionCode uint8
 		item := models.BoardListItem{}
-		err = rows.Scan(
+		err = rows.Scan(slices.Concat([]any{
 			&item.Uid, &item.Writer.UserUid, &item.Category.Uid, &item.Title, &item.Content,
 			&item.Submitted, &item.Modified, &item.Hit, &item.Status,
 			&item.Writer.Name, &item.Writer.Profile,
@@ -465,9 +466,7 @@ func (r *NuboBoardRepository) GetNoticePosts(boardUid uint, actionUserUid uint) 
 			&item.Comment,
 			&item.Like,
 			&item.Liked,
-			&reactions.Like, &reactions.Best, &reactions.Facepalm, &reactions.Hmm, &reactions.Laugh, &reactions.Celebrate, &reactions.Fire, &reactions.Support, &reactions.Sad, &reactions.Eyes,
-			&userReactionCode,
-		)
+		}, reactions.ScanTargets(), []any{&userReactionCode})...)
 		if err != nil {
 			return nil, err
 		}
@@ -680,7 +679,7 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 		item := models.BoardListItem{}
 		var reactions models.ReactionCountsDTO
 		var userReactionCode uint8
-		err := rows.Scan(
+		err := rows.Scan(slices.Concat([]any{
 			&item.Uid, &item.Writer.UserUid, &item.Category.Uid, &item.Title, &item.Content,
 			&item.Submitted, &item.Modified, &item.Hit, &item.Status,
 			&item.Writer.Name, &item.Writer.Profile,
@@ -689,9 +688,7 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 			&item.Comment,
 			&item.Like,
 			&item.Liked,
-			&reactions.Like, &reactions.Best, &reactions.Facepalm, &reactions.Hmm, &reactions.Laugh, &reactions.Celebrate, &reactions.Fire, &reactions.Support, &reactions.Sad, &reactions.Eyes,
-			&userReactionCode,
-		)
+		}, reactions.ScanTargets(), []any{&userReactionCode})...)
 		if err != nil {
 			return nil, err
 		}

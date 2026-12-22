@@ -3,6 +3,7 @@ package repositories
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/sirini/goapi/internal/configs"
@@ -295,14 +296,12 @@ func (r *NuboCommentRepository) GetComments(param models.CommentListParam) ([]mo
 	for rows.Next() {
 		var reactions models.ReactionCountsDTO
 		item := models.CommentItem{}
-		err := rows.Scan(
+		err := rows.Scan(slices.Concat([]any{
 			&item.Uid, &item.ReplyUid, &item.ParentUid, &item.Depth, &item.Writer.UserUid, &item.Content, &item.Submitted, &item.Modified, &item.Status,
 			&item.Writer.Name, &item.Writer.Profile,
 			&item.Like,
 			&item.Liked,
-			&reactions.Like, &reactions.Best, &reactions.Facepalm, &reactions.Hmm, &reactions.Laugh, &reactions.Celebrate, &reactions.Fire, &reactions.Support, &reactions.Sad, &reactions.Eyes,
-			&userReactionCode,
-		)
+		}, reactions.ScanTargets(), []any{&userReactionCode})...)
 		if err != nil {
 			return nil, err
 		}

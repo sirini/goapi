@@ -15,6 +15,16 @@ const (
 	REACTION_SUPPORT   ReactionType = 8
 	REACTION_SAD       ReactionType = 9
 	REACTION_EYES      ReactionType = 10
+	REACTION_THUMBSUP  ReactionType = 11
+	REACTION_LOVE      ReactionType = 12
+	REACTION_CLAP      ReactionType = 13
+	REACTION_WOW       ReactionType = 14
+	REACTION_THANKS    ReactionType = 15
+	REACTION_PERFECT   ReactionType = 16
+	REACTION_ROCKET    ReactionType = 17
+	REACTION_IDEA      ReactionType = 18
+	REACTION_CAMERA    ReactionType = 19
+	REACTION_COFFEE    ReactionType = 20
 )
 
 type ReactionType uint8
@@ -26,14 +36,14 @@ type ReactionParam struct {
 	Reaction *Reaction `json:"reaction"`
 }
 
-// PATCH /board/reaction 본문. reaction은 네 종류 문자열이나 명시적 null만 허용한다.
+// PATCH /board/reaction 본문. reaction은 정해진 종류 문자열이나 명시적 null만 허용한다.
 type BoardReactionBody struct {
 	BoardUid uint      `json:"boardUid"`
 	PostUid  uint      `json:"postUid"`
 	Reaction *Reaction `json:"reaction"`
 }
 
-// PATCH /comment/reaction 본문. reaction은 네 종류 문자열이나 명시적 null만 허용한다.
+// PATCH /comment/reaction 본문. reaction은 정해진 종류 문자열이나 명시적 null만 허용한다.
 type CommentReactionBody struct {
 	BoardUid   uint      `json:"boardUid"`
 	CommentUid uint      `json:"commentUid"`
@@ -51,7 +61,17 @@ var REACTIONS = struct {
 	SUPPORT   Reaction
 	SAD       Reaction
 	EYES      Reaction
-}{LIKE: "like", BEST: "best", FACEPALM: "facepalm", HMM: "hmm", LAUGH: "laugh", CELEBRATE: "celebrate", FIRE: "fire", SUPPORT: "support", SAD: "sad", EYES: "eyes"}
+	THUMBSUP  Reaction
+	LOVE      Reaction
+	CLAP      Reaction
+	WOW       Reaction
+	THANKS    Reaction
+	PERFECT   Reaction
+	ROCKET    Reaction
+	IDEA      Reaction
+	CAMERA    Reaction
+	COFFEE    Reaction
+}{LIKE: "like", BEST: "best", FACEPALM: "facepalm", HMM: "hmm", LAUGH: "laugh", CELEBRATE: "celebrate", FIRE: "fire", SUPPORT: "support", SAD: "sad", EYES: "eyes", THUMBSUP: "thumbsup", LOVE: "love", CLAP: "clap", WOW: "wow", THANKS: "thanks", PERFECT: "perfect", ROCKET: "rocket", IDEA: "idea", CAMERA: "camera", COFFEE: "coffee"}
 
 func (v ReactionType) APIValue() Reaction {
 	switch v {
@@ -75,6 +95,26 @@ func (v ReactionType) APIValue() Reaction {
 		return REACTIONS.SAD
 	case REACTION_EYES:
 		return REACTIONS.EYES
+	case REACTION_THUMBSUP:
+		return REACTIONS.THUMBSUP
+	case REACTION_LOVE:
+		return REACTIONS.LOVE
+	case REACTION_CLAP:
+		return REACTIONS.CLAP
+	case REACTION_WOW:
+		return REACTIONS.WOW
+	case REACTION_THANKS:
+		return REACTIONS.THANKS
+	case REACTION_PERFECT:
+		return REACTIONS.PERFECT
+	case REACTION_ROCKET:
+		return REACTIONS.ROCKET
+	case REACTION_IDEA:
+		return REACTIONS.IDEA
+	case REACTION_CAMERA:
+		return REACTIONS.CAMERA
+	case REACTION_COFFEE:
+		return REACTIONS.COFFEE
 	default:
 		return ""
 	}
@@ -102,6 +142,26 @@ func ParseReaction(v Reaction) (ReactionType, error) {
 		return REACTION_SAD, nil
 	case REACTIONS.EYES:
 		return REACTION_EYES, nil
+	case REACTIONS.THUMBSUP:
+		return REACTION_THUMBSUP, nil
+	case REACTIONS.LOVE:
+		return REACTION_LOVE, nil
+	case REACTIONS.CLAP:
+		return REACTION_CLAP, nil
+	case REACTIONS.WOW:
+		return REACTION_WOW, nil
+	case REACTIONS.THANKS:
+		return REACTION_THANKS, nil
+	case REACTIONS.PERFECT:
+		return REACTION_PERFECT, nil
+	case REACTIONS.ROCKET:
+		return REACTION_ROCKET, nil
+	case REACTIONS.IDEA:
+		return REACTION_IDEA, nil
+	case REACTIONS.CAMERA:
+		return REACTION_CAMERA, nil
+	case REACTIONS.COFFEE:
+		return REACTION_COFFEE, nil
 	default:
 		return REACTION_NONE, fmt.Errorf("unknown reaction: %q", v)
 	}
@@ -111,6 +171,8 @@ func ParseReaction(v Reaction) (ReactionType, error) {
 var ReactionCodeList = []ReactionType{
 	REACTION_LIKE, REACTION_BEST, REACTION_FACEPALM, REACTION_HMM,
 	REACTION_LAUGH, REACTION_CELEBRATE, REACTION_FIRE, REACTION_SUPPORT, REACTION_SAD, REACTION_EYES,
+	REACTION_THUMBSUP, REACTION_LOVE, REACTION_CLAP, REACTION_WOW, REACTION_THANKS,
+	REACTION_PERFECT, REACTION_ROCKET, REACTION_IDEA, REACTION_CAMERA, REACTION_COFFEE,
 }
 
 func NewReactionCounts() ReactionCounts {
@@ -133,6 +195,16 @@ func (counts ReactionCounts) DTO() ReactionCountsDTO {
 		Support:   counts[REACTION_SUPPORT],
 		Sad:       counts[REACTION_SAD],
 		Eyes:      counts[REACTION_EYES],
+		Thumbsup:  counts[REACTION_THUMBSUP],
+		Love:      counts[REACTION_LOVE],
+		Clap:      counts[REACTION_CLAP],
+		Wow:       counts[REACTION_WOW],
+		Thanks:    counts[REACTION_THANKS],
+		Perfect:   counts[REACTION_PERFECT],
+		Rocket:    counts[REACTION_ROCKET],
+		Idea:      counts[REACTION_IDEA],
+		Camera:    counts[REACTION_CAMERA],
+		Coffee:    counts[REACTION_COFFEE],
 	}
 }
 
@@ -151,6 +223,25 @@ type ReactionCountsDTO struct {
 	Support   uint `json:"support"`
 	Sad       uint `json:"sad"`
 	Eyes      uint `json:"eyes"`
+	Thumbsup  uint `json:"thumbsup"`
+	Love      uint `json:"love"`
+	Clap      uint `json:"clap"`
+	Wow       uint `json:"wow"`
+	Thanks    uint `json:"thanks"`
+	Perfect   uint `json:"perfect"`
+	Rocket    uint `json:"rocket"`
+	Idea      uint `json:"idea"`
+	Camera    uint `json:"camera"`
+	Coffee    uint `json:"coffee"`
+}
+
+// ScanTargets는 ReactionCodeList와 같은 순서의 Scan 대상 목록이다.
+// 종류별 집계를 한 행으로 읽는 모든 SQL은 이 순서를 공유한다.
+func (dto *ReactionCountsDTO) ScanTargets() []any {
+	return []any{
+		&dto.Like, &dto.Best, &dto.Facepalm, &dto.Hmm, &dto.Laugh, &dto.Celebrate, &dto.Fire, &dto.Support, &dto.Sad, &dto.Eyes,
+		&dto.Thumbsup, &dto.Love, &dto.Clap, &dto.Wow, &dto.Thanks, &dto.Perfect, &dto.Rocket, &dto.Idea, &dto.Camera, &dto.Coffee,
+	}
 }
 
 type ReactionState struct {

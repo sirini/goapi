@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -373,7 +374,7 @@ func (r *NuboBoardViewRepository) GetPostItem(postUid uint, actionUserUid uint) 
 		actionUserUid,
 		postUid,
 		models.CONTENT_REMOVED,
-	).Scan(
+	).Scan(slices.Concat([]any{
 		&item.Uid,
 		&item.Writer.UserUid,
 		&item.Category.Uid,
@@ -390,9 +391,7 @@ func (r *NuboBoardViewRepository) GetPostItem(postUid uint, actionUserUid uint) 
 		&item.Comment,
 		&item.Like,
 		&item.Liked,
-		&reactions.Like, &reactions.Best, &reactions.Facepalm, &reactions.Hmm, &reactions.Laugh, &reactions.Celebrate, &reactions.Fire, &reactions.Support, &reactions.Sad, &reactions.Eyes,
-		&userReactionCode,
-	)
+	}, reactions.ScanTargets(), []any{&userReactionCode})...)
 	if err != nil {
 		return item, err
 	}
