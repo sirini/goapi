@@ -80,6 +80,8 @@ ENV LD_LIBRARY_PATH=/opt/sharp-libvips/lib
 # govips에 남아 있는 미사용 ImageMagick 호환 코드를 링크 결과에서 제거합니다.
 ENV CGO_CFLAGS="-ffunction-sections -fdata-sections"
 ENV CGO_LDFLAGS="-Wl,--gc-sections"
+# 최신 Go는 pkg-config의 -l:파일명 형식을 기본 거부하므로 고정한 libvips 하나만 허용합니다.
+ENV CGO_LDFLAGS_ALLOW="-l:libvips-cpp\\.so\\.8\\.18\\.3"
 
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
