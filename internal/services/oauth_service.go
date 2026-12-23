@@ -30,6 +30,13 @@ type OAuthService interface {
 	TouchAppleIdentity(subject string) error
 	LinkAppleIdentity(userUid uint, identity models.AppleIdentity) error
 	RegisterAppleUser(identity models.AppleIdentity, name string) (uint, error)
+	FindNaverUser(subject string) (uint, bool, error)
+	NaverLinked(userUid uint) (bool, error)
+	IssueNaverLinkState(userUid uint) (string, error)
+	ConsumeNaverLinkState(state string) (uint, bool, error)
+	LinkNaverIdentity(userUid uint, subject string, email string) error
+	UnlinkNaver(userUid uint) error
+	RegisterNaverUser(subject string, email string, name string, profile string) (uint, error)
 }
 
 type NuboOAuthService struct {

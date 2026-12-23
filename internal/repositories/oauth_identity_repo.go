@@ -23,6 +23,7 @@ type OAuthIdentityRepository interface {
 	HasProvider(userUid uint, provider string) (bool, error)
 	Touch(provider, subject string, now int64) error
 	Link(userUid uint, provider, subject, email string, now int64) error
+	Unlink(userUid uint, provider string) error
 	CreateUserAndLink(provider, subject, email, password, name string, now int64) (uint, error)
 }
 
@@ -143,7 +144,16 @@ func (r *NuboOAuthIdentityRepository) Link(userUid uint, provider, subject, emai
 	return tx.Commit()
 }
 
-// CreateUserAndLink는 새 사용자와 Apple subject 연결을 한 트랜잭션으로 만든다.
+// Unlink는 회원에게 연결된 제공자 계정을 해제한다.
+func (r *NuboOAuthIdentityRepository) Unlink(userUid uint, provider string) error {
+	_, err := r.db.Exec(
+		fmt.Sprintf("DELETE FROM %s%s WHERE user_uid = ? AND provider = ?", configs.Env.Prefix, models.TABLE_USER_OAUTH),
+		userUid, provider,
+	)
+	return err
+}
+
+// CreateUserAndLink는 새 사용자와 제공자 subject 연결을 한 트랜잭션으로 만든다.
 func (r *NuboOAuthIdentityRepository) CreateUserAndLink(provider, subject, email, password, name string, now int64) (uint, error) {
 	tx, err := r.db.Begin()
 	if err != nil {

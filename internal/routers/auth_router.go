@@ -30,6 +30,9 @@ func RegisterAuthRouters(api fiber.Router, h *handlers.Handler) {
 	auth.Get("/google/callback", h.OAuth2.GoogleOAuthCallbackHandler)
 	auth.Get("/naver/request", h.OAuth2.NaverOAuthRequestHandler)
 	auth.Get("/naver/callback", h.OAuth2.NaverOAuthCallbackHandler)
+	auth.Get("/naver/status", middlewares.JWTMiddleware(h.CanAuthenticate), h.OAuth2.NaverStatusHandler)
+	auth.Post("/naver/link", middlewares.JWTMiddleware(h.CanAuthenticate), h.OAuth2.NaverLinkHandler)
+	auth.Delete("/naver/link", middlewares.JWTMiddleware(h.CanAuthenticate), h.OAuth2.NaverUnlinkHandler)
 	auth.Get("/kakao/request", h.OAuth2.KakaoOAuthRequestHandler)
 	auth.Get("/kakao/callback", h.OAuth2.KakaoOAuthCallbackHandler)
 

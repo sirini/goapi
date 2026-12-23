@@ -7,8 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -37,6 +35,9 @@ type OAuth2Handler interface {
 	GoogleOAuthCallbackHandler(c fiber.Ctx) error
 	NaverOAuthRequestHandler(c fiber.Ctx) error
 	NaverOAuthCallbackHandler(c fiber.Ctx) error
+	NaverStatusHandler(c fiber.Ctx) error
+	NaverLinkHandler(c fiber.Ctx) error
+	NaverUnlinkHandler(c fiber.Ctx) error
 	KakaoOAuthRequestHandler(c fiber.Ctx) error
 	KakaoOAuthCallbackHandler(c fiber.Ctx) error
 	UtilRegisterUser(id string, name string, profile string) uint
@@ -47,6 +48,7 @@ type NuboOAuth2Handler struct {
 	service       *services.Service
 	appleVerifier services.AppleTokenVerifying
 	appleRevoker  services.AppleAuthorizationRevoking
+	fetchNaver    func(ctx context.Context, code string, state string) (models.NaverUser, error)
 }
 
 // services.Service 주입 받기
@@ -54,6 +56,7 @@ func NewNuboOAuth2Handler(service *services.Service) *NuboOAuth2Handler {
 	return &NuboOAuth2Handler{
 		service: service, appleVerifier: services.NewAppleTokenVerifier(),
 		appleRevoker: services.NewAppleAuthorizationRevoker(),
+		fetchNaver:   fetchNaverUser,
 	}
 }
 
@@ -382,110 +385,6 @@ func (h *NuboOAuth2Handler) GoogleOAuthCallbackHandler(c fiber.Ctx) error {
 	}
 
 	userUid := h.UtilRegisterUser(userInfo.Email, userInfo.Name, userInfo.Picture)
-	if userUid < 1 {
-		return c.Redirect().To(configs.Env.Domain)
-	}
-
-	return h.UtilFinishLogin(c, userUid)
-}
-
-// 네이버 OAuth 로그인을 위해 리다이렉트
-func (h *NuboOAuth2Handler) NaverOAuthRequestHandler(c fiber.Ctx) error {
-	state := uuid.NewString()
-	utils.SaveCookie(c, models.OAUTH_STATE, state, 1)
-	naverRedirectURL := oauthRedirectURL("naver")
-	url := fmt.Sprintf(
-		"https://nid.naver.com/oauth2.0/authorize?response_type=code&client_id=%s&redirect_uri=%s&state=%s",
-		configs.Env.OAuthNaverID,
-		naverRedirectURL,
-		state,
-	)
-	return c.Redirect().To(url)
-}
-
-// 네이버 OAuth 콜백 핸들러
-func (h *NuboOAuth2Handler) NaverOAuthCallbackHandler(c fiber.Ctx) error {
-	if configs.Env.OAuthNaverID == "" {
-		return c.Redirect().To(configs.Env.Domain)
-	}
-
-	code := c.FormValue("code")
-	state := c.FormValue("state")
-	naverRedirectURL := oauthRedirectURL("naver")
-
-	cookie := c.Cookies(models.OAUTH_STATE)
-	if !utils.OAuthStateMatches(cookie, state) {
-		return c.Redirect().To(configs.Env.Domain)
-	}
-	c.ClearCookie(models.OAUTH_STATE)
-
-	query := url.Values{
-		"grant_type":    {"authorization_code"},
-		"client_id":     {configs.Env.OAuthNaverID},
-		"client_secret": {configs.Env.OAuthNaverSecret},
-		"redirect_uri":  {naverRedirectURL},
-		"code":          {code},
-		"state":         {state},
-	}
-	apiURL := "https://nid.naver.com/oauth2.0/token?" + query.Encode()
-	req, err := http.NewRequest("GET", apiURL, nil)
-	if err != nil {
-		return c.Redirect().To(configs.Env.Domain)
-	}
-	req.Header.Set("X-Naver-Client-Id", configs.Env.OAuthNaverID)
-	req.Header.Set("X-Naver-Client-Secret", configs.Env.OAuthNaverSecret)
-
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return c.Redirect().To(configs.Env.Domain)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return c.Redirect().To(configs.Env.Domain)
-	}
-
-	var tokenResp map[string]any
-	if err = json.NewDecoder(resp.Body).Decode(&tokenResp); err != nil {
-		return c.Redirect().To(configs.Env.Domain)
-	}
-
-	accessToken, ok := tokenResp["access_token"].(string)
-	if !ok || accessToken == "" {
-		return c.Redirect().To(configs.Env.Domain)
-	}
-
-	naverConfig := oauth2.Config{
-		RedirectURL:  naverRedirectURL,
-		ClientID:     configs.Env.OAuthNaverID,
-		ClientSecret: configs.Env.OAuthNaverSecret,
-		Scopes:       []string{},
-		Endpoint: oauth2.Endpoint{
-			AuthURL:  "https://nid.naver.com/oauth2.0/authorize",
-			TokenURL: "https://nid.naver.com/oauth2.0/token",
-		},
-	}
-
-	client = naverConfig.Client(context.Background(), &oauth2.Token{
-		AccessToken: accessToken,
-	})
-
-	resp, err = client.Get("https://openapi.naver.com/v1/nid/me")
-	if err != nil || resp.StatusCode != http.StatusOK {
-		return c.Redirect().To(configs.Env.Domain)
-	}
-	defer resp.Body.Close()
-
-	var userInfo models.NaverUser
-	err = json.NewDecoder(resp.Body).Decode(&userInfo)
-	if err != nil {
-		return c.Redirect().To(configs.Env.Domain)
-	}
-
-	id := userInfo.Response.Email
-	name := userInfo.Response.Nickname
-	profile := userInfo.Response.ProfileImage
-	userUid := h.UtilRegisterUser(id, name, profile)
 	if userUid < 1 {
 		return c.Redirect().To(configs.Env.Domain)
 	}

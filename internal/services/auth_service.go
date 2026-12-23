@@ -31,6 +31,7 @@ type AuthService interface {
 	CanAuthenticate(userUid uint) bool
 	CheckEmailExists(id string) bool
 	CheckNameExists(name string, userUid uint) bool
+	CheckPassword(userUid uint, password string) bool
 	CheckRefreshToken(userUid uint, refreshToken string) bool
 	CheckUserPermission(userUid uint, action models.UserAction) bool
 	ChangeHashForPassword(userUid uint, newBcryptHash string) error
@@ -106,6 +107,15 @@ func newNuboAuthService(repos *repositories.Repository, mailer utils.Mailer) *Nu
 // 이메일 중복 체크
 func (s *NuboAuthService) CheckEmailExists(id string) bool {
 	return s.repos.User.IsEmailDuplicated(id)
+}
+
+// 로그인한 회원이 입력한 현재 비밀번호 확인
+func (s *NuboAuthService) CheckPassword(userUid uint, password string) bool {
+	if userUid < 1 {
+		return false
+	}
+	matched, _ := utils.MatchPassword(s.repos.Auth.FindUserPasswordByUid(userUid), password)
+	return matched
 }
 
 // 이름 중복 체크

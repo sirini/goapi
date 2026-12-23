@@ -1,9 +1,8 @@
 package handlers
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -163,6 +162,9 @@ func (h *NuboAuthHandler) MobileRefreshAccessTokenHandler(c fiber.Ctx) error {
 // 같은 계정에 대한 연속 로그인 실패 허용 횟수
 var signinAttempts = utils.NewAttemptLimiter(10, 10*time.Minute)
 
+// 같은 회원이 현재 비밀번호를 연속으로 틀릴 수 있는 횟수
+var passwordChangeAttempts = utils.NewAttemptLimiter(10, 10*time.Minute)
+
 // 로그인 하기
 func (h *NuboAuthHandler) SigninHandler(c fiber.Ctx) error {
 	form := models.SigninParam{}
@@ -188,27 +190,15 @@ func (h *NuboAuthHandler) SigninHandler(c fiber.Ctx) error {
 		return utils.Err(c, "Unable to get an information, invalid ID or password", models.CODE_FAILED_OPERATION)
 	}
 
+	matched, legacy := utils.MatchPassword(storedHash, pw)
+	if !matched {
+		return utils.Err(c, "Failed to sign in, invalid ID or password", models.CODE_INVALID_PARAMETER)
+	}
 	var migratedHash string
-	if len(storedHash) == 60 && strings.HasPrefix(storedHash, "$2") { // NUBO 이후 암호화
-		err := bcrypt.CompareHashAndPassword([]byte(storedHash), []byte(pw))
-		if err != nil {
-			return utils.Err(c, "Failed to sign in, invalid ID or password", models.CODE_INVALID_PARAMETER)
-		}
-
-	} else if len(storedHash) == 64 { // TSBOARD 시절 암호화
-		oldHash := sha256.Sum256([]byte(pw))
-		deprecatedHash := hex.EncodeToString(oldHash[:])
-
-		if deprecatedHash != storedHash {
-			return utils.Err(c, "Failed to sign in, invalid ID or password", models.CODE_INVALID_PARAMETER)
-		}
-
-		newBcryptHash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
-		if err == nil {
+	if legacy {
+		if newBcryptHash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost); err == nil {
 			migratedHash = string(newBcryptHash)
 		}
-	} else {
-		return utils.Err(c, "Failed to sign in, invalid ID or password", models.CODE_INVALID_PARAMETER)
 	}
 
 	user = h.service.Auth.Signin(id, storedHash)
@@ -288,7 +278,8 @@ func (h *NuboAuthHandler) UpdateMyInfoHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	name := c.FormValue("name")
 	signature := c.FormValue("signature")
-	password := c.FormValue("password") // 일반 문자열이어야 함
+	password := c.FormValue("password") // 일반 문자열이어야 함, 비어 있으면 변경하지 않음
+	currentPassword := c.FormValue("currentPassword")
 
 	if len(name) < 2 || len(name) > 30 {
 		return utils.Err(c, "invalid length of name (2~30 characters would be acceptable)", models.CODE_INVALID_PARAMETER)
@@ -299,16 +290,6 @@ func (h *NuboAuthHandler) UpdateMyInfoHandler(c fiber.Ctx) error {
 	userInfo, err := h.service.User.GetUserInfo(uint(actionUserUid))
 	if err != nil {
 		return utils.Err(c, "unable to find your information", models.CODE_FAILED_OPERATION)
-	}
-
-	if len(password) > 7 {
-		newBcryptHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-		if err != nil {
-			return utils.Err(c, "unable to update your password", models.CODE_FAILED_OPERATION)
-		}
-		if err := h.service.Auth.ChangeHashForPassword(uint(actionUserUid), string(newBcryptHash)); err != nil {
-			return utils.Err(c, "unable to update your password", models.CODE_FAILED_OPERATION)
-		}
 	}
 
 	header, _ := c.FormFile("profile")
@@ -331,6 +312,26 @@ func (h *NuboAuthHandler) UpdateMyInfoHandler(c fiber.Ctx) error {
 		}
 	}
 
+	// 로그인한 화면을 넘겨받은 사람이 계정을 가로채지 못하도록 현재 비밀번호를 먼저 확인한다.
+	var newBcryptHash []byte
+	if password != "" {
+		if len(password) < 8 {
+			return utils.Err(c, "new password is too short (at least 8 characters)", models.CODE_INVALID_PARAMETER)
+		}
+		attemptKey := strconv.FormatUint(uint64(actionUserUid), 10)
+		if !passwordChangeAttempts.Reserve(attemptKey, time.Now()) {
+			return utils.Err(c, "too many attempts, please try again later", models.CODE_RATE_LIMITED)
+		}
+		if !h.service.Auth.CheckPassword(uint(actionUserUid), currentPassword) {
+			return utils.Err(c, "current password does not match", models.CODE_NO_PERMISSION)
+		}
+		passwordChangeAttempts.Reset(attemptKey)
+		newBcryptHash, err = bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+		if err != nil {
+			return utils.Err(c, "unable to update your password", models.CODE_FAILED_OPERATION)
+		}
+	}
+
 	parameter := models.UpdateUserInfoParam{
 		UserUid:    uint(actionUserUid),
 		Name:       name,
@@ -343,6 +344,15 @@ func (h *NuboAuthHandler) UpdateMyInfoHandler(c fiber.Ctx) error {
 	}
 	if err := h.service.User.ChangeUserInfo(parameter); err != nil {
 		return utils.Err(c, "unable to update your information", models.CODE_FAILED_OPERATION)
+	}
+	if newBcryptHash != nil {
+		if err := h.service.Auth.ChangeHashForPassword(uint(actionUserUid), string(newBcryptHash)); err != nil {
+			return utils.Err(c, "unable to update your password", models.CODE_FAILED_OPERATION)
+		}
+		// 다른 기기의 세션은 연장되지 않게 하고, 지금 쓰는 브라우저에는 새 토큰을 준다.
+		if _, _, err := h.service.Auth.SaveTokensInCookie(c, uint(actionUserUid)); err != nil {
+			h.service.Auth.Logout(uint(actionUserUid))
+		}
 	}
 	return utils.Ok(c, nil)
 }

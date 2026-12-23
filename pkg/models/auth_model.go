@@ -48,6 +48,17 @@ type OAuthIdentityStatus struct {
 	Linked bool `json:"linked"`
 }
 
+// 네이버 연결 상태. 네이버 로그인을 설정하지 않은 사이트는 Available이 false다.
+type NaverLinkStatus struct {
+	Available bool `json:"available"`
+	Linked    bool `json:"linked"`
+}
+
+// 네이버 계정 연결을 시작할 때 브라우저가 이동할 주소
+type OAuthLinkResult struct {
+	URL string `json:"url"`
+}
+
 // 인증 완료하기 파라미터
 type VerifyParam struct {
 	Target   uint   `json:"target"`
@@ -71,6 +82,7 @@ type GoogleUser struct {
 // 네이버 OAuth 응답
 type NaverUser struct {
 	Response struct {
+		ID           string `json:"id"` // 애플리케이션마다 고유하며 바뀌지 않는 회원 식별자
 		Email        string `json:"email"`
 		Nickname     string `json:"nickname"`
 		ProfileImage string `json:"profile_image"`
