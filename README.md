@@ -78,8 +78,11 @@ go test -race ./...
 
 ### 원격 서버 배포 스크립트
 ```bash
-# 로컬 공식 빌드 + rsync 전송 + DB 마이그레이션(--install) + tmux 재시작 + 헬스체크/자동 롤백
-./scripts/deploy-goapi.sh --env-file .env.deploy --install
+# 로컬 공식 빌드 + rsync 전송 + tmux 재시작 + 헬스체크/자동 롤백
+# DB 구조가 바뀐 버전이면 DB를 백업한 뒤 --install을 추가합니다.
+./scripts/deploy-goapi.sh --env-file .env.deploy
 ```
+
+준비, 확인, 복구까지의 전체 순서는 **[운영 서버 배포 절차](https://github.com/sirini/nubo/blob/main/docs/REMOTE_DEPLOY.md)**에 있습니다.
 
 전체 설치·스킨 커스터마이징·업데이트 안내는 **[NUBO 공식 문서](https://github.com/sirini/nubo#readme)**를 참고하세요.
