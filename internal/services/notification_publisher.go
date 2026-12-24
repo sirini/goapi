@@ -42,6 +42,10 @@ func (p *notificationPublisher) send(param models.InsertNotificationParam) {
 		return
 	}
 	name, _ := p.repos.Noti.FindUserNameProfileByUid(param.ActionUserUid)
+	boardId := ""
+	if boardUid := p.repos.Noti.FindBoardUidByPostUid(param.PostUid); boardUid > 0 {
+		boardId, _ = p.repos.Noti.FindBoardIdTypeByUid(boardUid)
+	}
 	message := PushMessage{
 		Title: configs.Env.Title,
 		Body:  notificationBody(utils.Unescape(name), param.NotiType),
@@ -49,6 +53,8 @@ func (p *notificationPublisher) send(param models.InsertNotificationParam) {
 			"type":        strconv.Itoa(int(param.NotiType)),
 			"postUid":     strconv.FormatUint(uint64(param.PostUid), 10),
 			"fromUserUid": strconv.FormatUint(uint64(param.ActionUserUid), 10),
+			// 앱이 사진·소식 중 어느 화면을 열지 정한다. 게시글과 무관한 알림이면 빈 문자열이다.
+			"boardId": boardId,
 		},
 	}
 

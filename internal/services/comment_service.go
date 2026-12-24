@@ -252,19 +252,24 @@ func (s *NuboCommentService) writeThread(param models.CommentWriteParam, replyUi
 		return models.FAILED, err
 	}
 	grantAchievement(s.repos.Badge, param.UserUid, models.BADGE_FIRST_COMMENT, "comment", insertId)
+	// 같은 사람을 @멘션해도 알림이 겹치지 않도록 답글 알림을 멘션보다 먼저 남긴다.
+	repliedUserUid := s.notifyReply(param, parentUid, insertId)
 	if s.reward != nil {
 		s.reward.OnCommentCreated(param.UserUid, param.PostUid, insertId, param.Content)
 	}
 
 	targetUserUid := s.repos.Comment.GetPostWriterUid(param.PostUid)
 	if param.UserUid != targetUserUid {
-		s.notifications.Save(models.InsertNotificationParam{
-			ActionUserUid: param.UserUid,
-			TargetUserUid: targetUserUid,
-			NotiType:      models.NOTI_LEAVE_COMMENT,
-			PostUid:       param.PostUid,
-			CommentUid:    insertId,
-		}, false)
+		// 글 작성자가 답글을 받은 사람이면 이미 답글 알림을 받았다.
+		if targetUserUid != repliedUserUid {
+			s.notifications.Save(models.InsertNotificationParam{
+				ActionUserUid: param.UserUid,
+				TargetUserUid: targetUserUid,
+				NotiType:      models.NOTI_LEAVE_COMMENT,
+				PostUid:       param.PostUid,
+				CommentUid:    insertId,
+			}, false)
+		}
 
 		if s.mailer.Configured() {
 			writerInfo := s.repos.Auth.FindMyInfoByUid(targetUserUid)
@@ -308,4 +313,23 @@ func (s *NuboCommentService) writeThread(param models.CommentWriteParam, replyUi
 	}
 
 	return insertId, nil
+}
+
+// 답글이 달린 댓글의 작성자에게 알리고 그 회원 번호를 반환한다. 알릴 사람이 없으면 0이다.
+func (s *NuboCommentService) notifyReply(param models.CommentWriteParam, parentUid uint, replyUid uint) uint {
+	if parentUid == 0 || s.repos.Comment.GetCommentStatus(parentUid) == models.CONTENT_REMOVED {
+		return 0
+	}
+	_, parentUserUid := s.repos.Comment.FindPostUserUidByUid(parentUid)
+	if parentUserUid == 0 || parentUserUid == param.UserUid {
+		return 0
+	}
+	s.notifications.Save(models.InsertNotificationParam{
+		ActionUserUid: param.UserUid,
+		TargetUserUid: parentUserUid,
+		NotiType:      models.NOTI_REPLY_COMMENT,
+		PostUid:       param.PostUid,
+		CommentUid:    replyUid,
+	}, false)
+	return parentUserUid
 }

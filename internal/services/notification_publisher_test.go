@@ -18,6 +18,15 @@ func (r *notificationRepoStub) IsNotiAdded(models.InsertNotificationParam) bool 
 func (r *notificationRepoStub) InsertNotification(models.InsertNotificationParam) {
 	r.inserted++
 }
+func (r *notificationRepoStub) FindBoardUidByPostUid(postUid uint) uint {
+	if postUid == 0 {
+		return 0
+	}
+	return 3
+}
+func (r *notificationRepoStub) FindBoardIdTypeByUid(uint) (string, models.Board) {
+	return "news", models.BOARD_BOARD
+}
 func (r *notificationRepoStub) FindUserNameProfileByUid(uint) (string, string) {
 	return "사진가", ""
 }
@@ -69,7 +78,7 @@ func TestNotificationPublisherStoresAndSendsPush(t *testing.T) {
 	}
 	select {
 	case message := <-sender.message:
-		if message.Data["postUid"] != "7522" || message.Body != "사진가님이 내 사진에 댓글을 남겼습니다" {
+		if message.Data["postUid"] != "7522" || message.Data["boardId"] != "news" || message.Body != "사진가님이 내 사진에 댓글을 남겼습니다" {
 			t.Fatalf("unexpected push message: %+v", message)
 		}
 	case <-time.After(time.Second):

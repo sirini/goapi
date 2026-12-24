@@ -797,156 +797,130 @@ func (s *NuboBoardService) RemovePost(boardUid uint, postUid uint, userUid uint)
 }
 
 // 첨부파일들을 저장하기
+// 파일과 썸네일의 uid가 상세 화면의 사진 순서와 표지를 정하므로 DB 등록은 올린 순서대로 하고,
+// 오래 걸리는 썸네일 생성과 AI 설명만 동시에 처리한다.
 func (s *NuboBoardService) SaveAttachments(param models.EditorSaveAttachedParam) error {
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	var errors []error
-	type savedAttachment struct {
-		fileUid   uint
-		filePath  string
-		extraPath []string
+	saved := make([]*savedAttachment, 0, len(param.Files))
+	if err := s.saveAttachmentsInOrder(param, &saved); err != nil {
+		for _, attachment := range saved {
+			for _, path := range s.repos.BoardView.RemoveAttachedFile(attachment.fileUid, attachment.publicPath) {
+				_ = utils.RemoveUploadFile(path)
+			}
+			for _, path := range []string{attachment.thumb.Small, attachment.thumb.Large} {
+				if path != "" {
+					_ = os.Remove(path)
+				}
+			}
+		}
+		return err
 	}
-	var saved []savedAttachment
-	descriptionCandidates := s.imageDescriptionCandidates(param.Files)
+	return nil
+}
 
+type savedAttachment struct {
+	file       *multipart.FileHeader
+	fileUid    uint
+	savedPath  string
+	publicPath string
+	thumb      models.BoardThumbnail
+	exif       models.BoardExif
+	err        error
+}
+
+// 실패해도 호출자가 되돌릴 수 있도록 등록을 마친 파일은 바로 saved에 남긴다.
+func (s *NuboBoardService) saveAttachmentsInOrder(param models.EditorSaveAttachedParam, saved *[]*savedAttachment) error {
 	for _, file := range param.Files {
-		wg.Add(1)
-
-		go func(f *multipart.FileHeader) {
-			defer wg.Done()
-
-			savedPath, err := utils.SaveAttachmentFile(f)
-			if err != nil {
-				if savedPath != "" {
-					_ = os.Remove(savedPath)
-				}
-				mu.Lock()
-				errors = append(errors, err)
-				mu.Unlock()
-
-				return
-			}
-			publicSavedPath, err := utils.PublicUploadPath(savedPath)
-			if err != nil {
+		savedPath, err := utils.SaveAttachmentFile(file)
+		if err != nil {
+			if savedPath != "" {
 				_ = os.Remove(savedPath)
-				mu.Lock()
-				errors = append(errors, err)
-				mu.Unlock()
-				return
 			}
-			fileUid, err := s.repos.BoardEdit.InsertFile(models.EditorSaveFileParam{
-				BoardUid: param.BoardUid,
-				PostUid:  param.PostUid,
-				Name:     utils.CutString(f.Filename, 100),
-				Path:     publicSavedPath,
-			})
-			if err != nil {
-				_ = os.Remove(savedPath)
-				mu.Lock()
-				errors = append(errors, err)
-				mu.Unlock()
+			return err
+		}
+		publicPath, err := utils.PublicUploadPath(savedPath)
+		if err != nil {
+			_ = os.Remove(savedPath)
+			return err
+		}
+		fileUid, err := s.repos.BoardEdit.InsertFile(models.EditorSaveFileParam{
+			BoardUid: param.BoardUid,
+			PostUid:  param.PostUid,
+			Name:     utils.CutString(file.Filename, 100),
+			Path:     publicPath,
+		})
+		if err != nil {
+			_ = os.Remove(savedPath)
+			return err
+		}
+		*saved = append(*saved, &savedAttachment{
+			file: file, fileUid: fileUid, savedPath: savedPath, publicPath: publicPath,
+		})
+	}
 
-				return
+	images := make([]*savedAttachment, 0, len(*saved))
+	for _, attachment := range *saved {
+		if utils.IsImage(attachment.file.Filename) {
+			images = append(images, attachment)
+		}
+	}
+
+	var wg sync.WaitGroup
+	for _, image := range images {
+		wg.Go(func() {
+			image.thumb, image.err = utils.SaveThumbnailImage(image.savedPath)
+			if image.err == nil {
+				image.exif = utils.ExtractExif(image.savedPath)
 			}
-
-			if utils.IsImage(f.Filename) {
-				thumb, err := utils.SaveThumbnailImage(savedPath)
-				if err != nil {
-					mu.Lock()
-					saved = append(saved, savedAttachment{fileUid: fileUid, filePath: publicSavedPath})
-					errors = append(errors, err)
-					mu.Unlock()
-
-					return
-				}
-
-				publicLarge, largePathErr := utils.PublicUploadPath(thumb.Large)
-				publicSmall, smallPathErr := utils.PublicUploadPath(thumb.Small)
-				if largePathErr != nil || smallPathErr != nil {
-					if largePathErr != nil {
-						err = largePathErr
-					} else {
-						err = smallPathErr
-					}
-					mu.Lock()
-					saved = append(saved, savedAttachment{
-						fileUid: fileUid, filePath: publicSavedPath,
-						extraPath: []string{thumb.Small, thumb.Large},
-					})
-					errors = append(errors, err)
-					mu.Unlock()
-					return
-				}
-
-				if err := s.repos.BoardEdit.InsertFileThumbnail(models.EditorSaveThumbnailParam{
-					BoardThumbnail: models.BoardThumbnail{
-						Large: publicLarge,
-						Small: publicSmall,
-					},
-					FileUid: fileUid,
-					PostUid: param.PostUid,
-				}); err != nil {
-					mu.Lock()
-					saved = append(saved, savedAttachment{
-						fileUid: fileUid, filePath: publicSavedPath,
-						extraPath: []string{thumb.Small, thumb.Large},
-					})
-					errors = append(errors, err)
-					mu.Unlock()
-					return
-				}
-				exif := utils.ExtractExif(savedPath)
-				if err := s.repos.BoardEdit.InsertExif(fileUid, param.PostUid, exif); err != nil {
-					mu.Lock()
-					saved = append(saved, savedAttachment{
-						fileUid: fileUid, filePath: publicSavedPath,
-						extraPath: []string{thumb.Small, thumb.Large},
-					})
-					errors = append(errors, err)
-					mu.Unlock()
-					return
-				}
-
-				if _, shouldDescribe := descriptionCandidates[f]; shouldDescribe {
-					result, descriptionErr := s.requestImageDescription(param.Context, thumb.Small)
-					if descriptionErr != nil {
-						log.Printf("ai: image description failed post_uid=%d file_uid=%d model=%s: %v", param.PostUid, fileUid, s.imageDescriptionConfig.Model, descriptionErr)
-					} else if insertErr := s.repos.BoardEdit.InsertImageDescription(fileUid, param.PostUid, result.Description); insertErr != nil {
-						log.Printf("ai: image description storage failed post_uid=%d file_uid=%d model=%s: %v", param.PostUid, fileUid, result.Model, insertErr)
-					} else {
-						log.Printf("ai: image description generated post_uid=%d file_uid=%d model=%s input_tokens=%d output_tokens=%d", param.PostUid, fileUid, result.Model, result.InputTokens, result.OutputTokens)
-					}
-				}
-
-				mu.Lock()
-				saved = append(saved, savedAttachment{
-					fileUid: fileUid, filePath: publicSavedPath,
-					extraPath: []string{thumb.Small, thumb.Large},
-				})
-				mu.Unlock()
-				return
-			}
-
-			mu.Lock()
-			saved = append(saved, savedAttachment{fileUid: fileUid, filePath: publicSavedPath})
-			mu.Unlock()
-		}(file)
+		})
 	}
 	wg.Wait()
 
-	if len(errors) > 0 {
-		for _, attachment := range saved {
-			for _, path := range s.repos.BoardView.RemoveAttachedFile(attachment.fileUid, attachment.filePath) {
-				_ = utils.RemoveUploadFile(path)
-			}
-			for _, path := range attachment.extraPath {
-				_ = os.Remove(path)
-			}
+	for _, image := range images {
+		if image.err != nil {
+			return image.err
 		}
-		return errors[0]
+		publicLarge, err := utils.PublicUploadPath(image.thumb.Large)
+		if err != nil {
+			return err
+		}
+		publicSmall, err := utils.PublicUploadPath(image.thumb.Small)
+		if err != nil {
+			return err
+		}
+		if err := s.repos.BoardEdit.InsertFileThumbnail(models.EditorSaveThumbnailParam{
+			BoardThumbnail: models.BoardThumbnail{Large: publicLarge, Small: publicSmall},
+			FileUid:        image.fileUid,
+			PostUid:        param.PostUid,
+		}); err != nil {
+			return err
+		}
+		if err := s.repos.BoardEdit.InsertExif(image.fileUid, param.PostUid, image.exif); err != nil {
+			return err
+		}
 	}
 
+	descriptionCandidates := s.imageDescriptionCandidates(param.Files)
+	for _, image := range images {
+		if _, shouldDescribe := descriptionCandidates[image.file]; shouldDescribe {
+			wg.Go(func() { s.describeAttachment(param, image) })
+		}
+	}
+	wg.Wait()
 	return nil
+}
+
+// AI 설명은 부가 정보이므로 실패해도 첨부 저장을 되돌리지 않는다.
+func (s *NuboBoardService) describeAttachment(param models.EditorSaveAttachedParam, image *savedAttachment) {
+	result, err := s.requestImageDescription(param.Context, image.thumb.Small)
+	if err != nil {
+		log.Printf("ai: image description failed post_uid=%d file_uid=%d model=%s: %v", param.PostUid, image.fileUid, s.imageDescriptionConfig.Model, err)
+		return
+	}
+	if err := s.repos.BoardEdit.InsertImageDescription(image.fileUid, param.PostUid, result.Description); err != nil {
+		log.Printf("ai: image description storage failed post_uid=%d file_uid=%d model=%s: %v", param.PostUid, image.fileUid, result.Model, err)
+		return
+	}
+	log.Printf("ai: image description generated post_uid=%d file_uid=%d model=%s input_tokens=%d output_tokens=%d", param.PostUid, image.fileUid, result.Model, result.InputTokens, result.OutputTokens)
 }
 
 // 해시태그들 저장하기
