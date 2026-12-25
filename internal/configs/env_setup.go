@@ -178,6 +178,9 @@ func InstallSchema(db *sql.DB, prefix string) error {
 	if err := ensureCommentHelpfulSchema(db, prefix); err != nil {
 		return err
 	}
+	if err := ensureCommunitySchema(db, prefix); err != nil {
+		return err
+	}
 	var count uint
 	err := db.QueryRow(`SELECT COUNT(*) FROM information_schema.COLUMNS
 		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'skin_key'`, prefix+"board").Scan(&count)
@@ -897,7 +900,7 @@ func createTables(db *sql.DB, dbInfo DBInfo) error {
 	_ = ensureSiteSettingSchema(db, dbInfo.Prefix)
 	_ = ensureAiUsageSchema(db, dbInfo.Prefix)
 	_ = ensureCommentHelpfulSchema(db, dbInfo.Prefix)
-	return nil
+	return createCommunityTables(db, dbInfo.Prefix)
 }
 
 // OAuth 제공자의 고유 subject와 일회성 nonce를 사용자 계정과 분리해 보관한다.

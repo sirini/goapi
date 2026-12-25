@@ -62,8 +62,11 @@ func (r *NuboAuthRepository) CheckPermissionByUid(userUid uint, boardUid uint) b
 	return false
 }
 
-// 사용자가 지정된 액션에 대한 권한이 있는지 확인
+// 사용자가 지정된 액션에 대한 권한이 있는지 확인. 기간이 남은 이용 제한도 함께 본다.
 func (r *NuboAuthRepository) CheckPermissionForAction(userUid uint, action models.UserAction) bool {
+	if scope, ok := action.SanctionScope(); ok && !r.isFreeFromSanction(userUid, scope) {
+		return false
+	}
 	query := fmt.Sprintf("SELECT %s AS action FROM %s%s WHERE user_uid = ? LIMIT 1",
 		action.String(), configs.Env.Prefix, models.TABLE_USER_PERM)
 
@@ -73,6 +76,15 @@ func (r *NuboAuthRepository) CheckPermissionForAction(userUid uint, action model
 		return true // 별도 기록이 없다면 기본 허용
 	}
 	return actionValue > 0
+}
+
+func (r *NuboAuthRepository) isFreeFromSanction(userUid uint, scope models.SanctionScope) bool {
+	now := time.Now().UnixMilli()
+	var restricted bool
+	err := r.db.QueryRow(fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM %s%s WHERE user_uid = ? AND scope = ?
+		AND revoked = 0 AND started <= ? AND (ends = 0 OR ends > ?))`, configs.Env.Prefix, models.TABLE_USER_SANCTION),
+		userUid, scope, now, now).Scan(&restricted)
+	return err == nil && !restricted
 }
 
 // 리프레시 토큰이 유효한지 확인

@@ -241,13 +241,20 @@ type AdminReportSearchParam struct {
 
 // 신고 목록 반환값 정의
 type AdminReportItem struct {
-	Uid      uint        `json:"uid"`
-	To       BoardWriter `json:"to"`
-	From     BoardWriter `json:"from"`
-	Request  string      `json:"request"`
-	Response string      `json:"response"`
-	Date     uint64      `json:"date"`
-	Solved   bool        `json:"solved"`
+	Uid         uint             `json:"uid"`
+	To          BoardWriter      `json:"to"`
+	From        BoardWriter      `json:"from"`
+	Request     string           `json:"request"`
+	Response    string           `json:"response"`
+	Date        uint64           `json:"date"`
+	Solved      bool             `json:"solved"`
+	Target      ReportTargetInfo `json:"target"`
+	Reason      ReportReason     `json:"reason"`
+	Snapshot    string           `json:"snapshot"`
+	Resolution  ReportResolution `json:"resolution"`
+	Resolved    uint64           `json:"resolved"`
+	TargetCount uint             `json:"targetCount"`
+	UserCount   uint             `json:"userCount"`
 }
 
 type AdminReportListResult struct {
@@ -256,8 +263,9 @@ type AdminReportListResult struct {
 }
 
 type AdminReportResolveParam struct {
-	ReportUid uint   `json:"reportUid"`
-	Response  string `json:"response"`
+	ReportUid  uint             `json:"reportUid"`
+	Response   string           `json:"response"`
+	Resolution ReportResolution `json:"resolution"`
 }
 
 // 새 사용자 계정 추가시 필요한 파라미터 정의

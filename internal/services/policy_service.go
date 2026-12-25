@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,26 +21,48 @@ const (
 	settingForbiddenWords     = "community.forbidden_words"
 	settingPostCooldownSec    = "community.post_cooldown_sec"
 	settingCommentCooldownSec = "community.comment_cooldown_sec"
+	settingNewMemberDays      = "community.new_member_days"
+	settingNewMemberLinks     = "community.new_member_max_links"
+	settingNewMemberPartners  = "community.new_member_chat_partners"
+	settingNewMemberTrades    = "community.new_member_trade_posts"
+	settingModerationContact  = "community.moderation_contact"
+
+	// 사람이 직접 보내는 속도보다 넉넉한 쪽지 한도. 같은 글을 뿌리는 자동 발송만 걸러낸다.
+	chatFloodMax    = 20
+	chatFloodWindow = time.Minute
+
+	oneDayMillis = uint64(24 * 60 * 60 * 1000)
 )
 
 var (
 	ErrForbiddenWordDetected = errors.New("content contains a forbidden word")
 	ErrFloodCooldownActive   = errors.New("please wait a moment before posting again")
+	ErrChatFlood             = errors.New("too many messages in a short time")
+	ErrNewMemberLinks        = errors.New("new members cannot add this many external links")
+	ErrNewMemberChat         = errors.New("new members cannot start more conversations today")
+	ErrNewMemberTrade        = errors.New("new members cannot add more listings today")
+
+	externalLinkPattern = regexp.MustCompile(`(?i)(?:https?:)?//[^\s"'<>()]+|\bwww\.[^\s"'<>()]+`)
 )
 
 type PolicyService interface {
 	GetPolicy() (models.CommunityPolicy, error)
-	UpdatePolicy(param models.CommunityPolicy) (models.CommunityPolicy, error)
+	UpdatePolicy(param models.CommunityPolicyParam) (models.CommunityPolicy, error)
 	CheckPostSubmission(userUid uint, userLevel int, title, content string) error
+	CheckPostModification(userUid uint, userLevel int, title, content string) error
 	CheckCommentSubmission(userUid uint, userLevel int, content string) error
+	CheckCommentModification(userUid uint, userLevel int, content string) error
+	CheckChatSubmission(userUid uint, targetUserUid uint, userLevel int, message string) error
+	CheckTradeSubmission(userUid uint, userLevel int) error
 }
 
 type NuboPolicyService struct {
-	repos           *repositories.Repository
-	mu              sync.Mutex
-	lastPostAt      map[uint]time.Time
-	lastCommentAt   map[uint]time.Time
-	nowFn           func() time.Time
+	repos         *repositories.Repository
+	mu            sync.Mutex
+	lastPostAt    map[uint]time.Time
+	lastCommentAt map[uint]time.Time
+	chatLimiter   *utils.AttemptLimiter
+	nowFn         func() time.Time
 }
 
 func NewNuboPolicyService(repos *repositories.Repository) *NuboPolicyService {
@@ -47,6 +70,7 @@ func NewNuboPolicyService(repos *repositories.Repository) *NuboPolicyService {
 		repos:         repos,
 		lastPostAt:    make(map[uint]time.Time),
 		lastCommentAt: make(map[uint]time.Time),
+		chatLimiter:   utils.NewAttemptLimiter(chatFloodMax, chatFloodWindow),
 		nowFn:         time.Now,
 	}
 }
@@ -68,6 +92,9 @@ func (s *NuboPolicyService) GetPolicy() (models.CommunityPolicy, error) {
 		CommentCooldownSec: 0,
 		LevelThresholds:    defaultLevelThresholdString(),
 		HelpfulRewardPoint: defaultHelpfulRewardPoint,
+		NewMemberPolicy: models.NewMemberPolicy{
+			NewMemberMaxLinks: 1, NewMemberChatPartners: 5, NewMemberTradePosts: 3,
+		},
 	}
 	if s == nil || s.repos == nil || s.repos.SiteSetting == nil {
 		return policy, nil
@@ -103,7 +130,27 @@ func (s *NuboPolicyService) GetPolicy() (models.CommunityPolicy, error) {
 			policy.HelpfulRewardPoint = parsed
 		}
 	}
+	for key, spec := range newMemberSettings(&policy.NewMemberPolicy) {
+		if parsed, err := strconv.Atoi(strings.TrimSpace(values[key])); err == nil && parsed >= 0 && parsed <= spec.max {
+			*spec.value = parsed
+		}
+	}
+	policy.ModerationContact = strings.TrimSpace(values[settingModerationContact])
 	return policy, nil
+}
+
+type newMemberSetting struct {
+	value *int
+	max   int
+}
+
+func newMemberSettings(policy *models.NewMemberPolicy) map[string]newMemberSetting {
+	return map[string]newMemberSetting{
+		settingNewMemberDays:     {&policy.NewMemberDays, 365},
+		settingNewMemberLinks:    {&policy.NewMemberMaxLinks, 100},
+		settingNewMemberPartners: {&policy.NewMemberChatPartners, 1000},
+		settingNewMemberTrades:   {&policy.NewMemberTradePosts, 1000},
+	}
 }
 
 func validateLevelThresholds(raw string) (string, error) {
@@ -124,7 +171,7 @@ func validateLevelThresholds(raw string) (string, error) {
 	return strings.Join(normalized, ","), nil
 }
 
-func (s *NuboPolicyService) UpdatePolicy(param models.CommunityPolicy) (models.CommunityPolicy, error) {
+func (s *NuboPolicyService) UpdatePolicy(param models.CommunityPolicyParam) (models.CommunityPolicy, error) {
 	if param.PostCooldownSec < 0 || param.PostCooldownSec > 3600 {
 		return models.CommunityPolicy{}, fmt.Errorf("post cooldown must be between 0 and 3600 seconds")
 	}
@@ -147,6 +194,26 @@ func (s *NuboPolicyService) UpdatePolicy(param models.CommunityPolicy) (models.C
 		settingCommentCooldownSec:    strconv.Itoa(param.CommentCooldownSec),
 		settingRewardLevelThresholds: thresholds,
 		settingRewardHelpfulPoint:    strconv.Itoa(param.HelpfulRewardPoint),
+	}
+	limits := models.NewMemberPolicy{}
+	provided := map[string]*int{
+		settingNewMemberDays:     param.NewMemberDays,
+		settingNewMemberLinks:    param.NewMemberMaxLinks,
+		settingNewMemberPartners: param.NewMemberChatPartners,
+		settingNewMemberTrades:   param.NewMemberTradePosts,
+	}
+	for key, spec := range newMemberSettings(&limits) {
+		value := provided[key]
+		if value == nil {
+			continue
+		}
+		if *value < 0 || *value > spec.max {
+			return models.CommunityPolicy{}, fmt.Errorf("new member limit must be between 0 and %d", spec.max)
+		}
+		updates[key] = strconv.Itoa(*value)
+	}
+	if param.ModerationContact != nil {
+		updates[settingModerationContact] = utils.CutString(strings.TrimSpace(*param.ModerationContact), 200)
 	}
 	if err := s.repos.SiteSetting.SetMany(updates); err != nil {
 		return models.CommunityPolicy{}, err
@@ -177,48 +244,141 @@ func containsForbiddenWord(rawList string, texts ...string) bool {
 	return false
 }
 
+// 외부 주소의 가짓수를 센다. 같은 주소를 글자와 링크로 함께 적은 것은 하나로 보고, 우리 사이트 주소는 세지 않는다.
+func countExternalLinks(texts ...string) int {
+	site := strings.TrimPrefix(strings.TrimPrefix(strings.ToLower(siteURL()), "https:"), "http:")
+	found := make(map[string]struct{})
+	for _, text := range texts {
+		for _, link := range externalLinkPattern.FindAllString(utils.Unescape(text), -1) {
+			link = strings.ToLower(link)
+			link = strings.TrimPrefix(strings.TrimPrefix(link, "https:"), "http:")
+			if site != "" && (link == site || strings.HasPrefix(link, site+"/") || strings.HasPrefix(link, site+"?")) {
+				continue
+			}
+			link = strings.TrimRight(strings.TrimPrefix(link, "//"), "/.,!?")
+			if link != "" {
+				found[link] = struct{}{}
+			}
+		}
+	}
+	return len(found)
+}
+
+// 신규 회원 제한 대상인지 확인한다. 가입 시각을 알 수 없는 계정은 기존 회원으로 본다.
+func (s *NuboPolicyService) isNewMember(policy models.CommunityPolicy, userUid uint) bool {
+	if policy.NewMemberDays < 1 || userUid < 1 || s.repos.Moderation == nil {
+		return false
+	}
+	signup, err := s.repos.Moderation.GetSignup(userUid)
+	return err == nil && signup > 0 && signup+uint64(policy.NewMemberDays)*oneDayMillis > uint64(s.nowFn().UnixMilli())
+}
+
+func (s *NuboPolicyService) checkText(userUid uint, maxRunes int, title, content string) (models.CommunityPolicy, error) {
+	policy, err := s.GetPolicy()
+	if err != nil {
+		return policy, nil
+	}
+	if containsForbiddenWord(policy.ForbiddenWords, title, utils.StripHTMLForAI(content, maxRunes)) {
+		return policy, ErrForbiddenWordDetected
+	}
+	if s.isNewMember(policy, userUid) && countExternalLinks(title, content) > policy.NewMemberMaxLinks {
+		return policy, ErrNewMemberLinks
+	}
+	return policy, nil
+}
+
+func (s *NuboPolicyService) checkCooldown(last map[uint]time.Time, userUid uint, seconds int) error {
+	if seconds < 1 || userUid < 1 {
+		return nil
+	}
+	now := s.nowFn()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if prev, ok := last[userUid]; ok && now.Sub(prev) < time.Duration(seconds)*time.Second {
+		return ErrFloodCooldownActive
+	}
+	last[userUid] = now
+	return nil
+}
+
 func (s *NuboPolicyService) CheckPostSubmission(userUid uint, userLevel int, title, content string) error {
 	if s == nil || userLevel >= 9 {
 		return nil
 	}
-	policy, err := s.GetPolicy()
+	policy, err := s.checkText(userUid, 0, title, content)
 	if err != nil {
+		return err
+	}
+	return s.checkCooldown(s.lastPostAt, userUid, policy.PostCooldownSec)
+}
+
+// 수정에는 도배 대기 시간을 적용하지 않는다. 나중에 금지어나 링크를 넣는 우회만 막는다.
+func (s *NuboPolicyService) CheckPostModification(userUid uint, userLevel int, title, content string) error {
+	if s == nil || userLevel >= 9 {
 		return nil
 	}
-	if containsForbiddenWord(policy.ForbiddenWords, title, utils.StripHTMLForAI(content, 10000)) {
-		return ErrForbiddenWordDetected
-	}
-	if policy.PostCooldownSec > 0 && userUid > 0 {
-		now := s.nowFn()
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if prev, ok := s.lastPostAt[userUid]; ok && now.Sub(prev) < time.Duration(policy.PostCooldownSec)*time.Second {
-			return ErrFloodCooldownActive
-		}
-		s.lastPostAt[userUid] = now
-	}
-	return nil
+	_, err := s.checkText(userUid, 0, title, content)
+	return err
 }
 
 func (s *NuboPolicyService) CheckCommentSubmission(userUid uint, userLevel int, content string) error {
 	if s == nil || userLevel >= 9 {
 		return nil
 	}
-	policy, err := s.GetPolicy()
+	policy, err := s.checkText(userUid, 0, "", content)
 	if err != nil {
+		return err
+	}
+	return s.checkCooldown(s.lastCommentAt, userUid, policy.CommentCooldownSec)
+}
+
+func (s *NuboPolicyService) CheckCommentModification(userUid uint, userLevel int, content string) error {
+	return s.CheckPostModification(userUid, userLevel, "", content)
+}
+
+func (s *NuboPolicyService) CheckChatSubmission(userUid uint, targetUserUid uint, userLevel int, message string) error {
+	if s == nil || userLevel >= 9 {
 		return nil
 	}
-	if containsForbiddenWord(policy.ForbiddenWords, utils.StripHTMLForAI(content, 5000)) {
-		return ErrForbiddenWordDetected
+	policy, err := s.checkText(userUid, 0, "", utils.Escape(message))
+	if err != nil {
+		return err
 	}
-	if policy.CommentCooldownSec > 0 && userUid > 0 {
-		now := s.nowFn()
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if prev, ok := s.lastCommentAt[userUid]; ok && now.Sub(prev) < time.Duration(policy.CommentCooldownSec)*time.Second {
-			return ErrFloodCooldownActive
+	if s.isNewMember(policy, userUid) {
+		known, err := s.repos.Moderation.HasChatHistory(userUid, targetUserUid)
+		if err != nil {
+			return err
 		}
-		s.lastCommentAt[userUid] = now
+		if !known {
+			started, err := s.repos.Moderation.CountRecentChatPartners(userUid, uint64(s.nowFn().UnixMilli())-oneDayMillis)
+			if err != nil {
+				return err
+			}
+			if started >= uint(policy.NewMemberChatPartners) {
+				return ErrNewMemberChat
+			}
+		}
+	}
+	if !s.chatLimiter.Reserve(strconv.FormatUint(uint64(userUid), 10), s.nowFn()) {
+		return ErrChatFlood
+	}
+	return nil
+}
+
+func (s *NuboPolicyService) CheckTradeSubmission(userUid uint, userLevel int) error {
+	if s == nil || userLevel >= 9 {
+		return nil
+	}
+	policy, err := s.GetPolicy()
+	if err != nil || !s.isNewMember(policy, userUid) {
+		return nil
+	}
+	count, err := s.repos.Moderation.CountRecentTradePosts(userUid, uint64(s.nowFn().UnixMilli())-oneDayMillis)
+	if err != nil {
+		return err
+	}
+	if count >= uint(policy.NewMemberTradePosts) {
+		return ErrNewMemberTrade
 	}
 	return nil
 }

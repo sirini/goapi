@@ -34,7 +34,7 @@ func (r *chatRepoStub) LoadChatHistory(uint, uint, uint) ([]models.ChatHistory, 
 	return []models.ChatHistory{{Uid: 1}}, nil
 }
 
-func (r *chatRepoStub) InsertNewChat(uint, uint, string) uint {
+func (r *chatRepoStub) InsertNewChat(uint, uint, string, uint) uint {
 	r.insertCalls++
 	return 1
 }
@@ -62,7 +62,7 @@ func TestChatIsHiddenAndSendingFailsForEitherBlockDirection(t *testing.T) {
 		if err != nil || len(history) != 0 || chat.historyCalls != 0 {
 			t.Fatalf("blocked history = (%v, %v), calls = %d", history, err, chat.historyCalls)
 		}
-		if uid := service.SaveChatMessage(7, 9, "차단 우회"); uid != 0 || chat.insertCalls != 0 {
+		if uid, err := service.SaveChatMessage(7, models.ChatSendMessage{TargetUserUid: 9, Message: "차단 우회"}); uid != 0 || err != ErrChatBlocked || chat.insertCalls != 0 {
 			t.Fatalf("blocked send uid = %d, calls = %d", uid, chat.insertCalls)
 		}
 		if _, err := service.MarkChatRead(7, 9, 10); err != ErrChatBlocked || chat.markCalls != 0 {

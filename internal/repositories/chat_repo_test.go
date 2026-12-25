@@ -37,15 +37,16 @@ func TestLoadChatHistoryIncludesReadTimestamp(t *testing.T) {
 
 	mock.ExpectQuery(regexp.QuoteMeta(chatHistoryQuery("nubo_"))).
 		WithArgs(uint(9), uint(7), uint(7), uint(9), uint(100)).
-		WillReturnRows(sqlmock.NewRows([]string{"uid", "from_uid", "message", "timestamp", "read_at"}).
-			AddRow(42, 7, "보낸 메시지", 1000, 1250).
-			AddRow(41, 9, "받은 메시지", 900, 0))
+		WillReturnRows(sqlmock.NewRows([]string{"uid", "from_uid", "message", "timestamp", "read_at", "post_uid", "board_id", "title"}).
+			AddRow(42, 7, "보낸 메시지", 1000, 1250, 0, "", "").
+			AddRow(41, 9, "받은 메시지", 900, 0, 5, "market", "키보드"))
 
 	history, err := repository.LoadChatHistory(7, 9, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(history) != 2 || history[0].Uid != 41 || history[1].ReadAt != 1250 {
+	if len(history) != 2 || history[0].Uid != 41 || history[1].ReadAt != 1250 ||
+		history[1].Post != nil || history[0].Post == nil || history[0].Post.BoardId != "market" {
 		t.Fatalf("unexpected chronological chat history: %+v", history)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {

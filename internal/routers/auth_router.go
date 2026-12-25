@@ -54,6 +54,8 @@ func RegisterAuthRouters(api fiber.Router, h *handlers.Handler) {
 	user.Post("/change-password", h.User.ChangePasswordHandler)
 	user.Post("/report", middlewares.JWTMiddleware(h.CanAuthenticate), h.User.ReportUserHandler)
 	user.Get("/report", middlewares.JWTMiddleware(h.CanAuthenticate), h.User.CheckReportedUserHandler)
+	user.Post("/report/content", middlewares.JWTMiddleware(h.CanAuthenticate), h.Moderation.ReportContentHandler)
+	user.Get("/restriction", middlewares.JWTMiddleware(h.CanAuthenticate), h.Moderation.MyRestrictionHandler)
 	user.Get("/permission", middlewares.JWTMiddleware(h.CanAuthenticate), h.User.LoadUserPermissionHandler)
 	user.Post("/manage", middlewares.JWTMiddleware(h.CanAuthenticate), h.User.ManageUserPermissionHandler)
 	user.Put("/block", middlewares.JWTMiddleware(h.CanAuthenticate), h.User.BlockUserHandler)

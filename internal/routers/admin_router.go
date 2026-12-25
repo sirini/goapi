@@ -74,6 +74,11 @@ func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 
 	report.Get("/reports", h.Admin.ReportListSearchHandler)
 	report.Put("/resolve", h.Admin.ReportResolveHandler)
+	if h.Moderation != nil {
+		report.Get("/user", h.Moderation.UserModerationHandler)
+		report.Post("/sanction", h.Moderation.CreateSanctionHandler)
+		report.Patch("/sanction/revoke", h.Moderation.RevokeSanctionHandler)
+	}
 
 	badge.Get("/definitions", h.Admin.BadgeDefinitionListHandler)
 	badge.Post("/definition", h.Admin.BadgeDefinitionCreateHandler)

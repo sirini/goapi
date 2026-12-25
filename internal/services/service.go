@@ -14,21 +14,22 @@ import (
 
 // 모든 서비스들을 관리
 type Service struct {
-	Admin   AdminService
-	Ai      AiService
-	Auth    AuthService
-	Board   BoardService
-	Blog    BlogService
-	Chat    ChatService
-	Comment CommentService
-	Home    HomeService
-	Noti    NotiService
-	OAuth   OAuthService
-	Policy  PolicyService
-	Push    PushService
-	Reward  RewardService
-	Trade   TradeService
-	User    UserService
+	Admin      AdminService
+	Ai         AiService
+	Auth       AuthService
+	Board      BoardService
+	Blog       BlogService
+	Chat       ChatService
+	Comment    CommentService
+	Home       HomeService
+	Moderation ModerationService
+	Noti       NotiService
+	OAuth      OAuthService
+	Policy     PolicyService
+	Push       PushService
+	Reward     RewardService
+	Trade      TradeService
+	User       UserService
 }
 
 func applyPointChange(repo repositories.UserRepository, param models.UpdatePointParam) error {
@@ -66,24 +67,30 @@ func NewService(repos *repositories.Repository) *Service {
 	board.reward = reward
 	board.policy = policy
 	chat.notifications = notifications
+	chat.policy = policy
+	trade := NewNuboTradeService(repos, board)
+	trade.policy = policy
+	trade.reward = reward
+	trade.notifications = notifications
 	comment.notifications = notifications
 	comment.reward = reward
 	comment.policy = policy
 	return &Service{
-		Admin:   newNuboAdminService(repos, user, mailer, mailer),
-		Ai:      ai,
-		Auth:    newNuboAuthService(repos, transactionalMailer),
-		Board:   board,
-		Blog:    NewNuboBlogService(repos),
-		Chat:    chat,
-		Comment: comment,
-		Home:    NewNuboHomeService(repos),
-		Noti:    &NuboNotiService{repos: repos, publisher: notifications},
-		OAuth:   NewNuboOAuthService(repos),
-		Policy:  policy,
-		Push:    NewNuboPushService(repos.Push),
-		Reward:  reward,
-		Trade:   NewNuboTradeService(repos, board),
-		User:    user,
+		Admin:      newNuboAdminService(repos, user, mailer, mailer),
+		Ai:         ai,
+		Auth:       newNuboAuthService(repos, transactionalMailer),
+		Board:      board,
+		Blog:       NewNuboBlogService(repos),
+		Chat:       chat,
+		Comment:    comment,
+		Home:       NewNuboHomeService(repos),
+		Moderation: NewNuboModerationService(repos, policy),
+		Noti:       &NuboNotiService{repos: repos, publisher: notifications},
+		OAuth:      NewNuboOAuthService(repos),
+		Policy:     policy,
+		Push:       NewNuboPushService(repos.Push),
+		Reward:     reward,
+		Trade:      trade,
+		User:       user,
 	}
 }

@@ -40,6 +40,20 @@ const (
 	USER_ACTION_SEND_REPORT
 )
 
+// 액션을 막는 이용 제한 범위 반환. 신고는 권한 설정으로만 막는다.
+func (a UserAction) SanctionScope() (SanctionScope, bool) {
+	switch a {
+	case USER_ACTION_WRITE_POST:
+		return SANCTION_POST, true
+	case USER_ACTION_WRITE_COMMENT:
+		return SANCTION_COMMENT, true
+	case USER_ACTION_SEND_CHAT:
+		return SANCTION_CHAT, true
+	default:
+		return 0, false
+	}
+}
+
 // 액션 이름 반환
 func (a UserAction) String() string {
 	switch a {

@@ -21,12 +21,15 @@ type TradeService interface {
 }
 
 type NuboTradeService struct {
-	repos *repositories.Repository
-	board BoardService
+	repos         *repositories.Repository
+	board         BoardService
+	policy        PolicyService
+	reward        RewardService
+	notifications *notificationPublisher
 }
 
 func NewNuboTradeService(repos *repositories.Repository, board BoardService) *NuboTradeService {
-	return &NuboTradeService{repos: repos, board: board}
+	return &NuboTradeService{repos: repos, board: board, notifications: newNotificationPublisher(repos, disabledPushSender{})}
 }
 
 func (s *NuboTradeService) requireTradeBoard(boardUid uint) (models.BoardConfig, error) {
@@ -131,6 +134,11 @@ func (s *NuboTradeService) LoadPost(boardUid uint, postUid uint, userUid uint) (
 	return result, nil
 }
 
+// 금지어와 외부 링크 검사는 제목뿐 아니라 브랜드와 거래 지역에도 적용한다.
+func tradeSearchText(post models.EditorWriteParam, trade models.TradeCommonItem) string {
+	return strings.Join([]string{post.Title, trade.Brand, trade.Location}, "\n")
+}
+
 func hasProductImage(content string, files []*multipart.FileHeader) bool {
 	if strings.Contains(strings.ToLower(content), "<img") {
 		return true
@@ -166,6 +174,17 @@ func (s *NuboTradeService) WriteTradePost(param models.TradeWriteParam) (models.
 	if needPt < 0 && userPt < utils.Abs(needPt) {
 		return result, fmt.Errorf("not enough point")
 	}
+	if err := checkTradeRestriction(s.repos, param.UserUid); err != nil {
+		return result, err
+	}
+	if s.policy != nil {
+		if err := s.policy.CheckTradeSubmission(param.UserUid, userLv); err != nil {
+			return result, err
+		}
+		if err := s.policy.CheckPostSubmission(param.UserUid, userLv, tradeSearchText(param.EditorWriteParam, param.TradeCommonItem), param.Content); err != nil {
+			return result, err
+		}
+	}
 	if param.IsNotice && !s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid) {
 		param.IsNotice = false
 	}
@@ -184,6 +203,9 @@ func (s *NuboTradeService) WriteTradePost(param models.TradeWriteParam) (models.
 		return result, err
 	}
 	grantAchievement(s.repos.Badge, param.UserUid, models.BADGE_FIRST_POST, "post", postUid)
+	if s.reward != nil {
+		s.reward.OnPostCreated(param.UserUid, postUid, true)
+	}
 	result.PostUid = postUid
 	return result, nil
 }
@@ -202,6 +224,15 @@ func (s *NuboTradeService) ModifyTradePost(param models.TradeModifyParam) error 
 	}
 	if !s.repos.Auth.CheckPermissionForAction(param.UserUid, models.USER_ACTION_WRITE_POST) {
 		return fmt.Errorf("you have no permission to edit post")
+	}
+	if err := checkTradeRestriction(s.repos, param.UserUid); err != nil {
+		return err
+	}
+	if s.policy != nil {
+		userLv, _ := s.repos.User.GetUserLevelPoint(param.UserUid)
+		if err := s.policy.CheckPostModification(param.UserUid, userLv, tradeSearchText(param.EditorWriteParam, param.TradeCommonItem), param.Content); err != nil {
+			return err
+		}
 	}
 	existingImages, err := s.repos.BoardView.GetAttachedImages(param.PostUid)
 	if err != nil {

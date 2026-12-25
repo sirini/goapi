@@ -18,6 +18,7 @@ type Handler struct {
 	Comment         CommentHandler
 	Editor          EditorHandler
 	Home            HomeHandler
+	Moderation      ModerationHandler
 	Noti            NotiHandler
 	OAuth2          OAuth2Handler
 	Policy          PolicyHandler
@@ -41,6 +42,7 @@ func NewHandler(s *services.Service, db *sql.DB) *Handler {
 		Comment:         NewNuboCommentHandler(s),
 		Editor:          NewNuboEditorHandler(s),
 		Home:            NewNuboHomeHandler(s),
+		Moderation:      NewNuboModerationHandler(s),
 		Noti:            NewNuboNotiHandler(s),
 		OAuth2:          NewNuboOAuth2Handler(s),
 		Policy:          NewNuboPolicyHandler(s),

@@ -175,6 +175,15 @@ func (s *NuboCommentService) Modify(param models.CommentModifyParam) error {
 	if s.repos.Comment.GetCommentStatus(param.ModifyTargetUid) == models.CONTENT_REMOVED {
 		return fmt.Errorf("comment has been removed")
 	}
+	if !s.repos.Auth.CheckPermissionForAction(param.UserUid, models.USER_ACTION_WRITE_COMMENT) {
+		return fmt.Errorf("you have no permission to edit a comment")
+	}
+	if s.policy != nil {
+		userLv, _ := s.repos.User.GetUserLevelPoint(param.UserUid)
+		if err := s.policy.CheckCommentModification(param.UserUid, userLv, param.Content); err != nil {
+			return err
+		}
+	}
 	s.repos.Comment.UpdateComment(param.ModifyTargetUid, param.Content)
 	return nil
 }

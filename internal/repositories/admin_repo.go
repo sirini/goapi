@@ -82,6 +82,11 @@ func boardRemovalStatements(prefix string) []string {
 		) removed ON removed.hashtag_uid = h.uid
 		SET h.used = CASE WHEN h.used >= removed.used_count THEN h.used - removed.used_count ELSE 0 END`, prefix, prefix),
 		fmt.Sprintf("DELETE FROM %snotification WHERE post_uid IN (SELECT uid FROM %spost WHERE board_uid = ?)", prefix, prefix),
+		fmt.Sprintf("DELETE FROM %strade_review WHERE contract_uid IN (SELECT tc.uid FROM %strade_contract tc JOIN %spost p ON p.uid = tc.post_uid WHERE p.board_uid = ?)", prefix, prefix, prefix),
+		fmt.Sprintf("DELETE FROM %strade_contract WHERE post_uid IN (SELECT uid FROM %spost WHERE board_uid = ?)", prefix, prefix),
+		fmt.Sprintf("DELETE FROM %strade_watch WHERE post_uid IN (SELECT uid FROM %spost WHERE board_uid = ?)", prefix, prefix),
+		fmt.Sprintf("DELETE FROM %spost_item WHERE post_uid IN (SELECT uid FROM %spost WHERE board_uid = ?)", prefix, prefix),
+		fmt.Sprintf("DELETE FROM %sdeal WHERE post_uid IN (SELECT uid FROM %spost WHERE board_uid = ?)", prefix, prefix),
 		fmt.Sprintf("DELETE FROM %strade WHERE post_uid IN (SELECT uid FROM %spost WHERE board_uid = ?)", prefix, prefix),
 		fmt.Sprintf("DELETE FROM %simage_description WHERE post_uid IN (SELECT uid FROM %spost WHERE board_uid = ?)", prefix, prefix),
 		fmt.Sprintf("DELETE FROM %sexif WHERE post_uid IN (SELECT uid FROM %spost WHERE board_uid = ?)", prefix, prefix),
@@ -591,7 +596,7 @@ func (r *NuboAdminRepository) GetReportList(param models.AdminReportSearchParam)
 		isSolved = 1
 	}
 
-	whereClauses := []string{"solved = ?"}
+	whereClauses := []string{"r.solved = ?"}
 	whereArgs := []any{isSolved}
 
 	if len(param.Keyword) > 0 {
@@ -604,8 +609,8 @@ func (r *NuboAdminRepository) GetReportList(param models.AdminReportSearchParam)
 			whereClauses = append(whereClauses, fmt.Sprintf("%s LIKE ?", col))
 			whereArgs = append(whereArgs, "%"+param.Keyword+"%")
 		case models.SEARCH_REPORT_REQUEST:
-			whereClauses = append(whereClauses, "request LIKE ?")
-			whereArgs = append(whereArgs, "%"+param.Keyword+"%")
+			whereClauses = append(whereClauses, "(r.request LIKE ? OR r.snapshot LIKE ?)")
+			whereArgs = append(whereArgs, "%"+param.Keyword+"%", "%"+param.Keyword+"%")
 		}
 	}
 
@@ -615,9 +620,7 @@ func (r *NuboAdminRepository) GetReportList(param models.AdminReportSearchParam)
 		LEFT JOIN %s%s AS t_user ON r.to_uid = t_user.uid
 		LEFT JOIN %s%s AS f_user ON r.from_uid = f_user.uid`,
 		prefix, models.TABLE_REPORT, prefix, models.TABLE_USER, prefix, models.TABLE_USER)
-	query := fmt.Sprintf(`SELECT r.uid, r.to_uid, r.from_uid, r.request, r.response, r.timestamp, r.solved,
-			t_user.name, t_user.profile, f_user.name, f_user.profile
-		%s WHERE %s ORDER BY r.uid DESC LIMIT ? OFFSET ?`, joins, whereQuery)
+	query := fmt.Sprintf("%s WHERE %s ORDER BY r.uid DESC LIMIT ? OFFSET ?", reportSelect(prefix), whereQuery)
 
 	whereArgs = append(whereArgs, param.Limit, offset)
 	rows, err := r.db.Query(query, whereArgs...)
@@ -625,19 +628,8 @@ func (r *NuboAdminRepository) GetReportList(param models.AdminReportSearchParam)
 		return models.AdminReportListResult{Item: items}
 	}
 	defer rows.Close()
-
-	for rows.Next() {
-		item := models.AdminReportItem{}
-		err := rows.Scan(&item.Uid, &item.To.UserUid, &item.From.UserUid,
-			&item.Request, &item.Response, &item.Date, &item.Solved,
-			&item.To.Name, &item.To.Profile, &item.From.Name, &item.From.Profile,
-		)
-		if err == nil {
-			items = append(items, item)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return models.AdminReportListResult{Item: items}
+	if items, err = scanReports(rows); err != nil {
+		return models.AdminReportListResult{Item: make([]models.AdminReportItem, 0)}
 	}
 	var total uint
 	countQuery := fmt.Sprintf("SELECT COUNT(*) %s WHERE %s", joins, whereQuery)
@@ -1119,7 +1111,8 @@ func (r *NuboAdminRepository) SetSkinSetting(param models.AdminSkinSettingParam)
 }
 
 func (r *NuboAdminRepository) ResolveReport(param models.AdminReportResolveParam) error {
-	result, err := r.db.Exec(fmt.Sprintf("UPDATE %s%s SET response = ?, solved = 1 WHERE uid = ? LIMIT 1", configs.Env.Prefix, models.TABLE_REPORT), param.Response, param.ReportUid)
+	result, err := r.db.Exec(fmt.Sprintf(`UPDATE %s%s SET response = ?, solved = 1, resolution = ?, resolved = ?
+		WHERE uid = ? LIMIT 1`, configs.Env.Prefix, models.TABLE_REPORT), param.Response, param.Resolution, time.Now().UnixMilli(), param.ReportUid)
 	if err != nil {
 		return err
 	}

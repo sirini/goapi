@@ -338,7 +338,8 @@ func (s *NuboAdminService) SetSkinSetting(param models.AdminSkinSettingParam) er
 }
 
 func (s *NuboAdminService) ResolveReport(param models.AdminReportResolveParam) error {
-	if param.ReportUid < 1 || len(strings.TrimSpace(param.Response)) < 2 {
+	param.Response = utils.CutString(strings.TrimSpace(param.Response), 1000)
+	if param.ReportUid < 1 || len(param.Response) < 2 || !param.Resolution.Valid() {
 		return fmt.Errorf("invalid report resolution")
 	}
 	return s.repos.Admin.ResolveReport(param)
@@ -373,11 +374,11 @@ func (s *NuboAdminService) ChangeGroupId(param models.AdminGroupChangeParam) err
 
 // 새 게시판 만들기
 func (s *NuboAdminService) CreateNewBoard(param models.AdminBoardCreateParam) (uint, error) {
-	if param.Type > models.BOARD_TRADE {
+	if !param.Type.Valid() {
 		return 0, fmt.Errorf("invalid board type")
 	}
-	if param.Type == models.BOARD_TRADE && (param.SkinKey == "" || param.SkinKey == "nubo-basic-board") {
-		param.SkinKey = "nubo-basic-trade"
+	if param.Type.HasPostDetail() && (param.SkinKey == "" || param.SkinKey == "nubo-basic-board") {
+		param.SkinKey = param.Type.DefaultSkin()
 	}
 	if isAdded := s.repos.Admin.IsAdded(models.TABLE_BOARD, param.Id); isAdded {
 		return 0, fmt.Errorf("already added")
@@ -391,10 +392,8 @@ func (s *NuboAdminService) CreateNewBoard(param models.AdminBoardCreateParam) (u
 	var cats []string
 	if len(param.Categories) > 3 {
 		cats = strings.Split(param.Categories, ",")
-	} else if param.Type == models.BOARD_TRADE {
-		cats = []string{"기타"}
 	} else {
-		cats = []string{"qna", "news", "humor"}
+		cats = param.Type.DefaultCategories()
 	}
 	s.repos.Admin.CreateCategories(boardUid, cats)
 	return boardUid, nil
@@ -655,15 +654,21 @@ func (s *NuboAdminService) GrantBadge(param models.AdminBadgeGrantParam, granted
 
 // 게시판 설정 수정하기
 func (s *NuboAdminService) ModifyExistBoard(param models.AdminBoardModifyParam) error {
-	if param.Type > models.BOARD_TRADE {
+	if !param.Type.Valid() {
 		return fmt.Errorf("invalid board type")
 	}
 	boardUid := s.repos.Board.GetBoardUidById(param.Id)
 	if err := validateBoardModifyTarget(param, boardUid, s.repos.Admin.IsGroupUid(param.GroupUid)); err != nil {
 		return err
 	}
-	if param.Type == models.BOARD_TRADE && (param.SkinKey == "" || param.SkinKey == "nubo-basic-board") {
-		param.SkinKey = "nubo-basic-trade"
+	// 가격 같은 추가 정보가 없는 글이 섞이면 목록을 만들 수 없으므로 글이 있는 게시판은 거래 종류를 바꾸지 않는다.
+	currentType := s.repos.Board.GetBoardConfig(boardUid).Type
+	if currentType != param.Type && (currentType == models.BOARD_TRADE || param.Type == models.BOARD_TRADE) &&
+		s.repos.Board.GetTotalCount(models.BoardListParam{BoardUid: boardUid}) > 0 {
+		return fmt.Errorf("a board with posts cannot be changed to or from a trade board")
+	}
+	if param.Type.HasPostDetail() && (param.SkinKey == "" || param.SkinKey == "nubo-basic-board") {
+		param.SkinKey = param.Type.DefaultSkin()
 	}
 	oldCats := s.repos.Admin.GetOldCategories(boardUid)
 

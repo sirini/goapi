@@ -46,13 +46,13 @@ func TestPolicyServiceValidatesLevelThresholds(t *testing.T) {
 	settings := &fakeSiteSettingRepo{}
 	svc := NewNuboPolicyService(&repositories.Repository{SiteSetting: settings})
 
-	if _, err := svc.UpdatePolicy(models.CommunityPolicy{
+	if _, err := svc.UpdatePolicy(models.CommunityPolicyParam{
 		LevelThresholds: "0,100,50",
 	}); err == nil {
 		t.Fatal("expected error for non-ascending thresholds")
 	}
 
-	updated, err := svc.UpdatePolicy(models.CommunityPolicy{
+	updated, err := svc.UpdatePolicy(models.CommunityPolicyParam{
 		SiteTitle:          "NUBO v2",
 		SiteDescription:    "따뜻한 기록 커뮤니티",
 		ForbiddenWords:     "spam1, spam2",

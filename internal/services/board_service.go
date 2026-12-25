@@ -216,13 +216,13 @@ func (s *NuboBoardService) GetBoardList(boardUid uint, userUid uint) ([]models.B
 	if !s.repos.Auth.CheckPermissionByUid(userUid, boardUid) {
 		return nil, fmt.Errorf("unauthorized access")
 	}
-	if s.repos.Board.GetBoardConfig(boardUid).Type == models.BOARD_TRADE {
-		return nil, fmt.Errorf("trade posts cannot be moved through the generic board endpoint")
+	if s.repos.Board.GetBoardConfig(boardUid).Type.HasPostDetail() {
+		return nil, fmt.Errorf("trade and deal posts cannot be moved through the generic board endpoint")
 	}
 
 	targets := make([]models.BoardItem, 0)
 	for _, board := range s.repos.BoardView.GetAllBoards() {
-		if board.Uid == boardUid || board.Type == models.BOARD_TRADE {
+		if board.Uid == boardUid || board.Type.HasPostDetail() {
 			continue
 		}
 		if s.repos.Auth.CheckPermissionByUid(userUid, board.Uid) {
@@ -680,8 +680,8 @@ func (s *NuboBoardService) MovePost(param models.BoardMovePostParam) error {
 	}
 	sourceConfig := s.repos.Board.GetBoardConfig(param.BoardUid)
 	targetConfig := s.repos.Board.GetBoardConfig(param.TargetBoardUid)
-	if sourceConfig.Type == models.BOARD_TRADE || targetConfig.Type == models.BOARD_TRADE {
-		return fmt.Errorf("trade posts cannot be moved through the generic board endpoint")
+	if sourceConfig.Type.HasPostDetail() || targetConfig.Type.HasPostDetail() {
+		return fmt.Errorf("trade and deal posts cannot be moved through the generic board endpoint")
 	}
 	isAdmin := s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid)
 	if !isAdmin {
@@ -712,6 +712,12 @@ func (s *NuboBoardService) ModifyPost(param models.EditorModifyParam) error {
 
 	if hasPerm := s.repos.Auth.CheckPermissionForAction(param.UserUid, models.USER_ACTION_WRITE_POST); !hasPerm {
 		return fmt.Errorf("you have no permission to edit post")
+	}
+	if s.policy != nil {
+		userLv, _ := s.repos.User.GetUserLevelPoint(param.UserUid)
+		if err := s.policy.CheckPostModification(param.UserUid, userLv, param.Title, param.Content); err != nil {
+			return err
+		}
 	}
 
 	if param.IsNotice {

@@ -29,7 +29,7 @@ func (h *NuboPolicyHandler) LoadPolicyHandler(c fiber.Ctx) error {
 }
 
 func (h *NuboPolicyHandler) UpdatePolicyHandler(c fiber.Ctx) error {
-	var param models.CommunityPolicy
+	var param models.CommunityPolicyParam
 	if err := c.Bind().Body(&param); err != nil {
 		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
 	}

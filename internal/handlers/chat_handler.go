@@ -81,9 +81,16 @@ func (h *NuboChatHandler) SaveChatHandler(c fiber.Ctx) error {
 		return utils.Err(c, "You don't have permission to send a chat message", models.CODE_NO_PERMISSION)
 	}
 
-	insertId := h.service.Chat.SaveChatMessage(uint(actionUserUid), targetUserUid, message)
-	if insertId < 1 {
+	payload.Message = message
+	insertId, err := h.service.Chat.SaveChatMessage(uint(actionUserUid), payload)
+	switch {
+	case errors.Is(err, services.ErrChatFlood), errors.Is(err, services.ErrNewMemberChat):
+		return utils.Err(c, err.Error(), models.CODE_RATE_LIMITED)
+	case errors.Is(err, services.ErrChatBlocked):
+		// 차단 사실을 상대에게 알리지 않도록 일반적인 실패로만 답한다.
 		return utils.Err(c, "Failed to send a message", models.CODE_FAILED_OPERATION)
+	case err != nil:
+		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, insertId)
 }

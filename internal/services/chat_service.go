@@ -14,13 +14,14 @@ var ErrChatBlocked = errors.New("chat is unavailable because of a block relation
 type ChatService interface {
 	GetChattingList(userUid uint, limit uint) ([]models.ChatItem, error)
 	GetChattingHistory(actionUserUid uint, targetUserUid uint, limit uint) ([]models.ChatHistory, error)
-	SaveChatMessage(actionUserUid uint, targetUserUid uint, message string) uint
+	SaveChatMessage(actionUserUid uint, param models.ChatSendMessage) (uint, error)
 	MarkChatRead(actionUserUid uint, targetUserUid uint, throughUid uint) (models.ChatReadResult, error)
 }
 
 type NuboChatService struct {
 	repos         *repositories.Repository
 	notifications *notificationPublisher
+	policy        PolicyService
 }
 
 // 리포지토리 묶음 주입받기
@@ -46,22 +47,47 @@ func (s *NuboChatService) GetChattingHistory(actionUserUid uint, targetUserUid u
 }
 
 // 다른 사용자에게 쪽지 남기기
-func (s *NuboChatService) SaveChatMessage(actionUserUid uint, targetUserUid uint, message string) uint {
-	if s.hasBlockRelation(actionUserUid, targetUserUid) {
-		return 0
+func (s *NuboChatService) SaveChatMessage(actionUserUid uint, param models.ChatSendMessage) (uint, error) {
+	if s.hasBlockRelation(actionUserUid, param.TargetUserUid) {
+		return 0, ErrChatBlocked
 	}
-	insertId := s.repos.Chat.InsertNewChat(actionUserUid, targetUserUid, utils.Escape(message))
-	parameter := models.InsertNotificationParam{
+	if param.PostUid > 0 {
+		if err := s.checkChatPost(actionUserUid, param.TargetUserUid, param.PostUid); err != nil {
+			return 0, err
+		}
+	}
+	if s.policy != nil {
+		userLv, _ := s.repos.User.GetUserLevelPoint(actionUserUid)
+		if err := s.policy.CheckChatSubmission(actionUserUid, param.TargetUserUid, userLv, param.Message); err != nil {
+			return 0, err
+		}
+	}
+	insertId := s.repos.Chat.InsertNewChat(actionUserUid, param.TargetUserUid, utils.Escape(param.Message), param.PostUid)
+	if insertId < 1 {
+		return 0, errors.New("failed to send a message")
+	}
+	s.notifications.Save(models.InsertNotificationParam{
 		ActionUserUid: actionUserUid,
-		TargetUserUid: targetUserUid,
+		TargetUserUid: param.TargetUserUid,
 		NotiType:      models.NOTI_CHAT_MESSAGE,
-		PostUid:       0,
-		CommentUid:    0,
+	}, false)
+	return insertId, nil
+}
+
+// 쪽지에 연결하는 글은 보낸 사람이 볼 수 있고, 둘 중 한 명이 쓴 글이어야 한다.
+func (s *NuboChatService) checkChatPost(actionUserUid uint, targetUserUid uint, postUid uint) error {
+	boardUid := s.repos.Noti.FindBoardUidByPostUid(postUid)
+	if boardUid < 1 {
+		return errors.New("post is not available")
 	}
-	if insertId > 0 {
-		s.notifications.Save(parameter, false)
+	if err := checkPostAccess(s.repos, boardUid, postUid, actionUserUid); err != nil {
+		return err
 	}
-	return insertId
+	if !s.repos.BoardView.IsWriter(models.TABLE_POST, postUid, targetUserUid) &&
+		!s.repos.BoardView.IsWriter(models.TABLE_POST, postUid, actionUserUid) {
+		return errors.New("post does not belong to this conversation")
+	}
+	return nil
 }
 
 // 상대방에게서 받은 쪽지를 현재 화면에 표시한 마지막 지점까지 읽음 처리한다.

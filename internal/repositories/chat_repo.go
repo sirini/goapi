@@ -11,7 +11,7 @@ import (
 )
 
 type ChatRepository interface {
-	InsertNewChat(actionUserUid uint, targetUserUid uint, message string) uint
+	InsertNewChat(actionUserUid uint, targetUserUid uint, message string, postUid uint) uint
 	LoadChatList(userUid uint, limit uint) ([]models.ChatItem, error)
 	LoadChatHistory(actionUserUid uint, targetUserUid uint, limit uint) ([]models.ChatHistory, error)
 	MarkChatRead(actionUserUid uint, targetUserUid uint, throughUid uint, readAt uint64) (int64, error)
@@ -27,11 +27,11 @@ func NewNuboChatRepository(db *sql.DB) *NuboChatRepository {
 }
 
 // 쪽지 보내기
-func (r *NuboChatRepository) InsertNewChat(actionUserUid uint, targetUserUid uint, message string) uint {
-	query := fmt.Sprintf("INSERT INTO %s%s (to_uid, from_uid, message, timestamp) VALUES (?, ?, ?, ?)",
+func (r *NuboChatRepository) InsertNewChat(actionUserUid uint, targetUserUid uint, message string, postUid uint) uint {
+	query := fmt.Sprintf("INSERT INTO %s%s (to_uid, from_uid, message, timestamp, post_uid) VALUES (?, ?, ?, ?, ?)",
 		configs.Env.Prefix, models.TABLE_CHAT)
 
-	result, err := r.db.Exec(query, targetUserUid, actionUserUid, message, time.Now().UnixMilli())
+	result, err := r.db.Exec(query, targetUserUid, actionUserUid, message, time.Now().UnixMilli(), postUid)
 	if err != nil {
 		return models.FAILED
 	}
@@ -93,8 +93,13 @@ func (r *NuboChatRepository) LoadChatHistory(actionUserUid uint, targetUserUid u
 	items := make([]models.ChatHistory, 0)
 	for rows.Next() {
 		history := models.ChatHistory{}
-		if err := rows.Scan(&history.Uid, &history.UserUid, &history.Message, &history.Timestamp, &history.ReadAt); err != nil {
+		post := models.ChatPost{}
+		if err := rows.Scan(&history.Uid, &history.UserUid, &history.Message, &history.Timestamp, &history.ReadAt,
+			&post.Uid, &post.BoardId, &post.Title); err != nil {
 			return nil, err
+		}
+		if post.Uid > 0 {
+			history.Post = &post
 		}
 		items = append(items, history)
 	}
@@ -106,9 +111,13 @@ func (r *NuboChatRepository) LoadChatHistory(actionUserUid uint, targetUserUid u
 }
 
 func chatHistoryQuery(prefix string) string {
-	return fmt.Sprintf(`SELECT uid, from_uid, message, timestamp, read_at FROM %s%s
-		WHERE (to_uid = ? AND from_uid = ?) OR (to_uid = ? AND from_uid = ?)
-		ORDER BY uid DESC LIMIT ?`, prefix, models.TABLE_CHAT)
+	return fmt.Sprintf(`SELECT c.uid, c.from_uid, c.message, c.timestamp, c.read_at,
+			COALESCE(p.uid, 0), COALESCE(b.id, ''), COALESCE(p.title, '')
+		FROM %s%s AS c
+		LEFT JOIN %spost AS p ON c.post_uid > 0 AND p.uid = c.post_uid AND p.status IN (0, 1)
+		LEFT JOIN %sboard AS b ON b.uid = p.board_uid
+		WHERE (c.to_uid = ? AND c.from_uid = ?) OR (c.to_uid = ? AND c.from_uid = ?)
+		ORDER BY c.uid DESC LIMIT ?`, prefix, models.TABLE_CHAT, prefix, prefix)
 }
 
 // 현재 사용자가 상대방에게서 받은 쪽지만 마지막으로 표시한 지점까지 읽음 처리한다.

@@ -62,6 +62,12 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				{"trade", "post_uid INT UNSIGNED, FOREIGN KEY (post_uid) REFERENCES {p}post(uid)"},
 				{"post_hashtag", "post_uid INT UNSIGNED, FOREIGN KEY (post_uid) REFERENCES {p}post(uid)"},
 				{"post_origin", "post_uid INT UNSIGNED, FOREIGN KEY (post_uid) REFERENCES {p}post(uid) ON DELETE CASCADE"},
+				{"trade_contract", "uid INT UNSIGNED PRIMARY KEY, seller_uid INT UNSIGNED, buyer_uid INT UNSIGNED"},
+				{"trade_review", "writer_uid INT UNSIGNED, target_uid INT UNSIGNED"},
+				{"trade_watch", "post_uid INT UNSIGNED, user_uid INT UNSIGNED"},
+				{"post_item", "post_uid INT UNSIGNED, FOREIGN KEY (post_uid) REFERENCES {p}post(uid)"},
+				{"deal", "post_uid INT UNSIGNED, FOREIGN KEY (post_uid) REFERENCES {p}post(uid)"},
+				{"item", "uid INT UNSIGNED PRIMARY KEY, requested_by INT UNSIGNED"},
 				{"image", "user_uid INT UNSIGNED, path VARCHAR(100)"},
 				{"chat", "to_uid INT UNSIGNED, from_uid INT UNSIGNED"},
 				{"report", "to_uid INT UNSIGNED, from_uid INT UNSIGNED"},
@@ -70,7 +76,7 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				{"user_verification", "email VARCHAR(100)"},
 				{"signup_invite", "email VARCHAR(100)"},
 			}
-			for _, name := range []string{"point_history", "push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce"} {
+			for _, name := range []string{"point_history", "push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce", "user_sanction"} {
 				tables = append(tables, struct{ name, columns string }{name, "user_uid INT UNSIGNED"})
 			}
 			for _, table := range tables {
@@ -82,7 +88,7 @@ func TestDeleteAccountMySQL(t *testing.T) {
 					}
 				})
 			}
-			exec("INSERT INTO {p}user VALUES (7, 'delete@example.test', 'Delete', 'hash', 'profile', 1, 100, 'bio', 10, 20, 0), (9, 'keep@example.test', 'Keep', 'other', '', 1, 100, '', 10, 20, 0)")
+			exec("INSERT INTO {p}user VALUES (7, 'delete@example.test', 'Delete', 'hash', 'profile', 1, 100, 'bio', '', 10, 20, 0), (9, 'keep@example.test', 'Keep', 'other', '', 1, 100, '', '', 10, 20, 0)")
 			exec("INSERT INTO {p}post VALUES (91, 9)")
 			exec("INSERT INTO {p}comment VALUES (912, 9, 91)")
 			exec("INSERT INTO {p}comment_like VALUES (9, 912)")
@@ -95,17 +101,21 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				exec("INSERT INTO {p}post_like VALUES (9, 71), (7, 91), (9, 91)")
 				exec("INSERT INTO {p}file VALUES (710, 71, 'deleted.jpg'), (910, 91, 'kept.jpg')")
 				exec("INSERT INTO {p}file_thumbnail VALUES (710, 71, 'thumb.webp', 'full.webp'), (910, 91, 'keep-thumb.webp', 'keep-full.webp')")
-				for _, name := range []string{"exif", "image_description", "trade", "post_hashtag", "post_origin"} {
+				for _, name := range []string{"exif", "image_description", "trade", "post_hashtag", "post_origin", "post_item", "deal"} {
 					exec("INSERT INTO {p}" + name + " VALUES (71), (91)")
 				}
 				exec("INSERT INTO {p}image VALUES (7, 'editor.jpg'), (9, 'keep-editor.jpg')")
 				for _, name := range []string{"chat", "report", "user_black_list"} {
 					exec("INSERT INTO {p}" + name + " VALUES (7, 9), (9, 7), (9, 9)")
 				}
+				exec("INSERT INTO {p}trade_contract VALUES (1, 7, 9), (2, 9, 7), (3, 9, 9)")
+				exec("INSERT INTO {p}trade_review VALUES (7, 9), (9, 7), (9, 9)")
+				exec("INSERT INTO {p}trade_watch VALUES (71, 9), (91, 7), (91, 9)")
+				exec("INSERT INTO {p}item VALUES (1, 7), (2, 9)")
 				for _, name := range []string{"mail_delivery", "user_verification", "signup_invite"} {
 					exec("INSERT INTO {p}" + name + " VALUES ('delete@example.test'), ('keep@example.test')")
 				}
-				for _, name := range []string{"point_history", "push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce"} {
+				for _, name := range []string{"point_history", "push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce", "user_sanction"} {
 					exec("INSERT INTO {p}" + name + " VALUES (7), (9)")
 				}
 			}
@@ -145,7 +155,7 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				}
 				for table, n := range counts() {
 					want := 1
-					if table == "user" {
+					if table == "user" || table == "item" {
 						want = 2
 					}
 					if n != want {

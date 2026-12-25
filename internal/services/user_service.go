@@ -302,7 +302,7 @@ func (s *NuboUserService) UpdateResponseToReport(actionUserUid uint, param model
 		}
 	}
 
-	chatUid := s.repos.Chat.InsertNewChat(actionUserUid, param.UserUid, responseReport)
+	chatUid := s.repos.Chat.InsertNewChat(actionUserUid, param.UserUid, responseReport, 0)
 	if chatUid < 1 {
 		return fmt.Errorf("failed to add a new chat message to let user know")
 	}

@@ -20,7 +20,35 @@ const (
 	BOARD_BLOG
 	BOARD_WEBZINE
 	BOARD_TRADE
+	BOARD_DEAL
 )
+
+// 새 게시판 종류는 위 목록 끝에만 추가한다. 저장된 번호와 앱이 받는 값이 바뀌면 안 된다.
+const lastBoardType = BOARD_DEAL
+
+func (b Board) Valid() bool { return b <= lastBoardType }
+
+// 게시글마다 추가 정보가 따로 저장되는 종류다. 일반 이동 기능으로 옮기면 정보가 사라진다.
+func (b Board) HasPostDetail() bool { return b == BOARD_TRADE || b == BOARD_DEAL }
+
+// 관리자가 스킨을 고르지 않았을 때 쓰는 기본 스킨
+func (b Board) DefaultSkin() string {
+	if b == BOARD_TRADE {
+		return "nubo-basic-trade"
+	}
+	if b == BOARD_DEAL {
+		return "nubo-minimal-deal"
+	}
+	return "nubo-basic-board"
+}
+
+// 분류를 입력하지 않고 게시판을 만들 때 넣는 기본 분류
+func (b Board) DefaultCategories() []string {
+	if b.HasPostDetail() {
+		return []string{"기타"}
+	}
+	return []string{"qna", "news", "humor"}
+}
 
 func (b Board) String() string {
 	switch b {
@@ -32,6 +60,8 @@ func (b Board) String() string {
 		return "webzine"
 	case BOARD_TRADE:
 		return "trade"
+	case BOARD_DEAL:
+		return "deal"
 	default:
 		return "board"
 	}

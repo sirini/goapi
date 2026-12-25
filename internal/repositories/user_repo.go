@@ -145,6 +145,12 @@ func (r *NuboUserRepository) DeleteAccount(userUid uint) ([]string, error) {
 		query string
 		args  []any
 	}{
+		{fmt.Sprintf("DELETE FROM %strade_review WHERE writer_uid = ? OR target_uid = ?", configs.Env.Prefix), []any{userUid, userUid}},
+		{fmt.Sprintf("DELETE FROM %strade_contract WHERE seller_uid = ? OR buyer_uid = ?", configs.Env.Prefix), []any{userUid, userUid}},
+		{fmt.Sprintf("DELETE FROM %strade_watch WHERE post_uid IN (%s)", configs.Env.Prefix, postIDs), []any{userUid}},
+		{fmt.Sprintf("DELETE FROM %spost_item WHERE post_uid IN (%s)", configs.Env.Prefix, postIDs), []any{userUid}},
+		{fmt.Sprintf("DELETE FROM %sdeal WHERE post_uid IN (%s)", configs.Env.Prefix, postIDs), []any{userUid}},
+		{fmt.Sprintf("UPDATE %sitem SET requested_by = 0 WHERE requested_by = ?", configs.Env.Prefix), []any{userUid}},
 		{fmt.Sprintf("DELETE FROM %strade WHERE post_uid IN (%s)", configs.Env.Prefix, postIDs), []any{userUid}},
 		{fmt.Sprintf("DELETE FROM %scomment_like WHERE user_uid = ? OR comment_uid IN (%s)", configs.Env.Prefix, commentIDs), []any{userUid, userUid, userUid}},
 		{fmt.Sprintf("DELETE FROM %snotification WHERE to_uid = ? OR from_uid = ? OR post_uid IN (%s)", configs.Env.Prefix, postIDs), []any{userUid, userUid, userUid}},
@@ -171,7 +177,8 @@ func (r *NuboUserRepository) DeleteAccount(userUid uint) ([]string, error) {
 			return nil, err
 		}
 	}
-	for _, table := range []string{"push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce"} {
+	for _, table := range []string{"push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce",
+		"trade_watch", "user_sanction"} {
 		query := fmt.Sprintf("DELETE FROM %s%s WHERE user_uid = ?", configs.Env.Prefix, table)
 		if _, err := tx.Exec(query, userUid); err != nil {
 			return nil, err
@@ -217,7 +224,7 @@ func collectAccountFilePaths(tx *sql.Tx, userUid uint) ([]string, error) {
 
 // 다른 사용자를 신고하기
 func (r *NuboUserRepository) InsertReportUser(param models.UserReportParam) error {
-	query := fmt.Sprintf("SELECT uid FROM %s%s WHERE to_uid = ? AND from_uid = ? LIMIT 1",
+	query := fmt.Sprintf("SELECT uid FROM %s%s WHERE to_uid = ? AND from_uid = ? AND target_type = 0 AND solved = 0 LIMIT 1",
 		configs.Env.Prefix, models.TABLE_REPORT)
 
 	var uid uint
@@ -225,9 +232,9 @@ func (r *NuboUserRepository) InsertReportUser(param models.UserReportParam) erro
 	if err == sql.ErrNoRows {
 		query = fmt.Sprintf(`INSERT INTO %s%s (to_uid, from_uid, request, response, timestamp, solved) 
 												VALUES (?, ?, ?, ? ,? ,?)`, configs.Env.Prefix, models.TABLE_REPORT)
-		r.db.Exec(query, param.TargetUserUid, param.ActionUserUid, param.Content, "", time.Now().UnixMilli(), 0)
+		_, err = r.db.Exec(query, param.TargetUserUid, param.ActionUserUid, param.Content, "", time.Now().UnixMilli(), 0)
 	}
-	return nil
+	return err
 }
 
 // 신규 회원 등록
@@ -335,7 +342,7 @@ func (r *NuboUserRepository) IsPermissionAdded(userUid uint) bool {
 // 현재 사용자가 대상 사용자를 이미 신고했는지 확인
 func (r *NuboUserRepository) IsReported(actionUserUid uint, targetUserUid uint) bool {
 	var exists bool
-	query := fmt.Sprintf("SELECT EXISTS(SELECT 1 FROM %s%s WHERE to_uid = ? AND from_uid = ?)", configs.Env.Prefix, models.TABLE_REPORT)
+	query := fmt.Sprintf("SELECT EXISTS(SELECT 1 FROM %s%s WHERE to_uid = ? AND from_uid = ? AND target_type = 0 AND solved = 0)", configs.Env.Prefix, models.TABLE_REPORT)
 	err := r.db.QueryRow(query, targetUserUid, actionUserUid).Scan(&exists)
 	if err != nil {
 		return false
