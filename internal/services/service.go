@@ -32,6 +32,7 @@ type Service struct {
 	Reward     RewardService
 	Trade      TradeService
 	User       UserService
+	UserMemo   UserMemoService
 }
 
 func applyPointChange(repo repositories.UserRepository, param models.UpdatePointParam) error {
@@ -98,5 +99,6 @@ func NewService(repos *repositories.Repository) *Service {
 		Reward:     reward,
 		Trade:      trade,
 		User:       user,
+		UserMemo:   NewNuboUserMemoService(repos),
 	}
 }

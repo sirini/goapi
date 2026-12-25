@@ -27,6 +27,7 @@ type Repository struct {
 	Reward        RewardRepository
 	Trade         TradeRepository
 	User          UserRepository
+	UserMemo      UserMemoRepository
 }
 
 // 모든 리포지토리를 생성
@@ -56,5 +57,6 @@ func NewRepository(db *sql.DB) *Repository {
 		Reward:        NewNuboRewardRepository(db),
 		Trade:         NewNuboTradeRepository(db),
 		User:          NewNuboUserRepository(db),
+		UserMemo:      NewNuboUserMemoRepository(db),
 	}
 }

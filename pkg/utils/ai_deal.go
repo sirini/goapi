@@ -53,6 +53,7 @@ Rules:
 - shop is the store's name, coupon is a short coupon code or discount condition.
 - ends is when the offer ends in the member's local time as YYYY-MM-DDTHH:MM, only when a source states it.
 - productName is the clean product name without advertising words. brand and model are separate, and model never repeats the brand.
+- Keep every variant word of the model such as Ultra, Pro, Max, Lite, Plus or V2 in title, productName and model, even when the source spells it in Korean (울트라 = Ultra). Variants are different products.
 - title is a short, plain post title without exaggeration.
 - description is 2-3 factual sentences about the product. highlights are up to 5 short facts such as specifications.
 - tags are up to 5 short tags without #.

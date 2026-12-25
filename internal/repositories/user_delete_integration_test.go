@@ -72,6 +72,7 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				{"chat", "to_uid INT UNSIGNED, from_uid INT UNSIGNED"},
 				{"report", "to_uid INT UNSIGNED, from_uid INT UNSIGNED"},
 				{"user_black_list", "user_uid INT UNSIGNED, black_uid INT UNSIGNED"},
+				{"user_memo", "user_uid INT UNSIGNED, target_uid INT UNSIGNED"},
 				{"mail_delivery", "recipient VARCHAR(100)"},
 				{"user_verification", "email VARCHAR(100)"},
 				{"signup_invite", "email VARCHAR(100)"},
@@ -105,7 +106,7 @@ func TestDeleteAccountMySQL(t *testing.T) {
 					exec("INSERT INTO {p}" + name + " VALUES (71), (91)")
 				}
 				exec("INSERT INTO {p}image VALUES (7, 'editor.jpg'), (9, 'keep-editor.jpg')")
-				for _, name := range []string{"chat", "report", "user_black_list"} {
+				for _, name := range []string{"chat", "report", "user_black_list", "user_memo"} {
 					exec("INSERT INTO {p}" + name + " VALUES (7, 9), (9, 7), (9, 9)")
 				}
 				exec("INSERT INTO {p}trade_contract VALUES (1, 7, 9), (2, 9, 7), (3, 9, 9)")

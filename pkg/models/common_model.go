@@ -59,6 +59,7 @@ const (
 	TABLE_TRADE_WATCH     Table = "trade_watch"
 	TABLE_TRADE_CONTRACT  Table = "trade_contract"
 	TABLE_TRADE_REVIEW    Table = "trade_review"
+	TABLE_USER_MEMO       Table = "user_memo"
 )
 
 // 고유값과 이름 구조체 정의

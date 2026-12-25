@@ -29,6 +29,7 @@ type Handler struct {
 	Status          StatusHandler
 	Trade           TradeHandler
 	User            UserHandler
+	UserMemo        UserMemoHandler
 }
 
 // 모든 핸들러들을 생성
@@ -55,5 +56,6 @@ func NewHandler(s *services.Service, db *sql.DB) *Handler {
 		Status:          NewNuboStatusHandler(db),
 		Trade:           NewNuboTradeHandler(s),
 		User:            NewNuboUserHandler(s),
+		UserMemo:        NewNuboUserMemoHandler(s),
 	}
 }

@@ -128,6 +128,17 @@ var communityTables = []struct {
 	KEY idx_trade_review_target (target_uid, uid),
 	FOREIGN KEY (contract_uid) REFERENCES {p}trade_contract(uid) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	{"user_memo", `CREATE TABLE IF NOT EXISTS {p}user_memo (
+	user_uid INT UNSIGNED NOT NULL,
+	target_uid INT UNSIGNED NOT NULL,
+	first_name VARCHAR(100) NOT NULL DEFAULT '',
+	memo VARCHAR(600) NOT NULL DEFAULT '',
+	updated BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (user_uid, target_uid),
+	KEY idx_user_memo_target (target_uid),
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid),
+	FOREIGN KEY (target_uid) REFERENCES {p}user(uid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
 }
 
 func createCommunityTables(db *sql.DB, prefix string) error {

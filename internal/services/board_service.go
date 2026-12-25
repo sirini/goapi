@@ -2,6 +2,8 @@ package services
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"mime/multipart"
@@ -422,6 +424,10 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 	}
 
 	post, err := s.repos.BoardView.GetPostItem(param.PostUid, param.UserUid)
+	if errors.Is(err, sql.ErrNoRows) {
+		// 지운 글도 없는 글과 똑같이 알린다.
+		return result, fmt.Errorf("post does not belong to this board")
+	}
 	if err != nil {
 		return result, err
 	}

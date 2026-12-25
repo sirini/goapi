@@ -168,6 +168,7 @@ func (r *NuboUserRepository) DeleteAccount(userUid uint) ([]string, error) {
 		{fmt.Sprintf("DELETE FROM %schat WHERE to_uid = ? OR from_uid = ?", configs.Env.Prefix), []any{userUid, userUid}},
 		{fmt.Sprintf("DELETE FROM %sreport WHERE to_uid = ? OR from_uid = ?", configs.Env.Prefix), []any{userUid, userUid}},
 		{fmt.Sprintf("DELETE FROM %suser_black_list WHERE user_uid = ? OR black_uid = ?", configs.Env.Prefix), []any{userUid, userUid}},
+		{fmt.Sprintf("DELETE FROM %suser_memo WHERE user_uid = ? OR target_uid = ?", configs.Env.Prefix), []any{userUid, userUid}},
 		{fmt.Sprintf("DELETE FROM %smail_delivery WHERE recipient = ?", configs.Env.Prefix), []any{email}},
 		{fmt.Sprintf("DELETE FROM %suser_verification WHERE email = ?", configs.Env.Prefix), []any{email}},
 		{fmt.Sprintf("DELETE FROM %ssignup_invite WHERE email = ?", configs.Env.Prefix), []any{email}},
