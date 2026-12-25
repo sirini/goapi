@@ -204,10 +204,10 @@ func TestDailyActivityMySQL(t *testing.T) {
 	testdb.Exec(t, db, prefix, "UPDATE {p}user SET point = 40 WHERE uid = ?", user)
 
 	status, err := service.Reward.GetDailyStatus(user)
-	if err != nil || status.CheckedIn || status.Streak != 0 || len(status.Missions) != 3 || len(status.Progress.Perks) != 2 {
+	if err != nil || status.CheckedIn || status.Streak != 0 || len(status.Missions) != 3 || len(status.Progress.Perks) != 4 {
 		t.Fatalf("first status = %+v, %v", status, err)
 	}
-	if perk := status.Progress.Perks[0]; perk.Key != models.PERK_AFFILIATE || perk.Level != 3 || perk.Remaining != 110 {
+	if perk := status.Progress.Perks[1]; perk.Key != models.PERK_AFFILIATE || perk.Level != 3 || perk.Remaining != 110 {
 		t.Fatalf("perk = %+v", perk)
 	}
 	if status, err = service.Reward.CheckIn(user); err != nil || status.Awarded != 5 || !status.CheckedIn || status.Streak != 1 {

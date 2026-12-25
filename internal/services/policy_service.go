@@ -35,6 +35,10 @@ const (
 	settingDealRewardPoint    = "reward.deal_popular_point"
 	settingDealReportCount    = "community.deal_report_count"
 	settingDealReportPoint    = "reward.deal_report_point"
+	settingStickerMinLevel    = "community.sticker_min_level"
+	settingStickerPrice       = "reward.sticker_price"
+	settingStickerCreator     = "reward.sticker_creator_point"
+	settingSpotlightMinLevel  = "community.spotlight_min_level"
 
 	// 사람이 직접 보내는 속도보다 넉넉한 쪽지 한도. 같은 글을 뿌리는 자동 발송만 걸러낸다.
 	chatFloodMax    = 20
@@ -171,6 +175,10 @@ func numberSettings(policy *models.CommunityPolicy) map[string]numberSetting {
 		settingDealRewardPoint:   {&policy.DealRewardPoint, 1000},
 		settingDealReportCount:   {&policy.DealReportCount, 100},
 		settingDealReportPoint:   {&policy.DealReportPoint, 1000},
+		settingStickerMinLevel:   {&policy.StickerMinLevel, 9},
+		settingStickerPrice:      {&policy.StickerPrice, 1000},
+		settingStickerCreator:    {&policy.StickerCreatorPoint, 1000},
+		settingSpotlightMinLevel: {&policy.SpotlightMinLevel, 9},
 	}
 }
 
@@ -230,6 +238,10 @@ func (s *NuboPolicyService) UpdatePolicy(param models.CommunityPolicyParam) (mod
 		settingDealRewardPoint:   param.DealRewardPoint,
 		settingDealReportCount:   param.DealReportCount,
 		settingDealReportPoint:   param.DealReportPoint,
+		settingStickerMinLevel:   param.StickerMinLevel,
+		settingStickerPrice:      param.StickerPrice,
+		settingStickerCreator:    param.StickerCreatorPoint,
+		settingSpotlightMinLevel: param.SpotlightMinLevel,
 	}
 	for key, spec := range numberSettings(&limits) {
 		value := provided[key]
@@ -253,6 +265,7 @@ func (s *NuboPolicyService) UpdatePolicy(param models.CommunityPolicyParam) (mod
 var defaultRewardPolicy = models.RewardPolicy{
 	AffiliateMinLevel: 3, CheckinPoint: 5, StreakBonusPoint: 20, MissionPoint: 5,
 	DealRewardCount: 3, DealRewardPoint: 30, DealReportCount: 3, DealReportPoint: 3,
+	StickerMinLevel: 2, StickerPrice: 50, StickerCreatorPoint: 20, SpotlightMinLevel: 5,
 }
 
 func affiliateLinks(text string) map[string]bool {

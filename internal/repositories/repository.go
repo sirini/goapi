@@ -15,6 +15,7 @@ type Repository struct {
 	Chat          ChatRepository
 	Comment       CommentRepository
 	Deal          DealRepository
+	FollowUp      FollowUpRepository
 	Home          HomeRepository
 	Item          ItemRepository
 	MailCampaign  MailCampaignRepository
@@ -26,6 +27,7 @@ type Repository struct {
 	OAuthIdentity OAuthIdentityRepository
 	Push          PushRepository
 	Reward        RewardRepository
+	Sticker       StickerRepository
 	Trade         TradeRepository
 	User          UserRepository
 	UserMemo      UserMemoRepository
@@ -47,6 +49,7 @@ func NewRepository(db *sql.DB) *Repository {
 		Chat:          NewNuboChatRepository(db),
 		Comment:       NewNuboCommentRepository(db, board),
 		Deal:          NewNuboDealRepository(db),
+		FollowUp:      NewNuboFollowUpRepository(db),
 		Home:          NewNuboHomeRepository(db, board),
 		Item:          NewNuboItemRepository(db),
 		MailCampaign:  NewNuboMailCampaignRepository(db),
@@ -58,6 +61,7 @@ func NewRepository(db *sql.DB) *Repository {
 		OAuthIdentity: NewNuboOAuthIdentityRepository(db),
 		Push:          NewNuboPushRepository(db),
 		Reward:        NewNuboRewardRepository(db),
+		Sticker:       NewNuboStickerRepository(db),
 		Trade:         NewNuboTradeRepository(db),
 		User:          NewNuboUserRepository(db),
 		UserMemo:      NewNuboUserMemoRepository(db),

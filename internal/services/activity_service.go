@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"log"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -63,11 +64,18 @@ func (s *NuboRewardService) levelPerks(level int, experience int, thresholds []i
 	if need := s.rewardPolicy().AffiliateMinLevel; need > 1 && need <= len(thresholds) {
 		perks = append(perks, models.LevelPerk{Key: models.PERK_AFFILIATE, Level: need})
 	}
+	if need := s.rewardPolicy().StickerMinLevel; need > 1 && need <= len(thresholds) {
+		perks = append(perks, models.LevelPerk{Key: models.PERK_STICKER, Level: need})
+	}
+	if need := s.rewardPolicy().SpotlightMinLevel; need > 1 && need <= len(thresholds) {
+		perks = append(perks, models.LevelPerk{Key: models.PERK_SPOTLIGHT, Level: need})
+	}
 	boards, err := s.repos.Activity.GetWriteLevelBoards(level, len(thresholds))
 	if err != nil {
 		log.Printf("reward: failed to load boards with a write level: %v", err)
 	}
 	perks = append(perks, boards...)
+	slices.SortStableFunc(perks, func(a, b models.LevelPerk) int { return a.Level - b.Level })
 	for i := range perks {
 		if level < perks[i].Level {
 			perks[i].Remaining = max(thresholds[perks[i].Level-1]-experience, 0)

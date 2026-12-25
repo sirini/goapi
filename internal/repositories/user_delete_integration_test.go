@@ -75,6 +75,11 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				{"report", "to_uid INT UNSIGNED, from_uid INT UNSIGNED"},
 				{"user_black_list", "user_uid INT UNSIGNED, black_uid INT UNSIGNED"},
 				{"user_memo", "user_uid INT UNSIGNED, target_uid INT UNSIGNED"},
+				{"sticker_pack", "uid INT UNSIGNED PRIMARY KEY, user_uid INT UNSIGNED, status TINYINT UNSIGNED"},
+				{"sticker", "uid INT UNSIGNED, pack_uid INT UNSIGNED, path VARCHAR(300), FOREIGN KEY (pack_uid) REFERENCES {p}sticker_pack(uid) ON DELETE CASCADE"},
+				{"sticker_owner", "user_uid INT UNSIGNED, pack_uid INT UNSIGNED"},
+				{"post_reminder", "user_uid INT UNSIGNED, post_uid INT UNSIGNED, FOREIGN KEY (post_uid) REFERENCES {p}post(uid)"},
+				{"post_spotlight", "post_uid INT UNSIGNED, user_uid INT UNSIGNED, FOREIGN KEY (post_uid) REFERENCES {p}post(uid)"},
 				{"mail_delivery", "recipient VARCHAR(100)"},
 				{"user_verification", "email VARCHAR(100)"},
 				{"signup_invite", "email VARCHAR(100)"},
@@ -117,6 +122,11 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				exec("INSERT INTO {p}trade_review VALUES (7, 9), (9, 7), (9, 9)")
 				exec("INSERT INTO {p}trade_watch VALUES (71, 9), (91, 7), (91, 9)")
 				exec("INSERT INTO {p}deal_report VALUES (71, 9), (91, 7), (91, 9)")
+				exec("INSERT INTO {p}post_reminder VALUES (9, 71), (7, 91), (9, 91)")
+				exec("INSERT INTO {p}post_spotlight VALUES (71, 9), (91, 9)")
+				exec("INSERT INTO {p}sticker_pack VALUES (5, 7, 0), (6, 9, 1)")
+				exec("INSERT INTO {p}sticker VALUES (51, 5, 'sticker.webp'), (61, 6, 'keep-sticker.webp')")
+				exec("INSERT INTO {p}sticker_owner VALUES (7, 6), (9, 6)")
 				exec("INSERT INTO {p}item VALUES (1, 7), (2, 9)")
 				for _, name := range []string{"mail_delivery", "user_verification", "signup_invite"} {
 					exec("INSERT INTO {p}" + name + " VALUES ('delete@example.test'), ('keep@example.test')")
@@ -159,7 +169,7 @@ func TestDeleteAccountMySQL(t *testing.T) {
 			}
 			if scenario == "populated_account" {
 				sort.Strings(paths)
-				if !reflect.DeepEqual(paths, []string{"deleted.jpg", "editor.jpg", "full.webp", "thumb.webp"}) {
+				if !reflect.DeepEqual(paths, []string{"deleted.jpg", "editor.jpg", "full.webp", "sticker.webp", "thumb.webp"}) {
 					t.Fatalf("file cleanup scope = %v", paths)
 				}
 				for table, n := range counts() {

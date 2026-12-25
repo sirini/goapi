@@ -8,9 +8,10 @@ const (
 	REPORT_TARGET_POST
 	REPORT_TARGET_COMMENT
 	REPORT_TARGET_CHAT
+	REPORT_TARGET_STICKER
 )
 
-func (t ReportTarget) Valid() bool { return t <= REPORT_TARGET_CHAT }
+func (t ReportTarget) Valid() bool { return t <= REPORT_TARGET_STICKER }
 
 // 신고 사유
 type ReportReason uint8

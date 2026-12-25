@@ -18,6 +18,8 @@ const (
 const (
 	PERK_AFFILIATE   = "affiliate"
 	PERK_BOARD_WRITE = "board_write"
+	PERK_STICKER     = "sticker"
+	PERK_SPOTLIGHT   = "spotlight"
 )
 
 const (

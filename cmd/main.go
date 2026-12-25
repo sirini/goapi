@@ -105,6 +105,7 @@ func main() {
 			}
 		}
 	}()
+	go services.RunReminders(service.FollowUp)
 	app.Use(securitylog.Middleware)
 
 	log.Printf("⚙️ Goapi base: %s\n", configs.Env.GoapiBase)

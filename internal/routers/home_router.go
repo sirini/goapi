@@ -17,6 +17,9 @@ func RegisterHomeRouters(api fiber.Router, h *handlers.Handler) {
 	home.Get("/visit", h.Home.CountingVisitorHandler)
 	home.Get("/latest", h.Home.LoadAllPostsHandler)
 	home.Get("/latest/:id", h.Home.LoadPostsByIdHandler)
+	if h.FollowUp != nil {
+		home.Get("/spotlight", h.FollowUp.SpotlightListHandler)
+	}
 	home.Get("/sidebar/links", h.Home.LoadSidebarLinkHandler)
 
 	// 알림용 라우터들

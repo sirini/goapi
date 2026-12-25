@@ -178,6 +178,11 @@ func (s *NuboCommentService) Modify(param models.CommentModifyParam) error {
 	if !s.repos.Auth.CheckPermissionForAction(param.UserUid, models.USER_ACTION_WRITE_COMMENT) {
 		return fmt.Errorf("you have no permission to edit a comment")
 	}
+	stripped := stripStickers(param.Content, storedText(s.repos, models.TABLE_COMMENT, param.ModifyTargetUid))
+	if stripped != param.Content && len(stripped) < 10 {
+		return fmt.Errorf("content is too short")
+	}
+	param.Content = stripped
 	if s.policy != nil {
 		userLv, _ := s.repos.User.GetUserLevelPoint(param.UserUid)
 		if err := s.policy.CheckAffiliateLinks(userLv, false, storedText(s.repos, models.TABLE_COMMENT, param.ModifyTargetUid), param.Content); err != nil {
@@ -249,6 +254,11 @@ func (s *NuboCommentService) writeThread(param models.CommentWriteParam, replyUi
 	if needPt < 0 && userPt < utils.Abs(needPt) {
 		return models.FAILED, fmt.Errorf("not enough point")
 	}
+	content, err := s.composeContent(param)
+	if err != nil {
+		return models.FAILED, err
+	}
+	param.Content = content
 	if s.policy != nil {
 		if err := s.policy.CheckAffiliateLinks(userLv, false, "", param.Content); err != nil {
 			return models.FAILED, err
@@ -292,6 +302,9 @@ func (s *NuboCommentService) writeThread(param models.CommentWriteParam, replyUi
 			config := s.repos.Board.GetBoardConfig(param.BoardUid)
 			commentURL := fmt.Sprintf("%s/board/%s/%d", siteURL(), config.Id, param.PostUid)
 			excerpt := utils.CutString(utils.PlainText(param.Content), 240)
+			if excerpt == "" && param.StickerUid > 0 {
+				excerpt = "[이모티콘]"
+			}
 			html, text, renderErr := templates.RenderTransactionalMail(templates.MailContent{
 				SiteName:    configs.Env.Title,
 				SiteURL:     siteURL(),

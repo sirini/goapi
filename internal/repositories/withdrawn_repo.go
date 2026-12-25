@@ -42,6 +42,7 @@ func archiveAccountTx(tx *sql.Tx, userUid uint) error {
 		{"trades", "SELECT * FROM {p}trade WHERE post_uid IN (" + posts + ")", []any{userUid}},
 		{"contracts", "SELECT * FROM {p}trade_contract WHERE seller_uid = ? OR buyer_uid = ?", []any{userUid, userUid}},
 		{"reviews", "SELECT * FROM {p}trade_review WHERE writer_uid = ? OR target_uid = ?", []any{userUid, userUid}},
+		{"stickers", "SELECT * FROM {p}sticker_pack WHERE user_uid = ?", []any{userUid}},
 		{"sanctions", "SELECT * FROM {p}user_sanction WHERE user_uid = ?", []any{userUid}},
 		{"reports", "SELECT * FROM {p}report WHERE to_uid = ? OR from_uid = ?", []any{userUid, userUid}},
 	}

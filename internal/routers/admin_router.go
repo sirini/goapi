@@ -89,6 +89,11 @@ func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 		item.Delete("/kind", h.Item.ItemKindRemoveHandler)
 	}
 
+	if h.Sticker != nil {
+		admin.Get("/sticker/list", h.Sticker.StickerReviewListHandler)
+		admin.Patch("/sticker/review", h.Sticker.StickerReviewHandler)
+	}
+
 	badge.Get("/definitions", h.Admin.BadgeDefinitionListHandler)
 	badge.Post("/definition", h.Admin.BadgeDefinitionCreateHandler)
 	badge.Put("/definition", h.Admin.BadgeDefinitionModifyHandler)

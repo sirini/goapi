@@ -32,6 +32,12 @@ type RewardPolicy struct {
 	DealRewardPoint   int `json:"dealRewardPoint"`
 	DealReportCount   int `json:"dealReportCount"`
 	DealReportPoint   int `json:"dealReportPoint"`
+	// 이모티콘을 올릴 수 있는 레벨. 0이면 이모티콘을 쓰지 않는 사이트다.
+	StickerMinLevel     int `json:"stickerMinLevel"`
+	StickerPrice        int `json:"stickerPrice"`
+	StickerCreatorPoint int `json:"stickerCreatorPoint"`
+	// 묻힌 글을 첫 화면에 다시 소개할 수 있는 레벨. 0이면 관리자만 할 수 있다.
+	SpotlightMinLevel int `json:"spotlightMinLevel"`
 }
 
 // 정책 저장 요청. 신규 회원 제한과 문의처는 나중에 추가됐으므로, 값을 보내지 않는 이전 관리 화면이
@@ -57,4 +63,8 @@ type CommunityPolicyParam struct {
 	DealRewardPoint       *int    `json:"dealRewardPoint"`
 	DealReportCount       *int    `json:"dealReportCount"`
 	DealReportPoint       *int    `json:"dealReportPoint"`
+	StickerMinLevel       *int    `json:"stickerMinLevel"`
+	StickerPrice          *int    `json:"stickerPrice"`
+	StickerCreatorPoint   *int    `json:"stickerCreatorPoint"`
+	SpotlightMinLevel     *int    `json:"spotlightMinLevel"`
 }

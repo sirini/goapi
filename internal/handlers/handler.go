@@ -17,6 +17,7 @@ type Handler struct {
 	Chat            ChatHandler
 	Comment         CommentHandler
 	Editor          EditorHandler
+	FollowUp        FollowUpHandler
 	Home            HomeHandler
 	Deal            DealHandler
 	Item            ItemHandler
@@ -27,6 +28,7 @@ type Handler struct {
 	Push            PushHandler
 	Reward          RewardHandler
 	Status          StatusHandler
+	Sticker         StickerHandler
 	Trade           TradeHandler
 	User            UserHandler
 	UserMemo        UserMemoHandler
@@ -45,6 +47,7 @@ func NewHandler(s *services.Service, db *sql.DB) *Handler {
 		Chat:            NewNuboChatHandler(s),
 		Comment:         NewNuboCommentHandler(s),
 		Editor:          NewNuboEditorHandler(s),
+		FollowUp:        NewNuboFollowUpHandler(s),
 		Home:            NewNuboHomeHandler(s),
 		Deal:            NewNuboDealHandler(s),
 		Item:            NewNuboItemHandler(s),
@@ -55,6 +58,7 @@ func NewHandler(s *services.Service, db *sql.DB) *Handler {
 		Push:            NewNuboPushHandler(s),
 		Reward:          NewNuboRewardHandler(s),
 		Status:          NewNuboStatusHandler(db),
+		Sticker:         NewNuboStickerHandler(s),
 		Trade:           NewNuboTradeHandler(s),
 		User:            NewNuboUserHandler(s),
 		UserMemo:        NewNuboUserMemoHandler(s),

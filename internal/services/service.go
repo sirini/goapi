@@ -21,6 +21,7 @@ type Service struct {
 	Blog       BlogService
 	Chat       ChatService
 	Comment    CommentService
+	FollowUp   FollowUpService
 	Home       HomeService
 	Deal       DealService
 	Item       ItemService
@@ -30,6 +31,7 @@ type Service struct {
 	Policy     PolicyService
 	Push       PushService
 	Reward     RewardService
+	Sticker    StickerService
 	Trade      TradeService
 	User       UserService
 	UserMemo   UserMemoService
@@ -94,6 +96,7 @@ func NewService(repos *repositories.Repository) *Service {
 		Blog:       NewNuboBlogService(repos),
 		Chat:       chat,
 		Comment:    comment,
+		FollowUp:   NewNuboFollowUpService(repos, home, policy, notifications),
 		Home:       home,
 		Deal:       deal,
 		Item:       NewNuboItemService(repos, home, policy),
@@ -103,6 +106,7 @@ func NewService(repos *repositories.Repository) *Service {
 		Policy:     policy,
 		Push:       NewNuboPushService(repos.Push),
 		Reward:     reward,
+		Sticker:    NewNuboStickerService(repos, policy, notifications),
 		Trade:      trade,
 		User:       user,
 		UserMemo:   NewNuboUserMemoService(repos),

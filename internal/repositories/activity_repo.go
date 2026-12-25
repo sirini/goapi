@@ -92,6 +92,10 @@ func grantPointTx(tx *sql.Tx, param models.UpdatePointParam) error {
 	if param.Point < 1 {
 		return nil
 	}
+	return changePointTx(tx, param)
+}
+
+func changePointTx(tx *sql.Tx, param models.UpdatePointParam) error {
 	if param.BoardUid < 1 {
 		if err := tx.QueryRow(withPrefix("SELECT uid FROM {p}board ORDER BY uid LIMIT 1")).Scan(&param.BoardUid); err != nil {
 			return err

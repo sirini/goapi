@@ -25,5 +25,11 @@ func RegisterBoardRouters(api fiber.Router, h *handlers.Handler) {
 	protected.Patch("/like", h.Board.LikePostHandler)
 	protected.Patch("/reaction", h.Board.SetReactionHandler)
 	protected.Post("/move/apply", h.Board.MovePostHandler)
+	if h.FollowUp != nil {
+		protected.Get("/followup", h.FollowUp.FollowUpStateHandler)
+		protected.Get("/reminder/list", h.FollowUp.ReminderListHandler)
+		protected.Put("/reminder", h.FollowUp.ReminderSaveHandler)
+		protected.Put("/spotlight", h.FollowUp.SpotlightSaveHandler)
+	}
 	protected.Delete("/remove/post", h.Board.RemovePostHandler)
 }

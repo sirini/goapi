@@ -147,7 +147,7 @@ func (h *NuboCommentHandler) ReplyCommentHandler(c fiber.Ctx) error {
 	param.UserUid = uint(actionUserUid)
 	param.Content = utils.Sanitize(param.Content)
 
-	if len(param.Content) < 10 {
+	if len(param.Content) < 10 && param.StickerUid == 0 {
 		return utils.Err(c, "content is too short", models.CODE_INVALID_PARAMETER)
 	}
 
@@ -169,7 +169,7 @@ func (h *NuboCommentHandler) WriteCommentHandler(c fiber.Ctx) error {
 	param.UserUid = uint(actionUserUid)
 	param.Content = utils.Sanitize(param.Content)
 
-	if len(param.Content) < 10 {
+	if len(param.Content) < 10 && param.StickerUid == 0 {
 		return utils.Err(c, "content is too short", models.CODE_INVALID_PARAMETER)
 	}
 

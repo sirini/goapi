@@ -61,6 +61,9 @@ func (r *NuboModerationRepository) FindReportTarget(targetType models.ReportTarg
 	case models.REPORT_TARGET_CHAT:
 		err = r.db.QueryRow(fmt.Sprintf(`SELECT from_uid, to_uid, message FROM %schat WHERE uid = ?`, prefix), targetUid).
 			Scan(&info.OwnerUid, &info.ReceiverUid, &info.Content)
+	case models.REPORT_TARGET_STICKER:
+		err = r.db.QueryRow(fmt.Sprintf(`SELECT user_uid, CONCAT(name, '\n', description) FROM %ssticker_pack WHERE uid = ? AND status = ?`, prefix),
+			targetUid, models.STICKER_APPROVED).Scan(&info.OwnerUid, &info.Content)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return info, nil

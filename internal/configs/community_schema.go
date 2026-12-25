@@ -181,6 +181,60 @@ var communityTables = []struct {
 	PRIMARY KEY (user_uid),
 	FOREIGN KEY (user_uid) REFERENCES {p}user(uid)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 회원이 만든 댓글 이모티콘 묶음. 관리자가 승인해야 다른 회원에게 보인다.
+	{"sticker_pack", `CREATE TABLE IF NOT EXISTS {p}sticker_pack (
+	uid INT UNSIGNED NOT NULL auto_increment,
+	user_uid INT UNSIGNED NOT NULL,
+	name VARCHAR(100) NOT NULL DEFAULT '',
+	description VARCHAR(600) NOT NULL DEFAULT '',
+	status TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	reason VARCHAR(600) NOT NULL DEFAULT '',
+	reviewer_uid INT UNSIGNED NOT NULL DEFAULT 0,
+	reviewed BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (uid),
+	KEY idx_sticker_pack_status (status, uid),
+	KEY idx_sticker_pack_user (user_uid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	{"sticker", `CREATE TABLE IF NOT EXISTS {p}sticker (
+	uid INT UNSIGNED NOT NULL auto_increment,
+	pack_uid INT UNSIGNED NOT NULL,
+	path VARCHAR(300) NOT NULL DEFAULT '',
+	PRIMARY KEY (uid),
+	KEY idx_sticker_pack (pack_uid, uid),
+	FOREIGN KEY (pack_uid) REFERENCES {p}sticker_pack(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	{"sticker_owner", `CREATE TABLE IF NOT EXISTS {p}sticker_owner (
+	user_uid INT UNSIGNED NOT NULL,
+	pack_uid INT UNSIGNED NOT NULL,
+	paid INT UNSIGNED NOT NULL DEFAULT 0,
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (user_uid, pack_uid),
+	KEY idx_sticker_owner_pack (pack_uid),
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid),
+	FOREIGN KEY (pack_uid) REFERENCES {p}sticker_pack(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	{"post_reminder", `CREATE TABLE IF NOT EXISTS {p}post_reminder (
+	user_uid INT UNSIGNED NOT NULL,
+	post_uid INT UNSIGNED NOT NULL,
+	remind_at BIGINT UNSIGNED NOT NULL,
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (user_uid, post_uid),
+	KEY idx_post_reminder_due (remind_at),
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid),
+	FOREIGN KEY (post_uid) REFERENCES {p}post(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 첫 화면에 다시 소개한 글. 소개가 끝난 뒤에도 남겨 같은 글이 되풀이되지 않게 한다.
+	{"post_spotlight", `CREATE TABLE IF NOT EXISTS {p}post_spotlight (
+	post_uid INT UNSIGNED NOT NULL,
+	user_uid INT UNSIGNED NOT NULL,
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	ends BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (post_uid),
+	KEY idx_post_spotlight_ends (ends),
+	KEY idx_post_spotlight_user (user_uid, created),
+	FOREIGN KEY (post_uid) REFERENCES {p}post(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
 	// 탈퇴한 회원의 신원·거래·제재 기록. 만료 없이 보관하며 최고 관리자만 보고 지울 수 있다.
 	{"withdrawn_member", `CREATE TABLE IF NOT EXISTS {p}withdrawn_member (
 	uid INT UNSIGNED NOT NULL auto_increment,

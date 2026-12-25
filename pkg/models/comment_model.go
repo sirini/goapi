@@ -75,4 +75,6 @@ type CommentWriteParam struct {
 	PostUid  uint   `json:"postUid"`
 	UserUid  uint   `json:"userUid"`
 	Content  string `json:"content"`
+	// 함께 붙일 이모티콘. 내가 받은 묶음의 것만 쓸 수 있고, 있으면 글자가 없어도 된다.
+	StickerUid uint `json:"stickerUid"`
 }

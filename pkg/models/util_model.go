@@ -8,6 +8,7 @@ const (
 	UPLOAD_ATTACH  UploadCategory = "attachments"
 	UPLOAD_IMAGE   UploadCategory = "images"
 	UPLOAD_PROFILE UploadCategory = "profile"
+	UPLOAD_STICKER UploadCategory = "stickers"
 	UPLOAD_TEMP    UploadCategory = "temp"
 	UPLOAD_THUMB   UploadCategory = "thumbnails"
 )

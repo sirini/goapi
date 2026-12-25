@@ -85,6 +85,8 @@ const (
 	POINT_ACTION_MISSION
 	POINT_ACTION_DEAL_POPULAR
 	POINT_ACTION_DEAL_REPORT
+	POINT_ACTION_STICKER
+	POINT_ACTION_STICKER_SALE
 )
 
 // 포인트 변경 액션 이름 반환
@@ -112,6 +114,10 @@ func (pa PointAction) String() string {
 		return "deal_popular"
 	case POINT_ACTION_DEAL_REPORT:
 		return "deal_report"
+	case POINT_ACTION_STICKER:
+		return "sticker"
+	case POINT_ACTION_STICKER_SALE:
+		return "sticker_sale"
 	default:
 		return "view"
 	}
@@ -119,7 +125,8 @@ func (pa PointAction) String() string {
 
 // 특정 게시판이 아니라 사이트 전체에서 받은 포인트인지 확인한다.
 func (pa PointAction) IsSiteWide() bool {
-	return pa == POINT_ACTION_CHECKIN || pa == POINT_ACTION_STREAK || pa == POINT_ACTION_MISSION
+	return pa == POINT_ACTION_CHECKIN || pa == POINT_ACTION_STREAK || pa == POINT_ACTION_MISSION ||
+		pa == POINT_ACTION_STICKER || pa == POINT_ACTION_STICKER_SALE
 }
 
 // 포인트 변경 파라미터 정의

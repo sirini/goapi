@@ -155,6 +155,11 @@ func (r *NuboUserRepository) DeleteAccount(userUid uint) ([]string, error) {
 		{fmt.Sprintf("DELETE FROM %sdeal_report WHERE user_uid = ? OR post_uid IN (%s)", configs.Env.Prefix, postIDs), []any{userUid, userUid}},
 		{fmt.Sprintf("DELETE FROM %sdeal WHERE post_uid IN (%s)", configs.Env.Prefix, postIDs), []any{userUid}},
 		{fmt.Sprintf("UPDATE %sitem SET requested_by = 0 WHERE requested_by = ?", configs.Env.Prefix), []any{userUid}},
+		{fmt.Sprintf("DELETE FROM %spost_reminder WHERE post_uid IN (%s)", configs.Env.Prefix, postIDs), []any{userUid}},
+		{fmt.Sprintf("DELETE FROM %spost_spotlight WHERE post_uid IN (%s)", configs.Env.Prefix, postIDs), []any{userUid}},
+		// 다른 회원이 이미 받은 이모티콘은 만든 사람 표시만 지우고 남긴다.
+		{fmt.Sprintf("DELETE FROM %ssticker_pack WHERE user_uid = ? AND status <> ?", configs.Env.Prefix), []any{userUid, models.STICKER_APPROVED}},
+		{fmt.Sprintf("UPDATE %ssticker_pack SET user_uid = 0 WHERE user_uid = ?", configs.Env.Prefix), []any{userUid}},
 		{fmt.Sprintf("DELETE FROM %strade WHERE post_uid IN (%s)", configs.Env.Prefix, postIDs), []any{userUid}},
 		{fmt.Sprintf("DELETE FROM %scomment_like WHERE user_uid = ? OR comment_uid IN (%s)", configs.Env.Prefix, commentIDs), []any{userUid, userUid, userUid}},
 		{fmt.Sprintf("DELETE FROM %snotification WHERE to_uid = ? OR from_uid = ? OR post_uid IN (%s)", configs.Env.Prefix, postIDs), []any{userUid, userUid, userUid}},
@@ -183,7 +188,7 @@ func (r *NuboUserRepository) DeleteAccount(userUid uint) ([]string, error) {
 		}
 	}
 	for _, table := range []string{"push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce",
-		"trade_watch", "user_sanction", "keyword_alert", "reward_grant", "user_attendance"} {
+		"trade_watch", "user_sanction", "keyword_alert", "reward_grant", "user_attendance", "sticker_owner", "post_reminder", "post_spotlight"} {
 		query := fmt.Sprintf("DELETE FROM %s%s WHERE user_uid = ?", configs.Env.Prefix, table)
 		if _, err := tx.Exec(query, userUid); err != nil {
 			return nil, err
@@ -205,9 +210,10 @@ func collectAccountFilePaths(tx *sql.Tx, userUid uint) ([]string, error) {
 	query := fmt.Sprintf(`SELECT f.path, COALESCE(ft.path, ''), COALESCE(ft.full_path, '')
 		FROM %sfile f JOIN %spost p ON p.uid = f.post_uid
 		LEFT JOIN %sfile_thumbnail ft ON ft.file_uid = f.uid WHERE p.user_uid = ?
-		UNION ALL SELECT path, '', '' FROM %simage WHERE user_uid = ?`,
-		configs.Env.Prefix, configs.Env.Prefix, configs.Env.Prefix, configs.Env.Prefix)
-	rows, err := tx.Query(query, userUid, userUid)
+		UNION ALL SELECT path, '', '' FROM %simage WHERE user_uid = ?
+		UNION ALL SELECT s.path, '', '' FROM %ssticker s JOIN %ssticker_pack sp ON sp.uid = s.pack_uid WHERE sp.user_uid = ? AND sp.status <> ?`,
+		configs.Env.Prefix, configs.Env.Prefix, configs.Env.Prefix, configs.Env.Prefix, configs.Env.Prefix, configs.Env.Prefix)
+	rows, err := tx.Query(query, userUid, userUid, userUid, models.STICKER_APPROVED)
 	if err != nil {
 		return nil, err
 	}
