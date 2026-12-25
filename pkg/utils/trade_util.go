@@ -77,3 +77,58 @@ func CheckTradeParams(c fiber.Ctx) (models.TradeCommonItem, error) {
 	}
 	return result, nil
 }
+
+// 거래 목록 필터를 읽는다. 보내지 않았거나 빈 항목은 조건으로 쓰지 않는다.
+func CheckTradeFilter(c fiber.Ctx) (*models.TradeFilter, error) {
+	filter := models.TradeFilter{Location: Escape(CutString(strings.TrimSpace(c.Query("location")), 100)), Sort: models.TradeSort(c.Query("sort"))}
+	number := func(name string, bits int) (*uint64, error) {
+		raw := c.Query(name)
+		if raw == "" {
+			return nil, nil
+		}
+		value, err := strconv.ParseUint(raw, 10, bits)
+		if err != nil {
+			return nil, fmt.Errorf("invalid %s", name)
+		}
+		return &value, nil
+	}
+	var err error
+	if filter.MinPrice, err = number("minPrice", 63); err != nil {
+		return nil, err
+	}
+	if filter.MaxPrice, err = number("maxPrice", 63); err != nil {
+		return nil, err
+	}
+	status, err := number("status", 8)
+	if err != nil {
+		return nil, err
+	}
+	if status != nil {
+		value := models.TradeStatus(*status)
+		filter.Status = &value
+	}
+	condition, err := number("condition", 8)
+	if err != nil {
+		return nil, err
+	}
+	if condition != nil {
+		value := models.TradeProductCondition(*condition)
+		filter.Condition = &value
+	}
+	shipping, err := number("shipping", 8)
+	if err != nil {
+		return nil, err
+	}
+	if shipping != nil {
+		value := models.TradeShippingType(*shipping)
+		filter.Shipping = &value
+	}
+	filter.OpenOnly, _ = strconv.ParseBool(c.Query("open"))
+	if filter.Sort != models.TRADE_SORT_LATEST && filter.Sort != models.TRADE_SORT_PRICE_ASC && filter.Sort != models.TRADE_SORT_PRICE_DESC {
+		return nil, fmt.Errorf("invalid sort")
+	}
+	if !filter.Active() {
+		return nil, nil
+	}
+	return &filter, nil
+}

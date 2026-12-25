@@ -13,6 +13,20 @@ import (
 )
 
 type TradeRepository interface {
+	FindContract(column string, uid uint) (models.TradeContract, error)
+	FindContractReviews(contractUid uint) ([]models.TradeReview, error)
+	FindContractsByUser(userUid uint, limit uint) ([]models.TradeContract, error)
+	FindPartners(postUid uint, sellerUid uint, limit uint) ([]models.TradePartner, error)
+	FindWatchedPosts(viewer models.ContentViewer, limit uint) ([]models.HomePostItem, error)
+	FindWatchers(postUid uint, limit uint) ([]uint, error)
+	FinishContract(contract models.TradeContract, confirmed bool) error
+	GetContractPost(postUid uint) (title string, boardId string, err error)
+	GetReputation(userUid uint, now uint64, limit uint) (models.TradeReputation, error)
+	GetSeller(postUid uint) (uint, error)
+	GetWatch(postUid uint, userUid uint) (models.TradeWatchState, error)
+	InsertContract(postUid uint, sellerUid uint, buyerUid uint) error
+	InsertReview(contract models.TradeContract, param models.TradeReviewParam) error
+	SetWatch(postUid uint, userUid uint, watching bool) error
 	GetTradeItem(postUid uint) (models.TradeResult, error)
 	GetTradeItems(postUids []uint) (map[uint]models.TradeResult, error)
 	InsertTradePost(param models.TradeWriteParam, point models.UpdatePointParam) (uint, error)
@@ -82,6 +96,9 @@ func (r *NuboTradeRepository) InsertTradePost(param models.TradeWriteParam, poin
 		param.ProductCondition, param.Location, param.ShippingType, models.TRADE_AVAILABLE); err != nil {
 		return models.FAILED, err
 	}
+	if err := savePostItemsTx(tx, uint(postUid), param.UserUid, param.ItemUids); err != nil {
+		return models.FAILED, err
+	}
 	if err := tx.Commit(); err != nil {
 		return models.FAILED, err
 	}
@@ -116,6 +133,9 @@ func (r *NuboTradeRepository) UpdateTradePost(param models.TradeModifyParam) err
 		configs.Env.Prefix, models.TABLE_TRADE)
 	if _, err := tx.Exec(tradeQuery, param.Brand, param.Price, param.PriceType, param.Currency,
 		param.ProductCondition, param.Location, param.ShippingType, tradeUid); err != nil {
+		return err
+	}
+	if err := savePostItemsTx(tx, param.PostUid, param.UserUid, param.ItemUids); err != nil {
 		return err
 	}
 	return tx.Commit()

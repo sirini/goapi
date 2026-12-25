@@ -78,7 +78,18 @@ func CheckWriteParams(c fiber.Ctx) (models.EditorWriteParam, error) {
 		}
 	}
 
+	deal, err := checkDealParams(c, form.Value)
+	if err != nil {
+		return result, err
+	}
+	itemUids, err := checkItemUids(c, form.Value)
+	if err != nil {
+		return result, err
+	}
+
 	result = models.EditorWriteParam{
+		Deal:        deal,
+		ItemUids:    itemUids,
 		Context:     c,
 		BoardUid:    uint(boardUid),
 		UserUid:     uint(actionUserUid),

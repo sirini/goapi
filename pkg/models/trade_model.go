@@ -94,7 +94,10 @@ type TradeListResult struct {
 
 type TradeViewResult struct {
 	BoardViewResult
-	Trade TradeResult `json:"trade"`
+	Trade    TradeResult        `json:"trade"`
+	Watch    TradeWatchState    `json:"watch"`
+	Seller   TradeReputation    `json:"seller"`
+	Contract *TradeContractView `json:"contract,omitempty"`
 }
 
 type TradeLoadPostResult struct {
@@ -104,4 +107,122 @@ type TradeLoadPostResult struct {
 
 type TradeWriteResult struct {
 	PostUid uint `json:"postUid"`
+}
+
+type TradeSort string
+
+const (
+	TRADE_SORT_LATEST     TradeSort = ""
+	TRADE_SORT_PRICE_ASC  TradeSort = "priceAsc"
+	TRADE_SORT_PRICE_DESC TradeSort = "priceDesc"
+)
+
+// 거래 목록 필터. nil인 항목은 조건으로 쓰지 않는다.
+type TradeFilter struct {
+	Status    *TradeStatus
+	OpenOnly  bool
+	MinPrice  *uint64
+	MaxPrice  *uint64
+	Condition *TradeProductCondition
+	Shipping  *TradeShippingType
+	Location  string
+	Sort      TradeSort
+}
+
+func (f *TradeFilter) Active() bool {
+	return f != nil && (f.Status != nil || f.OpenOnly || f.MinPrice != nil || f.MaxPrice != nil ||
+		f.Condition != nil || f.Shipping != nil || f.Location != "" || f.Sort != TRADE_SORT_LATEST)
+}
+
+type TradeWatchState struct {
+	Count uint `json:"count"`
+	Mine  bool `json:"mine"`
+}
+
+type TradePostParam struct {
+	BoardUid uint `json:"boardUid"`
+	PostUid  uint `json:"postUid"`
+	UserUid  uint `json:"-"`
+}
+
+type TradeWatchParam struct {
+	TradePostParam
+	Watching bool `json:"watching"`
+}
+
+type TradeContractStatus uint8
+
+const (
+	TRADE_CONTRACT_REQUESTED TradeContractStatus = iota
+	TRADE_CONTRACT_CONFIRMED
+)
+
+// 판매자가 지정하고 구매자가 확인하는 거래 기록. 대금 보관이나 이행 보증이 아니다.
+type TradeContract struct {
+	Uid       uint                `json:"uid"`
+	PostUid   uint                `json:"postUid"`
+	SellerUid uint                `json:"sellerUid"`
+	BuyerUid  uint                `json:"buyerUid"`
+	Status    TradeContractStatus `json:"status"`
+	Created   uint64              `json:"created"`
+	Confirmed uint64              `json:"confirmed"`
+}
+
+type TradeReview struct {
+	Uid     uint        `json:"uid"`
+	Rating  uint8       `json:"rating"`
+	Content string      `json:"content"`
+	Created uint64      `json:"created"`
+	Writer  BoardWriter `json:"writer"`
+	// 후기를 쓴 사람이 그 거래의 판매자였는지
+	FromSeller bool `json:"fromSeller"`
+}
+
+// 거래 당사자에게만 보여주는 진행 상태
+type TradeContractView struct {
+	TradeContract
+	Partner        BoardWriter  `json:"partner"`
+	Title          string       `json:"title"`
+	BoardId        string       `json:"boardId"`
+	ReviewDeadline uint64       `json:"reviewDeadline"`
+	CanReview      bool         `json:"canReview"`
+	MyReview       *TradeReview `json:"myReview"`
+	// 서로 후기를 썼거나 작성 기한이 지난 뒤에만 채운다.
+	PartnerReview *TradeReview `json:"partnerReview"`
+}
+
+type TradePartner struct {
+	User      BoardWriter `json:"user"`
+	LastChat  uint64      `json:"lastChat"`
+	AskedHere bool        `json:"askedHere"`
+}
+
+type TradeContractParam struct {
+	TradePostParam
+	BuyerUid uint `json:"buyerUid"`
+}
+
+type TradeContractReplyParam struct {
+	ContractUid uint `json:"contractUid"`
+	UserUid     uint `json:"-"`
+	Accept      bool `json:"accept"`
+}
+
+type TradeReviewParam struct {
+	ContractUid uint   `json:"contractUid"`
+	UserUid     uint   `json:"-"`
+	Rating      uint8  `json:"rating"`
+	Content     string `json:"content"`
+}
+
+// 공개된 거래 후기 요약. Ratings는 아쉬워요·좋아요·최고예요 순서의 개수다.
+type TradeReputation struct {
+	Completed uint          `json:"completed"`
+	Ratings   [3]uint       `json:"ratings"`
+	Reviews   []TradeReview `json:"reviews,omitempty"`
+}
+
+type TradeMineResult struct {
+	Contracts []TradeContractView `json:"contracts"`
+	Watching  []BoardHomePostItem `json:"watching"`
 }

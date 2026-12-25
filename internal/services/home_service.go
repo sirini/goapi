@@ -29,7 +29,6 @@ func (s *NuboHomeService) AddVisitorLog(userUid uint) {
 
 // 지정된 게시글 번호 이하의 최근글들 가져오기
 func (s *NuboHomeService) GetLatestPosts(param models.HomePostParam) ([]models.BoardHomePostItem, error) {
-	items := make([]models.BoardHomePostItem, 0)
 	posts := make([]models.HomePostItem, 0)
 	var err error
 	viewer := contentViewer(s.repos, param.UserUid)
@@ -53,15 +52,21 @@ func (s *NuboHomeService) GetLatestPosts(param models.HomePostParam) ([]models.B
 	if err != nil {
 		return nil, err
 	}
-	if len(posts) == 0 {
-		return items, nil
-	}
+	return s.enrichPosts(posts, viewer), nil
+}
 
+// 글에 작성자·리액션·댓글 수와 거래·구매 정보를 붙인다.
+func (s *NuboHomeService) enrichPosts(posts []models.HomePostItem, viewer models.ContentViewer) []models.BoardHomePostItem {
+	items := make([]models.BoardHomePostItem, 0, len(posts))
+	if len(posts) == 0 {
+		return items
+	}
 	// 배치 조회를 지원하는 실제 DB 저장소에서는 N+1 쿼리를 6개의 병렬 IN 쿼리로 축소한다.
 	if batcher, ok := s.repos.Home.(repositories.HomeBatchEnricher); ok {
-		return s.enrichLatestPostsBatched(batcher, posts, viewer), nil
+		return s.enrichLatestPostsBatched(batcher, posts, viewer)
 	}
 
+	readable := make(map[uint]bool, len(posts))
 	for _, post := range posts {
 		settings := s.repos.Home.GetBoardBasicSettings(post.BoardUid)
 		if len(settings.Id) < 2 {
@@ -73,6 +78,7 @@ func (s *NuboHomeService) GetLatestPosts(param models.HomePostParam) ([]models.B
 		item.Title = post.Title
 		if canReadHomeBody(settings, post, viewer) {
 			item.Content = post.Content
+			readable[post.Uid] = true
 		}
 		item.Submitted = post.Submitted
 		item.Modified = post.Modified
@@ -86,7 +92,7 @@ func (s *NuboHomeService) GetLatestPosts(param models.HomePostParam) ([]models.B
 		item.Comment = s.repos.Board.GetCommentCount(post.Uid)
 		item.Writer = s.repos.Board.GetWriterInfo(post.UserUid)
 		item.Like = s.repos.Board.GetLikeCount(post.Uid)
-		item.Liked = s.repos.Board.CheckLikedPost(post.Uid, param.UserUid)
+		item.Liked = s.repos.Board.CheckLikedPost(post.Uid, viewer.UserUid)
 		items = append(items, item)
 	}
 
@@ -96,7 +102,7 @@ func (s *NuboHomeService) GetLatestPosts(param models.HomePostParam) ([]models.B
 		postUids = append(postUids, item.Uid)
 		userUids = append(userUids, item.Writer.UserUid)
 	}
-	if summaries, err := s.repos.Board.GetPostReactionSummaries(postUids, param.UserUid); err == nil {
+	if summaries, err := s.repos.Board.GetPostReactionSummaries(postUids, viewer.UserUid); err == nil {
 		for i := range items {
 			state := summaries[items[i].Uid]
 			items[i].Reactions = state.Reactions
@@ -107,7 +113,8 @@ func (s *NuboHomeService) GetLatestPosts(param models.HomePostParam) ([]models.B
 	for i := range items {
 		items[i].Writer.Badges = badges[items[i].Writer.UserUid]
 	}
-	return items, nil
+	attachPurchaseInfo(s.repos, items, readable)
+	return items
 }
 
 // 본문 보기 레벨이 부족하거나 포인트가 필요한 게시판의 본문은 작성자 본인에게만 전달한다.
@@ -177,6 +184,7 @@ func (s *NuboHomeService) enrichLatestPostsBatched(
 	wg.Wait()
 
 	items := make([]models.BoardHomePostItem, 0, len(posts))
+	readable := make(map[uint]bool, len(posts))
 	for _, post := range posts {
 		settings, ok := boardMap[post.BoardUid]
 		if !ok || len(settings.Id) < 2 {
@@ -191,6 +199,7 @@ func (s *NuboHomeService) enrichLatestPostsBatched(
 		item.Title = post.Title
 		if canReadHomeBody(settings, post, viewer) {
 			item.Content = post.Content
+			readable[post.Uid] = true
 		}
 		item.Submitted = post.Submitted
 		item.Modified = post.Modified
@@ -209,6 +218,7 @@ func (s *NuboHomeService) enrichLatestPostsBatched(
 		item.Liked = state.MyReaction != nil && *state.MyReaction == models.REACTIONS.LIKE
 		items = append(items, item)
 	}
+	attachPurchaseInfo(s.repos, items, readable)
 	return items
 }
 

@@ -79,11 +79,16 @@ func notificationBody(name string, notificationType models.Noti) string {
 		name = "누군가"
 	}
 	action := map[models.Noti]string{
-		models.NOTI_LIKE_POST:     "내 사진을 좋아합니다",
-		models.NOTI_LIKE_COMMENT:  "내 댓글을 좋아합니다",
-		models.NOTI_LEAVE_COMMENT: "내 사진에 댓글을 남겼습니다",
-		models.NOTI_REPLY_COMMENT: "내 댓글에 답글을 남겼습니다",
-		models.NOTI_CHAT_MESSAGE:  "나에게 메시지를 보냈습니다",
+		models.NOTI_LIKE_POST:       "내 사진을 좋아합니다",
+		models.NOTI_LIKE_COMMENT:    "내 댓글을 좋아합니다",
+		models.NOTI_LEAVE_COMMENT:   "내 사진에 댓글을 남겼습니다",
+		models.NOTI_REPLY_COMMENT:   "내 댓글에 답글을 남겼습니다",
+		models.NOTI_CHAT_MESSAGE:    "나에게 메시지를 보냈습니다",
+		models.NOTI_TRADE_PRICE:     "관심 거래의 가격을 바꿨습니다",
+		models.NOTI_TRADE_STATUS:    "관심 거래의 상태를 바꿨습니다",
+		models.NOTI_TRADE_REQUEST:   "거래 확인을 요청했습니다",
+		models.NOTI_TRADE_CONFIRMED: "거래를 확인했습니다",
+		models.NOTI_TRADE_REVIEW:    "거래 후기를 남겼습니다",
 	}[notificationType]
 	if action == "" {
 		action = "새로운 활동을 남겼습니다"

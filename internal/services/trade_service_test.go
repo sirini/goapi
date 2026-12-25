@@ -32,6 +32,16 @@ func (r *statusTradeRepo) UpdateStatus(uint, models.TradeStatus) error {
 	return nil
 }
 
+func (r *statusTradeRepo) FindContract(string, uint) (models.TradeContract, error) {
+	return models.TradeContract{}, repositories.ErrTradeContractNotFound
+}
+
+func (r *statusTradeRepo) GetTradeItem(uint) (models.TradeResult, error) {
+	return models.TradeResult{}, nil
+}
+
+func (r *statusTradeRepo) FindWatchers(uint, uint) ([]uint, error) { return nil, nil }
+
 func TestHasProductImage(t *testing.T) {
 	if !hasProductImage(`<p><img src="/upload/item.webp"></p>`, nil) {
 		t.Fatal("inline product image was not detected")

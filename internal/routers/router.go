@@ -21,4 +21,5 @@ func RegisterRouters(api fiber.Router, h *handlers.Handler) {
 	RegisterHomeRouters(api, h)
 	RegisterPushRouters(api, h)
 	RegisterTradeRouters(api, h)
+	RegisterItemRouters(api, h)
 }

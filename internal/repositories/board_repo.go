@@ -483,14 +483,24 @@ func (r *NuboBoardRepository) GetNoticePosts(boardUid uint, actionUserUid uint) 
 // 검색 조건에 따른 총 게시글 수 반환
 func (r *NuboBoardRepository) GetTotalCount(param models.BoardListParam) uint {
 	var count uint
+	conditions, args, ok := r.listConditions(param)
+	if !ok {
+		return 0
+	}
+	query := fmt.Sprintf("SELECT COUNT(*) FROM %s%s AS p WHERE %s",
+		configs.Env.Prefix, models.TABLE_POST, conditions)
+	if err := r.db.QueryRow(query, args...).Scan(&count); err != nil {
+		return 0
+	}
+	return count
+}
+
+// 목록과 총 개수가 같은 조건을 쓰도록 WHERE 절을 만든다. 결과가 있을 수 없는 검색이면 false를 돌려준다.
+func (r *NuboBoardRepository) listConditions(param models.BoardListParam) (string, []any, bool) {
 	prefix := configs.Env.Prefix
-
-	whereClauses := []string{"p.board_uid = ?"}
-	args := []any{param.BoardUid}
-
 	statusClause, statusArgs := searchableStatus(param, "p.")
-	whereClauses = append(whereClauses, statusClause)
-	args = append(args, statusArgs...)
+	whereClauses := []string{"p.board_uid = ?", statusClause}
+	args := append([]any{param.BoardUid}, statusArgs...)
 
 	if len(param.Keyword) > 0 {
 		switch param.Option {
@@ -504,7 +514,7 @@ func (r *NuboBoardRepository) GetTotalCount(param models.BoardListParam) uint {
 		case models.SEARCH_TAG:
 			tagUidStr, _ := r.GetTagUids(param.Keyword)
 			if tagUidStr == "" {
-				return 0
+				return "", nil, false
 			}
 			whereClauses = append(whereClauses, fmt.Sprintf(`EXISTS (
 				SELECT 1 FROM %s%s AS ph
@@ -525,26 +535,61 @@ func (r *NuboBoardRepository) GetTotalCount(param models.BoardListParam) uint {
 			args = append(args, "%"+param.Keyword+"%")
 
 		default:
-			return 0
+			return "", nil, false
 		}
 	}
-
-	query := fmt.Sprintf("SELECT COUNT(*) FROM %s%s AS p WHERE %s",
-		prefix, models.TABLE_POST, strings.Join(whereClauses, " AND "))
-
-	err := r.db.QueryRow(query, args...).Scan(&count)
-	if err != nil {
-		return 0
+	if clause, tradeArgs := tradeConditions(param.Trade); clause != "" {
+		whereClauses = append(whereClauses, fmt.Sprintf(
+			"EXISTS (SELECT 1 FROM %s%s AS t WHERE t.post_uid = p.uid AND %s)", prefix, models.TABLE_TRADE, clause))
+		args = append(args, tradeArgs...)
 	}
-
-	return count
+	return strings.Join(whereClauses, " AND "), args, true
 }
+
+// 거래 목록 필터를 SQL 조건으로 바꾼다. 거래 방법은 택배와 직거래를 모두 받는 글도 함께 찾는다.
+func tradeConditions(filter *models.TradeFilter) (string, []any) {
+	if !filter.Active() {
+		return "", nil
+	}
+	clauses := make([]string, 0)
+	args := make([]any, 0)
+	add := func(clause string, values ...any) {
+		clauses = append(clauses, clause)
+		args = append(args, values...)
+	}
+	if filter.Status != nil {
+		add("t.status = ?", *filter.Status)
+	}
+	if filter.OpenOnly {
+		add("t.status IN (?, ?)", models.TRADE_AVAILABLE, models.TRADE_RESERVED)
+	}
+	if filter.MinPrice != nil {
+		add("t.price >= ?", *filter.MinPrice)
+	}
+	if filter.MaxPrice != nil {
+		add("t.price <= ?", *filter.MaxPrice)
+	}
+	if filter.Condition != nil {
+		add("t.product_condition = ?", *filter.Condition)
+	}
+	if filter.Shipping != nil {
+		add("t.shipping_type IN (?, ?)", *filter.Shipping, models.TRADE_SHIPPING_BOTH)
+	}
+	if filter.Location != "" {
+		add("t.location LIKE ?", "%"+likeEscaper.Replace(filter.Location)+"%")
+	}
+	return strings.Join(clauses, " AND "), args
+}
+
+var likeEscaper = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
 
 // 게시글 내용으로 검색할 때는 열람할 수 없는 비밀글을 제외한다.
 // 제목을 가리더라도 검색 결과 유무만으로 비밀글의 내용을 추측할 수 있기 때문이다.
 func searchableStatus(param models.BoardListParam, alias string) (string, []any) {
 	inspectsContent := len(param.Keyword) > 0 &&
 		param.Option != models.SEARCH_WRITER && param.Option != models.SEARCH_CATEGORY
+	// 거래 필터와 가격순 정렬도 결과 유무와 순서로 비밀글의 가격을 드러낼 수 있다.
+	inspectsContent = inspectsContent || param.Trade.Active()
 	if !inspectsContent || param.SearchAllSecrets {
 		return alias + "status IN (?, ?)", []any{models.CONTENT_NORMAL, models.CONTENT_SECRET}
 	}
@@ -569,8 +614,28 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 		statusAlias = "p2."
 	}
 	statusClause, statusArgs := searchableStatus(param, statusAlias)
+	order := "p.uid DESC"
 
-	if len(param.Keyword) > 0 {
+	if param.Trade.Active() {
+		conditions, conditionArgs, ok := r.listConditions(param)
+		if !ok {
+			return items, nil
+		}
+		sort := ""
+		switch param.Trade.Sort {
+		case models.TRADE_SORT_PRICE_ASC:
+			sort = "currency, price, "
+		case models.TRADE_SORT_PRICE_DESC:
+			sort = "currency, price DESC, "
+		}
+		order = strings.ReplaceAll(strings.ReplaceAll(sort, "currency", "sub.currency"), "price", "sub.price") + order
+		subQuery = fmt.Sprintf(`
+            SELECT p.uid, tr.currency, tr.price FROM %s%s AS p
+            JOIN %s%s AS tr ON tr.post_uid = p.uid
+            WHERE %s ORDER BY %sp.uid DESC LIMIT ? OFFSET ?`,
+			prefix, models.TABLE_POST, prefix, models.TABLE_TRADE, conditions, sort)
+		args = append(conditionArgs, normalLimit, offset)
+	} else if len(param.Keyword) > 0 {
 		switch param.Option {
 		case models.SEARCH_IMAGE_DESC:
 			subQuery = fmt.Sprintf(`
@@ -653,7 +718,7 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
         JOIN (%s) AS sub ON p.uid = sub.uid
         LEFT JOIN %s%s AS u ON p.user_uid = u.uid
         LEFT JOIN %s%s AS c ON p.category_uid = c.uid
-        ORDER BY p.uid DESC`,
+        ORDER BY %s`,
 		prefix, models.TABLE_FILE_THUMB,
 		prefix, models.TABLE_COMMENT,
 		prefix, models.TABLE_POST_LIKE,
@@ -664,6 +729,7 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 		subQuery,
 		prefix, models.TABLE_USER,
 		prefix, models.TABLE_BOARD_CAT,
+		order,
 	)
 
 	finalArgs := []any{models.CONTENT_REMOVED, param.UserUid, param.UserUid}

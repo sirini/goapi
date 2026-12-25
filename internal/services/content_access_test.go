@@ -85,6 +85,18 @@ func (listAccessTradeRepo) GetTradeItems(uids []uint) (map[uint]models.TradeResu
 	}
 	return items, nil
 }
+
+func (listAccessTradeRepo) GetWatch(uint, uint) (models.TradeWatchState, error) {
+	return models.TradeWatchState{}, nil
+}
+
+func (listAccessTradeRepo) GetReputation(uint, uint64, uint) (models.TradeReputation, error) {
+	return models.TradeReputation{}, nil
+}
+
+func (listAccessTradeRepo) FindContract(string, uint) (models.TradeContract, error) {
+	return models.TradeContract{}, repositories.ErrTradeContractNotFound
+}
 func (listAccessTradeRepo) GetTradeItem(uid uint) (models.TradeResult, error) {
 	return models.TradeResult{Uid: uid, TradeCommonItem: models.TradeCommonItem{Price: 5000, Location: "서울"}}, nil
 }

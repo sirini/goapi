@@ -47,6 +47,8 @@ type BoardHomePostItem struct {
 	Id          string `json:"id"`
 	Type        Board  `json:"type"`
 	UseCategory bool   `json:"useCategory"`
+	// 거래 게시판의 글이고 열람자가 본문을 볼 수 있을 때만 채운다.
+	Trade *TradeResult `json:"trade,omitempty"`
 }
 
 // 최근 게시글들 최종 리턴 타입 및 게시판 정보 정의

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"errors"
 	"fmt"
 	"mime/multipart"
 	"path/filepath"
@@ -16,6 +17,13 @@ type TradeService interface {
 	GetView(param models.BoardViewParam) (models.TradeViewResult, error)
 	LoadPost(boardUid uint, postUid uint, userUid uint) (models.TradeLoadPostResult, error)
 	ModifyTradePost(param models.TradeModifyParam) error
+	GetMine(userUid uint) (models.TradeMineResult, error)
+	GetPartners(param models.TradePostParam) ([]models.TradePartner, error)
+	GetReputation(userUid uint) (models.TradeReputation, error)
+	ReplyContract(param models.TradeContractReplyParam) error
+	RequestContract(param models.TradeContractParam) error
+	SetWatch(param models.TradeWatchParam) (models.TradeWatchState, error)
+	WriteReview(param models.TradeReviewParam) error
 	UpdateTradeStatus(param models.TradeStatusParam) error
 	WriteTradePost(param models.TradeWriteParam) (models.TradeWriteResult, error)
 }
@@ -23,13 +31,14 @@ type TradeService interface {
 type NuboTradeService struct {
 	repos         *repositories.Repository
 	board         BoardService
+	home          *NuboHomeService
 	policy        PolicyService
 	reward        RewardService
 	notifications *notificationPublisher
 }
 
 func NewNuboTradeService(repos *repositories.Repository, board BoardService) *NuboTradeService {
-	return &NuboTradeService{repos: repos, board: board, notifications: newNotificationPublisher(repos, disabledPushSender{})}
+	return &NuboTradeService{repos: repos, board: board, home: NewNuboHomeService(repos), notifications: newNotificationPublisher(repos, disabledPushSender{})}
 }
 
 func (s *NuboTradeService) requireTradeBoard(boardUid uint) (models.BoardConfig, error) {
@@ -113,7 +122,7 @@ func (s *NuboTradeService) GetView(param models.BoardViewParam) (models.TradeVie
 	}
 	result.BoardViewResult = boardResult
 	result.Trade = trade
-	return result, nil
+	return result, s.attachTradeActivity(&result, param.UserUid)
 }
 
 func (s *NuboTradeService) LoadPost(boardUid uint, postUid uint, userUid uint) (models.TradeLoadPostResult, error) {
@@ -244,8 +253,15 @@ func (s *NuboTradeService) ModifyTradePost(param models.TradeModifyParam) error 
 	if param.IsNotice && !isAdmin {
 		param.IsNotice = false
 	}
+	previous, err := s.repos.Trade.GetTradeItem(param.PostUid)
+	if err != nil {
+		return err
+	}
 	if err := s.repos.Trade.UpdateTradePost(param); err != nil {
 		return err
+	}
+	if previous.Price != param.Price || previous.PriceType != param.PriceType || previous.Currency != param.Currency {
+		s.notifyWatchers(param.PostUid, param.UserUid, models.NOTI_TRADE_PRICE)
 	}
 	s.repos.BoardView.RemovePostTags(param.PostUid)
 	if err := s.board.SaveTags(param.BoardUid, param.PostUid, param.Tags); err != nil {
@@ -271,5 +287,23 @@ func (s *NuboTradeService) UpdateTradeStatus(param models.TradeStatusParam) erro
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("only the author or board administrator can change the transaction status")
 	}
-	return s.repos.Trade.UpdateStatus(param.PostUid, param.Status)
+	contract, err := s.repos.Trade.FindContract("post_uid", param.PostUid)
+	if err != nil && !errors.Is(err, repositories.ErrTradeContractNotFound) {
+		return err
+	}
+	if err == nil && contract.Status == models.TRADE_CONTRACT_CONFIRMED && param.Status != models.TRADE_SOLD {
+		return fmt.Errorf("a confirmed trade cannot be reopened")
+	}
+	previous, err := s.repos.Trade.GetTradeItem(param.PostUid)
+	if err != nil {
+		return err
+	}
+	if previous.Status == param.Status {
+		return nil
+	}
+	if err := s.repos.Trade.UpdateStatus(param.PostUid, param.Status); err != nil {
+		return err
+	}
+	s.notifyWatchers(param.PostUid, param.UserUid, models.NOTI_TRADE_STATUS)
+	return nil
 }

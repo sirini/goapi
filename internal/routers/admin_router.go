@@ -79,6 +79,15 @@ func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 		report.Post("/sanction", h.Moderation.CreateSanctionHandler)
 		report.Patch("/sanction/revoke", h.Moderation.RevokeSanctionHandler)
 	}
+	if h.Item != nil {
+		item := admin.Group("/item")
+		item.Get("/list", h.Item.AdminItemListHandler)
+		item.Post("/save", h.Item.ItemSaveHandler)
+		item.Post("/merge", h.Item.ItemMergeHandler)
+		item.Delete("/remove", h.Item.ItemRemoveHandler)
+		item.Post("/kind", h.Item.ItemKindSaveHandler)
+		item.Delete("/kind", h.Item.ItemKindRemoveHandler)
+	}
 
 	badge.Get("/definitions", h.Admin.BadgeDefinitionListHandler)
 	badge.Post("/definition", h.Admin.BadgeDefinitionCreateHandler)

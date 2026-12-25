@@ -13,7 +13,9 @@ type Repository struct {
 	BoardView     BoardViewRepository
 	Chat          ChatRepository
 	Comment       CommentRepository
+	Deal          DealRepository
 	Home          HomeRepository
+	Item          ItemRepository
 	MailCampaign  MailCampaignRepository
 	MailDelivery  MailDeliveryRepository
 	Moderation    ModerationRepository
@@ -40,7 +42,9 @@ func NewRepository(db *sql.DB) *Repository {
 		BoardView:     NewNuboBoardViewRepository(db, board),
 		Chat:          NewNuboChatRepository(db),
 		Comment:       NewNuboCommentRepository(db, board),
+		Deal:          NewNuboDealRepository(db),
 		Home:          NewNuboHomeRepository(db, board),
+		Item:          NewNuboItemRepository(db),
 		MailCampaign:  NewNuboMailCampaignRepository(db),
 		MailDelivery:  NewNuboMailDeliveryRepository(db),
 		Moderation:    NewNuboModerationRepository(db),

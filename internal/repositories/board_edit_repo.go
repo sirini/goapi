@@ -270,6 +270,12 @@ func (r *NuboBoardEditRepository) InsertPost(param models.EditorWriteParam, poin
 	if err != nil {
 		return models.FAILED, err
 	}
+	if err := saveDealTx(tx, uint(insertId), param.Deal); err != nil {
+		return models.FAILED, err
+	}
+	if err := savePostItemsTx(tx, uint(insertId), param.UserUid, param.ItemUids); err != nil {
+		return models.FAILED, err
+	}
 	if err := tx.Commit(); err != nil {
 		return models.FAILED, err
 	}
@@ -324,11 +330,16 @@ func (r *NuboBoardEditRepository) RemoveInsertedImage(imageUid uint, actionUserU
 
 // 기존 게시글 수정하기
 func (r *NuboBoardEditRepository) UpdatePost(param models.EditorModifyParam) error {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	query := fmt.Sprintf(`UPDATE %s%s SET category_uid = ?, title = ?, content = ?, modified = ?, status = ? 
 												WHERE uid = ? LIMIT 1`, configs.Env.Prefix, models.TABLE_POST)
 
 	status := utils.GetContentStatus(param.IsNotice, param.IsSecret)
-	_, err := r.db.Exec(
+	_, err = tx.Exec(
 		query,
 		param.CategoryUid,
 		param.Title,
@@ -337,7 +348,16 @@ func (r *NuboBoardEditRepository) UpdatePost(param models.EditorModifyParam) err
 		status,
 		param.PostUid,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	if err := saveDealTx(tx, param.PostUid, param.Deal); err != nil {
+		return err
+	}
+	if err := savePostItemsTx(tx, param.PostUid, param.UserUid, param.ItemUids); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // 기존 태그 사용 횟수 올리고 태그와 게시글 번호 연결하기

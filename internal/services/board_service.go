@@ -307,9 +307,13 @@ func (s *NuboBoardService) GetListItem(param models.BoardListParam) (models.Boar
 	}
 	param.SearchAllSecrets = isAdmin
 
-	notices, err := s.repos.Board.GetNoticePosts(param.BoardUid, param.UserUid)
-	if err != nil {
-		return result, err
+	// 거래 필터를 쓰면 조건에 맞는 글만 보여주도록 공지를 섞지 않는다.
+	notices := make([]models.BoardListItem, 0)
+	if !param.Trade.Active() {
+		var err error
+		if notices, err = s.repos.Board.GetNoticePosts(param.BoardUid, param.UserUid); err != nil {
+			return result, err
+		}
 	}
 
 	param.NoticeCount = uint(len(notices))
@@ -347,6 +351,9 @@ func (s *NuboBoardService) GetListItem(param models.BoardListParam) (models.Boar
 	protectListItems(notices, param.UserUid, isAdmin, canReadBody)
 	protectListItems(posts, param.UserUid, isAdmin, canReadBody)
 	s.attachFeaturedBadges(notices, posts)
+	if err := s.attachDeals(boardConfig.Type, param.UserUid, isAdmin, canReadBody, notices, posts); err != nil {
+		return result, err
+	}
 
 	return models.BoardListResult{
 		TotalPostCount: totalPostCount,
@@ -433,6 +440,16 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 	locked := !canReadSecret(post, param.UserUid, isAdmin)
 	if locked {
 		maskSecretPost(&result.Post)
+	} else {
+		if err := s.attachDeals(config.Type, param.UserUid, isAdmin, true, postItems); err != nil {
+			return result, err
+		}
+		result.Post.Deal = postItems[0].Deal
+		if s.repos.Item != nil {
+			if result.Items, err = s.repos.Item.GetPostItems(param.PostUid, param.UserUid); err != nil {
+				return result, err
+			}
+		}
 	}
 
 	var (
@@ -663,6 +680,16 @@ func (s *NuboBoardService) LoadPost(boardUid uint, postUid uint, userUid uint) (
 		return result, err
 	}
 	tags := s.repos.BoardView.GetTags(postUid)
+	postItems := []models.BoardListItem{post}
+	if err := s.attachDeals(s.repos.Board.GetBoardConfig(boardUid).Type, userUid, isAdmin, true, postItems); err != nil {
+		return result, err
+	}
+	post = postItems[0]
+	if s.repos.Item != nil {
+		if result.Items, err = s.repos.Item.GetPostItems(postUid, post.Writer.UserUid); err != nil {
+			return result, err
+		}
+	}
 
 	result.Post = post
 	result.Files = files
@@ -701,8 +728,12 @@ func (s *NuboBoardService) ModifyPost(param models.EditorModifyParam) error {
 	if !s.repos.BoardView.IsPostInBoard(param.PostUid, param.BoardUid) {
 		return fmt.Errorf("post does not belong to this board")
 	}
-	if s.repos.Board.GetBoardConfig(param.BoardUid).Type == models.BOARD_TRADE {
+	boardType := s.repos.Board.GetBoardConfig(param.BoardUid).Type
+	if boardType == models.BOARD_TRADE {
 		return fmt.Errorf("trade posts must be modified through the trade endpoint")
+	}
+	if boardType != models.BOARD_DEAL {
+		param.Deal = nil
 	}
 	isAdmin := s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid)
 	isAuthor := s.repos.BoardView.IsWriter(models.TABLE_POST, param.PostUid, param.UserUid)
@@ -715,7 +746,8 @@ func (s *NuboBoardService) ModifyPost(param models.EditorModifyParam) error {
 	}
 	if s.policy != nil {
 		userLv, _ := s.repos.User.GetUserLevelPoint(param.UserUid)
-		if err := s.policy.CheckPostModification(param.UserUid, userLv, param.Title, param.Content); err != nil {
+		title, content := submissionText(param.EditorWriteParam)
+		if err := s.policy.CheckPostModification(param.UserUid, userLv, title, content); err != nil {
 			return err
 		}
 	}
@@ -1086,8 +1118,14 @@ func (s *NuboBoardService) UploadInsertImage(boardUid uint, userUid uint, images
 
 // 새 게시글 작성하기
 func (s *NuboBoardService) WritePost(param models.EditorWriteParam) (uint, error) {
-	if s.repos.Board.GetBoardConfig(param.BoardUid).Type == models.BOARD_TRADE {
+	boardType := s.repos.Board.GetBoardConfig(param.BoardUid).Type
+	if boardType == models.BOARD_TRADE {
 		return models.FAILED, fmt.Errorf("trade posts must be written through the trade endpoint")
+	}
+	if boardType != models.BOARD_DEAL {
+		param.Deal = nil
+	} else if param.Deal == nil {
+		return models.FAILED, fmt.Errorf("a purchase link and price are required")
 	}
 	if hasPerm := s.repos.Auth.CheckPermissionForAction(param.UserUid, models.USER_ACTION_WRITE_POST); !hasPerm {
 		return models.FAILED, fmt.Errorf("you have no permission to write a new post")
@@ -1109,7 +1147,8 @@ func (s *NuboBoardService) WritePost(param models.EditorWriteParam) (uint, error
 		return models.FAILED, fmt.Errorf("not enough point")
 	}
 	if s.policy != nil {
-		if err := s.policy.CheckPostSubmission(param.UserUid, userLv, param.Title, param.Content); err != nil {
+		title, content := submissionText(param)
+		if err := s.policy.CheckPostSubmission(param.UserUid, userLv, title, content); err != nil {
 			return models.FAILED, err
 		}
 	}

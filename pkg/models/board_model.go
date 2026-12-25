@@ -169,6 +169,8 @@ type BoardCommonListItem struct {
 	Reactions  ReactionCountsDTO `json:"reactions"`
 	MyReaction *Reaction         `json:"myReaction"`
 	Writer     BoardWriter       `json:"writer"`
+	// 구매 정보 게시판의 글이고 열람자가 본문을 볼 수 있을 때만 채운다.
+	Deal *DealResult `json:"deal,omitempty"`
 }
 
 // 게시글 목록보기용 리턴 타입 정의
@@ -242,6 +244,8 @@ type BoardListParam struct {
 	BoardUid    uint   `json:"boardUid"`
 	Page        uint
 	NoticeCount uint
+	// 거래 게시판 목록에서만 쓴다.
+	Trade *TradeFilter
 	// 게시판 관리자만 다른 회원의 비밀글까지 제목·본문·태그 검색 대상에 포함한다.
 	SearchAllSecrets bool
 }
@@ -455,6 +459,7 @@ type BoardViewResult struct {
 	WriterPosts    []BoardWriterLatestPost    `json:"writerPosts"`
 	WriterComments []BoardWriterLatestComment `json:"writerComments"`
 	IsAdmin        bool                       `json:"isAdmin"`
+	Items          []ItemLink                 `json:"items,omitempty"`
 }
 
 // 게시글 좋아하기에 필요한 파라미터 정의
@@ -552,6 +557,7 @@ type EditorLoadPostResult struct {
 	Post  BoardListItem     `json:"post"`
 	Files []BoardAttachment `json:"files"`
 	Tags  []Pair            `json:"tags"`
+	Items []ItemLink        `json:"items,omitempty"`
 }
 
 // 게시글 수정 시 필요한 파라미터 정의
@@ -596,6 +602,10 @@ type EditorWriteParam struct {
 	IsSecret    bool
 	ClientKey   string
 	AppVersion  string
+	// 구매 정보 게시판에서만 저장한다. 값을 보내지 않은 수정 요청은 기존 정보를 유지한다.
+	Deal *DealInfo
+	// 연결할 아이템. nil이면 이전 앱처럼 이 항목을 모르는 요청이므로 기존 연결을 그대로 둔다.
+	ItemUids *[]uint
 }
 
 // 갤러리 그리드형 반환타입 정의

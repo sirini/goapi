@@ -1,10 +1,12 @@
 package handlers
 
 import (
+	"errors"
 	"net/url"
 	"strconv"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/sirini/goapi/internal/repositories"
 	"github.com/sirini/goapi/internal/services"
 	"github.com/sirini/goapi/pkg/models"
 	"github.com/sirini/goapi/pkg/utils"
@@ -17,6 +19,13 @@ type TradeHandler interface {
 	TradeViewHandler(c fiber.Ctx) error
 	TradeWriteHandler(c fiber.Ctx) error
 	UpdateStatusHandler(c fiber.Ctx) error
+	TradeMineHandler(c fiber.Ctx) error
+	TradePartnersHandler(c fiber.Ctx) error
+	TradeReputationHandler(c fiber.Ctx) error
+	TradeContractReplyHandler(c fiber.Ctx) error
+	TradeContractRequestHandler(c fiber.Ctx) error
+	TradeReviewHandler(c fiber.Ctx) error
+	TradeWatchHandler(c fiber.Ctx) error
 }
 
 type NuboTradeHandler struct{ service *services.Service }
@@ -39,11 +48,15 @@ func (h *NuboTradeHandler) TradeListHandler(c fiber.Ctx) error {
 	if err != nil {
 		return utils.Err(c, "invalid page", models.CODE_INVALID_PARAMETER)
 	}
+	filter, err := utils.CheckTradeFilter(c)
+	if err != nil {
+		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+	}
 	boardUid := h.service.Board.GetBoardUid(c.Query("id"))
 	config := h.service.Board.GetBoardConfig(boardUid)
 	result, err := h.service.Trade.GetList(models.BoardListParam{
 		BoardUid: boardUid, UserUid: actionUserUid, Option: models.Search(option),
-		Keyword: utils.Escape(keyword), Page: uint(page), Limit: config.RowCount,
+		Keyword: utils.Escape(keyword), Page: uint(page), Limit: config.RowCount, Trade: filter,
 	})
 	if err != nil {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
@@ -146,4 +159,87 @@ func (h *NuboTradeHandler) UpdateStatusHandler(c fiber.Ctx) error {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
+}
+
+func tradeResult(c fiber.Ctx, result any, err error) error {
+	switch {
+	case err == nil:
+		return utils.Ok(c, result)
+	case errors.Is(err, repositories.ErrTradeContractExists), errors.Is(err, repositories.ErrTradeReviewExists):
+		return utils.Err(c, err.Error(), models.CODE_DUPLICATED_VALUE)
+	case errors.Is(err, services.ErrTradeNotAllowed):
+		return utils.Err(c, err.Error(), models.CODE_NO_PERMISSION)
+	default:
+		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+	}
+}
+
+// 관심 거래에 넣거나 빼기
+func (h *NuboTradeHandler) TradeWatchHandler(c fiber.Ctx) error {
+	param := models.TradeWatchParam{}
+	if err := c.Bind().Body(&param); err != nil {
+		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
+	}
+	param.UserUid = uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
+	result, err := h.service.Trade.SetWatch(param)
+	return tradeResult(c, result, err)
+}
+
+// 내 거래 기록과 관심 거래 보기
+func (h *NuboTradeHandler) TradeMineHandler(c fiber.Ctx) error {
+	result, err := h.service.Trade.GetMine(uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))))
+	return tradeResult(c, result, err)
+}
+
+// 구매자로 고를 수 있는 회원 보기
+func (h *NuboTradeHandler) TradePartnersHandler(c fiber.Ctx) error {
+	boardUid, boardErr := strconv.ParseUint(c.Query("boardUid"), 10, 32)
+	postUid, postErr := strconv.ParseUint(c.Query("postUid"), 10, 32)
+	if boardErr != nil || postErr != nil {
+		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
+	}
+	result, err := h.service.Trade.GetPartners(models.TradePostParam{
+		BoardUid: uint(boardUid), PostUid: uint(postUid), UserUid: uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))),
+	})
+	return tradeResult(c, result, err)
+}
+
+// 판매자가 구매자를 골라 거래 확인 요청하기
+func (h *NuboTradeHandler) TradeContractRequestHandler(c fiber.Ctx) error {
+	param := models.TradeContractParam{}
+	if err := c.Bind().Body(&param); err != nil {
+		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
+	}
+	param.UserUid = uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
+	return tradeResult(c, nil, h.service.Trade.RequestContract(param))
+}
+
+// 거래 확인·거절·요청 취소하기
+func (h *NuboTradeHandler) TradeContractReplyHandler(c fiber.Ctx) error {
+	param := models.TradeContractReplyParam{}
+	if err := c.Bind().Body(&param); err != nil {
+		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
+	}
+	param.UserUid = uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
+	return tradeResult(c, nil, h.service.Trade.ReplyContract(param))
+}
+
+// 거래 후기 남기기
+func (h *NuboTradeHandler) TradeReviewHandler(c fiber.Ctx) error {
+	param := models.TradeReviewParam{}
+	if err := c.Bind().Body(&param); err != nil {
+		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
+	}
+	param.UserUid = uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
+	return tradeResult(c, nil, h.service.Trade.WriteReview(param))
+}
+
+// 회원의 공개된 거래 후기 보기
+func (h *NuboTradeHandler) TradeReputationHandler(c fiber.Ctx) error {
+	userUid, err := strconv.ParseUint(c.Query("userUid"), 10, 32)
+	if err != nil {
+		return utils.Err(c, "invalid user uid", models.CODE_INVALID_PARAMETER)
+	}
+	result, err := h.service.Trade.GetReputation(uint(userUid))
+	return tradeResult(c, result, err)
 }

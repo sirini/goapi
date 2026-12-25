@@ -22,6 +22,8 @@ type Service struct {
 	Chat       ChatService
 	Comment    CommentService
 	Home       HomeService
+	Deal       DealService
+	Item       ItemService
 	Moderation ModerationService
 	Noti       NotiService
 	OAuth      OAuthService
@@ -68,7 +70,9 @@ func NewService(repos *repositories.Repository) *Service {
 	board.policy = policy
 	chat.notifications = notifications
 	chat.policy = policy
+	home := NewNuboHomeService(repos)
 	trade := NewNuboTradeService(repos, board)
+	trade.home = home
 	trade.policy = policy
 	trade.reward = reward
 	trade.notifications = notifications
@@ -83,7 +87,9 @@ func NewService(repos *repositories.Repository) *Service {
 		Blog:       NewNuboBlogService(repos),
 		Chat:       chat,
 		Comment:    comment,
-		Home:       NewNuboHomeService(repos),
+		Home:       home,
+		Deal:       NewNuboDealService(repos),
+		Item:       NewNuboItemService(repos, home, policy),
 		Moderation: NewNuboModerationService(repos, policy),
 		Noti:       &NuboNotiService{repos: repos, publisher: notifications},
 		OAuth:      NewNuboOAuthService(repos),
