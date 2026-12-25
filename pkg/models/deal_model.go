@@ -47,6 +47,7 @@ type DealStatusParam struct {
 
 // 제품 소개 페이지에서 가져온 정보. 그대로 저장하지 않고 작성자가 확인하고 고친 뒤 등록한다.
 type LinkPreview struct {
+	// 추적용 값을 지운 주소
 	Url         string  `json:"url"`
 	Title       string  `json:"title"`
 	Description string  `json:"description"`
@@ -54,4 +55,14 @@ type LinkPreview struct {
 	SiteName    string  `json:"siteName"`
 	Price       float64 `json:"price"`
 	Currency    string  `json:"currency"`
+	// 페이지나 주소에 할인 전 가격이 함께 있을 때만 채운다.
+	OriginalPrice float64 `json:"originalPrice"`
+	// 널리 쓰이는 제휴 링크로 보이면 true. 표시할지는 작성자가 정한다.
+	Affiliate bool `json:"affiliate"`
+}
+
+// 한 페이지에서 읽은 미리보기와 본문 글자. AI가 구매 정보를 정리할 때만 쓰고 저장하지 않는다.
+type LinkPage struct {
+	Preview LinkPreview
+	Text    string
 }

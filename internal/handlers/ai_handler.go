@@ -45,7 +45,7 @@ func (h *NuboAiHandler) EditorAssistHandler(c fiber.Ctx) error {
 	res, err := h.service.Ai.Assist(c.Context(), uint(actionUserUid), req)
 	if err != nil {
 		switch {
-		case errors.Is(err, services.ErrAiInvalidRequest):
+		case errors.Is(err, services.ErrAiInvalidRequest), errors.Is(err, services.ErrAiNoProductInfo):
 			return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
 		case errors.Is(err, services.ErrAiDisabled):
 			return utils.Err(c, err.Error(), models.CODE_AI_DISABLED)
@@ -53,6 +53,8 @@ func (h *NuboAiHandler) EditorAssistHandler(c fiber.Ctx) error {
 			return utils.Err(c, err.Error(), models.CODE_AI_BUDGET_EXHAUSTED)
 		case errors.Is(err, services.ErrAiDailyLimitReached):
 			return utils.Err(c, err.Error(), models.CODE_RATE_LIMITED)
+		case errors.Is(err, services.ErrAiTooManyRequests):
+			return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 		case errors.Is(err, services.ErrAiInsufficientPoint):
 			return utils.Err(c, err.Error(), models.CODE_INSUFFICIENT_POINT)
 		default:

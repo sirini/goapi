@@ -93,6 +93,7 @@ type AiWritingEnv struct {
 	PointCostOutline    string
 	PointCostReview     string
 	PointCostPolish     string
+	PointCostDeal       string
 	ReactionRewardPoint string
 	ReactionDailyLimit  string
 }
@@ -112,6 +113,7 @@ type AiWritingConfig struct {
 	PointCostOutline    int
 	PointCostReview     int
 	PointCostPolish     int
+	PointCostDeal       int
 	ReactionRewardPoint int
 	ReactionDailyLimit  int
 }
@@ -257,6 +259,7 @@ func GetAiWritingDefaultConfig() AiWritingConfig {
 		PointCostOutline:    parseBoundedInt(Env.AiWriting.PointCostOutline, 10, 0, 10000),
 		PointCostReview:     parseBoundedInt(Env.AiWriting.PointCostReview, 15, 0, 10000),
 		PointCostPolish:     parseBoundedInt(Env.AiWriting.PointCostPolish, 10, 0, 10000),
+		PointCostDeal:       parseBoundedInt(Env.AiWriting.PointCostDeal, 15, 0, 10000),
 		ReactionRewardPoint: parseBoundedInt(Env.AiWriting.ReactionRewardPoint, 2, 0, 1000),
 		ReactionDailyLimit:  parseBoundedInt(Env.AiWriting.ReactionDailyLimit, 10, 0, 1000),
 	}
@@ -385,6 +388,7 @@ func LoadConfig() error {
 			PointCostOutline:    getEnv("AI_POINT_COST_OUTLINE", "10"),
 			PointCostReview:     getEnv("AI_POINT_COST_REVIEW", "15"),
 			PointCostPolish:     getEnv("AI_POINT_COST_POLISH", "10"),
+			PointCostDeal:       getEnv("AI_POINT_COST_DEAL", "15"),
 			ReactionRewardPoint: getEnv("AI_REACTION_REWARD_POINT", "2"),
 			ReactionDailyLimit:  getEnv("AI_REACTION_DAILY_LIMIT", "10"),
 		},

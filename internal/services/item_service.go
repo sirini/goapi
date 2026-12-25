@@ -179,7 +179,7 @@ func (s *NuboItemService) store(param models.ItemSaveParam, reuse bool) (models.
 		return models.Item{}, fmt.Errorf("item kind not found")
 	}
 	if param.OfficialUrl != "" {
-		if param.OfficialUrl, err = utils.NormalizePublicURL(param.OfficialUrl, 1000); err != nil {
+		if param.OfficialUrl, err = utils.NormalizeOfficialURL(param.OfficialUrl); err != nil {
 			return models.Item{}, fmt.Errorf("invalid official page address")
 		}
 	}

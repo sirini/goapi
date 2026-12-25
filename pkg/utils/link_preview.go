@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,6 +29,7 @@ const (
 	linkPreviewMaxBytes  = 1 << 20
 	linkPreviewRedirects = 5
 	maxPublicURLLength   = 1000
+	maxPageTextLength    = 9000
 )
 
 var (
@@ -35,6 +37,7 @@ var (
 	ErrPreviewNotFound   = errors.New("product information was not found on the page")
 	pricePattern         = regexp.MustCompile(`\d[\d.,]*`)
 	currencyPattern      = regexp.MustCompile(`^[A-Z]{3}$`)
+	aliTitlePattern      = regexp.MustCompile(`\s*-\s*AliExpress(\s+\d+)?$`)
 	blockedPreviewRanges = parsePrefixes(
 		"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "198.18.0.0/15",
 		"198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4",
@@ -115,18 +118,36 @@ var previewClient = newPreviewClient(guardPreviewDial)
 // FetchLinkPreview는 제품 소개 페이지에서 제목·설명·대표 이미지·가격 후보를 읽는다.
 // 페이지를 저장하거나 주기적으로 수집하지 않고, 작성자가 요청한 한 번만 읽는다.
 func FetchLinkPreview(ctx context.Context, raw string) (models.LinkPreview, error) {
-	target, err := NormalizePublicURL(raw, 2*maxPublicURLLength)
+	page, err := FetchLinkPage(ctx, raw)
+	return page.Preview, err
+}
+
+// FetchLinkPage는 미리보기와 함께 페이지에 보이는 글자를 읽는다.
+func FetchLinkPage(ctx context.Context, raw string) (models.LinkPage, error) {
+	target, err := NormalizePublicURL(raw, 4*maxPublicURLLength)
 	if err != nil {
-		return models.LinkPreview{}, err
+		return models.LinkPage{}, err
 	}
-	return fetchLinkPreview(ctx, previewClient, target)
+	return fetchLinkPage(ctx, previewClient, target)
 }
 
 func fetchLinkPreview(ctx context.Context, client *http.Client, target string) (models.LinkPreview, error) {
-	result := models.LinkPreview{Url: target}
+	page, err := fetchLinkPage(ctx, client, target)
+	return page.Preview, err
+}
+
+func fetchLinkPage(ctx context.Context, client *http.Client, target string) (models.LinkPage, error) {
+	page := models.LinkPage{Preview: models.LinkPreview{Url: CleanSharedURL(target, false), Affiliate: IsAffiliateURL(target)}}
+	readLinkPrice(target, &page.Preview)
+	err := readLinkPage(ctx, client, target, &page)
+	return page, err
+}
+
+func readLinkPage(ctx context.Context, client *http.Client, target string, page *models.LinkPage) error {
+	result := &page.Preview
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return result, ErrUnsafeURL
+		return ErrUnsafeURL
 	}
 	request.Header.Set("User-Agent", "Mozilla/5.0 (compatible; LinkPreview/1.0)")
 	request.Header.Set("Accept", "text/html,application/xhtml+xml")
@@ -134,24 +155,35 @@ func fetchLinkPreview(ctx context.Context, client *http.Client, target string) (
 	response, err := client.Do(request)
 	if err != nil {
 		if errors.Is(err, ErrUnsafeURL) {
-			return result, ErrUnsafeURL
+			return ErrUnsafeURL
 		}
-		return result, fmt.Errorf("the page could not be opened")
+		return fmt.Errorf("the page could not be opened")
 	}
 	defer response.Body.Close()
 	mediaType, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type"))
 	if response.StatusCode != http.StatusOK || (mediaType != "text/html" && mediaType != "application/xhtml+xml") {
-		return result, ErrPreviewNotFound
+		return ErrPreviewNotFound
 	}
 	reader, err := charset.NewReader(io.LimitReader(response.Body, linkPreviewMaxBytes), response.Header.Get("Content-Type"))
 	if err != nil {
-		return result, ErrPreviewNotFound
+		return ErrPreviewNotFound
 	}
-	parseLinkPreview(reader, response.Request.URL, &result)
+	document, err := io.ReadAll(reader)
+	if err != nil {
+		return ErrPreviewNotFound
+	}
+	linked := *result
+	parseLinkPreview(bytes.NewReader(document), response.Request.URL, result)
+	if linked.Price > 0 {
+		// 회원이 실제로 본 가격이 검색엔진용 가격보다 정확하다.
+		result.Price, result.OriginalPrice, result.Currency = linked.Price, linked.OriginalPrice, linked.Currency
+	}
+	tidyShopPreview(result)
+	page.Text = visiblePageText(document, maxPageTextLength)
 	if result.Title == "" && result.Image == "" {
-		return result, ErrPreviewNotFound
+		return ErrPreviewNotFound
 	}
-	return result, nil
+	return nil
 }
 
 func parseLinkPreview(reader io.Reader, base *url.URL, result *models.LinkPreview) {
@@ -234,6 +266,87 @@ func parseLinkPreview(reader io.Reader, base *url.URL, result *models.LinkPrevie
 			}
 		}
 	}
+}
+
+// 상품과 관계없는 판매처의 기본 문구를 지운다.
+func tidyShopPreview(result *models.LinkPreview) {
+	parsed, err := url.Parse(result.Url)
+	if err != nil || !hostIs(strings.ToLower(parsed.Hostname()), "aliexpress.com", "aliexpress.us") {
+		return
+	}
+	result.SiteName = "AliExpress"
+	result.Title = aliTitlePattern.ReplaceAllString(result.Title, "")
+	if strings.HasPrefix(result.Description, "Smarter Shopping, Better Living") {
+		result.Description = ""
+	}
+}
+
+// 메뉴와 스크립트를 뺀 본문 글자를 모은다. main이나 article이 있으면 그 안만 읽는다.
+func visiblePageText(document []byte, limit int) string {
+	root, err := html.Parse(bytes.NewReader(document))
+	if err != nil {
+		return ""
+	}
+	var find func(node *html.Node, name string) *html.Node
+	find = func(node *html.Node, name string) *html.Node {
+		if node.Type == html.ElementNode && node.Data == name {
+			return node
+		}
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			if found := find(child, name); found != nil {
+				return found
+			}
+		}
+		return nil
+	}
+	collect := func(node *html.Node) string {
+		text := strings.Builder{}
+		var walk func(node *html.Node)
+		walk = func(node *html.Node) {
+			if node.Type == html.TextNode {
+				if value := strings.Join(strings.Fields(node.Data), " "); value != "" {
+					text.WriteString(value)
+					text.WriteByte(' ')
+				}
+				return
+			}
+			if node.Type == html.ElementNode {
+				switch node.Data {
+				case "script", "style", "noscript", "template", "svg", "nav", "header", "footer", "select", "iframe":
+					return
+				}
+			}
+			for child := node.FirstChild; child != nil; child = child.NextSibling {
+				walk(child)
+			}
+			if node.Type == html.ElementNode {
+				switch node.Data {
+				case "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "br", "section":
+					text.WriteByte('\n')
+				}
+			}
+		}
+		walk(node)
+		return text.String()
+	}
+	body := ""
+	for _, name := range []string{"main", "article"} {
+		if node := find(root, name); node != nil {
+			if body = collect(node); len(strings.TrimSpace(body)) > 200 {
+				break
+			}
+		}
+	}
+	if len(strings.TrimSpace(body)) <= 200 {
+		body = collect(root)
+	}
+	lines := make([]string, 0)
+	for _, line := range strings.Split(strings.ToValidUTF8(body, ""), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return CutString(strings.Join(lines, "\n"), limit)
 }
 
 func tidyPreviewText(value string, limit int) string {

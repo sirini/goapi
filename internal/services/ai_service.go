@@ -33,6 +33,7 @@ const (
 	settingAiPointCostOutline    = "ai.point_cost.outline"
 	settingAiPointCostReview     = "ai.point_cost.review"
 	settingAiPointCostPolish     = "ai.point_cost.polish"
+	settingAiPointCostDeal       = "ai.point_cost.deal"
 	settingAiReactionRewardPoint = "ai.reaction_reward_point"
 	settingAiReactionDailyLimit  = "ai.reaction_daily_limit"
 )
@@ -43,6 +44,8 @@ var (
 	ErrAiDailyLimitReached = errors.New("daily ai usage limit reached")
 	ErrAiInsufficientPoint = errors.New("not enough points for ai assist")
 	ErrAiInvalidRequest    = errors.New("invalid ai assist request")
+	ErrAiNoProductInfo     = errors.New("no product information could be read")
+	ErrAiTooManyRequests   = errors.New("too many ai requests in a short time")
 )
 
 type AiCompleter func(ctx context.Context, clientCfg utils.OpenAIClientConfig, model string, req models.AiAssistRequest) (*models.AiAssistResponse, utils.AiCompletionTokens, error)
@@ -61,6 +64,9 @@ type NuboAiService struct {
 	repos    *repositories.Repository
 	complete AiCompleter
 	nowFn    func() time.Time
+	// 구매 정보를 채울 때 판매 페이지와 공식 페이지를 읽는다.
+	loadPage    func(context.Context, string) (models.LinkPage, error)
+	dealLimiter *utils.AttemptLimiter
 }
 
 func NewNuboAiService(repos *repositories.Repository) *NuboAiService {
@@ -75,9 +81,11 @@ func newNuboAiService(repos *repositories.Repository, complete AiCompleter, nowF
 		nowFn = time.Now
 	}
 	return &NuboAiService{
-		repos:    repos,
-		complete: complete,
-		nowFn:    nowFn,
+		repos:       repos,
+		complete:    complete,
+		nowFn:       nowFn,
+		loadPage:    utils.FetchLinkPage,
+		dealLimiter: utils.NewAttemptLimiter(10, 10*time.Minute),
 	}
 }
 
@@ -150,6 +158,11 @@ func (s *NuboAiService) GetEffectiveConfig() configs.AiWritingConfig {
 			cfg.PointCostPolish = parsed
 		}
 	}
+	if raw, ok := values[settingAiPointCostDeal]; ok {
+		if parsed, err := strconv.Atoi(strings.TrimSpace(raw)); err == nil && parsed >= 0 && parsed <= 10000 {
+			cfg.PointCostDeal = parsed
+		}
+	}
 	if raw, ok := values[settingAiReactionRewardPoint]; ok {
 		if parsed, err := strconv.Atoi(strings.TrimSpace(raw)); err == nil && parsed >= 0 && parsed <= 1000 {
 			cfg.ReactionRewardPoint = parsed
@@ -199,6 +212,8 @@ func pointCostForAction(cfg configs.AiWritingConfig, action string) (int, error)
 		return cfg.PointCostReview, nil
 	case models.AI_ACTION_POLISH:
 		return cfg.PointCostPolish, nil
+	case models.AI_ACTION_DEAL:
+		return cfg.PointCostDeal, nil
 	default:
 		return 0, ErrAiInvalidRequest
 	}
@@ -215,6 +230,7 @@ func (s *NuboAiService) GetEditorStatus(userUid uint) (models.AiEditorStatus, er
 			Outline: cfg.PointCostOutline,
 			Review:  cfg.PointCostReview,
 			Polish:  cfg.PointCostPolish,
+			Deal:    cfg.PointCostDeal,
 		},
 		DailyLimit:          cfg.DailyLimitPerUser,
 		MonthlyBudgetUSD:    cfg.MonthlyBudgetUSD,
@@ -321,6 +337,15 @@ func (s *NuboAiService) Assist(ctx context.Context, userUid uint, req models.AiA
 		return models.AiAssistResponse{}, ErrAiInsufficientPoint
 	}
 
+	var found models.AiDealResult
+	if req.Action == models.AI_ACTION_DEAL {
+		if found, err = s.readDealSources(ctx, userUid, &req); err != nil {
+			return models.AiAssistResponse{}, err
+		}
+	} else {
+		req.Deal = nil
+	}
+
 	result, tokens, err := s.complete(ctx, utils.OpenAIClientConfig{
 		APIKey:             configs.Env.OpenaiKey,
 		BaseURL:            cfg.BaseURL,
@@ -330,6 +355,15 @@ func (s *NuboAiService) Assist(ctx context.Context, userUid uint, req models.AiA
 	}, cfg.Model, req)
 	if err != nil {
 		return models.AiAssistResponse{}, err
+	}
+
+	if req.Action == models.AI_ACTION_DEAL {
+		fillDealResult(result.Deal, found, *req.Deal, s.nowFn())
+		if result.Deal.IsEmpty() {
+			// 쓸 만한 내용이 없으면 포인트를 받지 않는다. 사용량은 예산과 하루 횟수에 반영한다.
+			s.recordUsage(userUid, req, tokens, cfg, 0)
+			return models.AiAssistResponse{}, ErrAiNoProductInfo
+		}
 	}
 
 	remainingPoint := currentPoint
@@ -353,20 +387,7 @@ func (s *NuboAiService) Assist(ctx context.Context, userUid uint, req models.AiA
 		}
 	}
 
-	costMicroUSD := computeAiCostMicroUSD(tokens.InputTokens, tokens.OutputTokens, cfg)
-	if err := s.repos.Ai.InsertUsage(models.AiUsageRecord{
-		UserUid:       userUid,
-		BoardUid:      req.BoardUid,
-		Action:        req.Action,
-		Model:         tokens.Model,
-		InputTokens:   tokens.InputTokens,
-		OutputTokens:  tokens.OutputTokens,
-		CostMicroUSD:  costMicroUSD,
-		PointsCharged: charged,
-		Created:       uint64(s.nowFn().UnixMilli()),
-	}); err != nil {
-		log.Printf("ai: failed to record usage log for user %d: %v", userUid, err)
-	}
+	s.recordUsage(userUid, req, tokens, cfg, charged)
 
 	result.PointsCharged = charged
 	result.RemainingPoint = remainingPoint
@@ -381,6 +402,22 @@ func (s *NuboAiService) Assist(ctx context.Context, userUid uint, req models.AiA
 	}
 
 	return *result, nil
+}
+
+func (s *NuboAiService) recordUsage(userUid uint, req models.AiAssistRequest, tokens utils.AiCompletionTokens, cfg configs.AiWritingConfig, charged int) {
+	if err := s.repos.Ai.InsertUsage(models.AiUsageRecord{
+		UserUid:       userUid,
+		BoardUid:      req.BoardUid,
+		Action:        req.Action,
+		Model:         tokens.Model,
+		InputTokens:   tokens.InputTokens,
+		OutputTokens:  tokens.OutputTokens,
+		CostMicroUSD:  computeAiCostMicroUSD(tokens.InputTokens, tokens.OutputTokens, cfg),
+		PointsCharged: charged,
+		Created:       uint64(s.nowFn().UnixMilli()),
+	}); err != nil {
+		log.Printf("ai: failed to record usage log for user %d: %v", userUid, err)
+	}
 }
 
 func (s *NuboAiService) GetAdminSettings() (models.AdminAiSettingsResult, error) {
@@ -408,6 +445,7 @@ func (s *NuboAiService) GetAdminSettings() (models.AdminAiSettingsResult, error)
 				Outline: cfg.PointCostOutline,
 				Review:  cfg.PointCostReview,
 				Polish:  cfg.PointCostPolish,
+				Deal:    cfg.PointCostDeal,
 			},
 			ReactionRewardPoint: cfg.ReactionRewardPoint,
 			ReactionDailyLimit:  cfg.ReactionDailyLimit,
@@ -499,7 +537,8 @@ func (s *NuboAiService) UpdateAdminSettings(param models.AdminAiSettingsUpdatePa
 	}
 	if param.PointCosts.Outline < 0 || param.PointCosts.Outline > 10000 ||
 		param.PointCosts.Review < 0 || param.PointCosts.Review > 10000 ||
-		param.PointCosts.Polish < 0 || param.PointCosts.Polish > 10000 {
+		param.PointCosts.Polish < 0 || param.PointCosts.Polish > 10000 ||
+		param.PointCosts.Deal != nil && (*param.PointCosts.Deal < 0 || *param.PointCosts.Deal > 10000) {
 		return models.AdminAiSettingsResult{}, fmt.Errorf("point costs must be between 0 and 10000")
 	}
 	if param.ReactionRewardPoint < 0 || param.ReactionRewardPoint > 1000 ||
@@ -524,6 +563,9 @@ func (s *NuboAiService) UpdateAdminSettings(param models.AdminAiSettingsUpdatePa
 		settingAiPointCostPolish:     strconv.Itoa(param.PointCosts.Polish),
 		settingAiReactionRewardPoint: strconv.Itoa(param.ReactionRewardPoint),
 		settingAiReactionDailyLimit:  strconv.Itoa(param.ReactionDailyLimit),
+	}
+	if param.PointCosts.Deal != nil {
+		updates[settingAiPointCostDeal] = strconv.Itoa(*param.PointCosts.Deal)
 	}
 	if err := s.repos.SiteSetting.SetMany(updates); err != nil {
 		return models.AdminAiSettingsResult{}, err

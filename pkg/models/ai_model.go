@@ -17,6 +17,7 @@ type AiPointCosts struct {
 	Outline int `json:"outline"`
 	Review  int `json:"review"`
 	Polish  int `json:"polish"`
+	Deal    int `json:"deal"`
 }
 
 type AiEditorStatus struct {
@@ -49,6 +50,8 @@ type AiAssistRequest struct {
 	Tags         []string `json:"tags"`
 	SelectedText string   `json:"selectedText"`
 	Tone         string   `json:"tone"`
+	// 구매 정보 채우기(action=deal)에서만 쓴다.
+	Deal *AiDealInput `json:"deal,omitempty"`
 }
 
 type AiOutlineSection struct {
@@ -88,6 +91,7 @@ type AiAssistResponse struct {
 	Outline        *AiOutlineResult `json:"outline,omitempty"`
 	Review         *AiReviewResult  `json:"review,omitempty"`
 	Polish         *AiPolishResult  `json:"polish,omitempty"`
+	Deal           *AiDealResult    `json:"deal,omitempty"`
 	PointsCharged  int              `json:"pointsCharged"`
 	RemainingPoint int              `json:"remainingPoint"`
 	DailyRemaining int              `json:"dailyRemaining"`
@@ -143,21 +147,29 @@ type AdminAiSettingsResult struct {
 	MonthlyUsage AiMonthlyUsageSummary `json:"monthlyUsage"`
 }
 
+// 구매 정보 채우기 비용은 나중에 생긴 항목이다. 이 값을 모르는 예전 화면이 저장하면 기존 값을 유지한다.
+type AiPointCostsUpdate struct {
+	Outline int  `json:"outline"`
+	Review  int  `json:"review"`
+	Polish  int  `json:"polish"`
+	Deal    *int `json:"deal"`
+}
+
 type AdminAiSettingsUpdateParam struct {
-	Enabled             bool             `json:"enabled"`
-	Provider            string           `json:"provider"`
-	BaseURL             string           `json:"baseUrl"`
-	Model               string           `json:"model"`
-	ReasoningEffort     string           `json:"reasoningEffort"`
-	CustomHeaders       []AiCustomHeader `json:"customHeaders"`
-	InsecureSkipVerify  bool             `json:"insecureSkipVerify"`
-	MonthlyBudgetUSD    float64          `json:"monthlyBudgetUsd"`
-	InputCostPer1MUSD   float64          `json:"inputCostPer1mUsd"`
-	OutputCostPer1MUSD  float64          `json:"outputCostPer1mUsd"`
-	DailyLimitPerUser   int              `json:"dailyLimitPerUser"`
-	PointCosts          AiPointCosts     `json:"pointCosts"`
-	ReactionRewardPoint int              `json:"reactionRewardPoint"`
-	ReactionDailyLimit  int              `json:"reactionDailyLimit"`
+	Enabled             bool               `json:"enabled"`
+	Provider            string             `json:"provider"`
+	BaseURL             string             `json:"baseUrl"`
+	Model               string             `json:"model"`
+	ReasoningEffort     string             `json:"reasoningEffort"`
+	CustomHeaders       []AiCustomHeader   `json:"customHeaders"`
+	InsecureSkipVerify  bool               `json:"insecureSkipVerify"`
+	MonthlyBudgetUSD    float64            `json:"monthlyBudgetUsd"`
+	InputCostPer1MUSD   float64            `json:"inputCostPer1mUsd"`
+	OutputCostPer1MUSD  float64            `json:"outputCostPer1mUsd"`
+	DailyLimitPerUser   int                `json:"dailyLimitPerUser"`
+	PointCosts          AiPointCostsUpdate `json:"pointCosts"`
+	ReactionRewardPoint int                `json:"reactionRewardPoint"`
+	ReactionDailyLimit  int                `json:"reactionDailyLimit"`
 }
 
 type AdminAiTestResult struct {

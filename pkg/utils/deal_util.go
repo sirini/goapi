@@ -19,11 +19,12 @@ func checkDealParams(c fiber.Ctx, values map[string][]string) (*models.DealInfo,
 		return nil, nil
 	}
 	field := func(name string) string { return strings.TrimSpace(c.FormValue(name)) }
-	address, err := NormalizePublicURL(field("dealUrl"), 2000)
+	affiliate, _ := strconv.ParseBool(field("dealAffiliate"))
+	address, err := checkSharedURL(field("dealUrl"), 2000, affiliate)
 	if err != nil {
 		return nil, fmt.Errorf("invalid purchase link")
 	}
-	deal := models.DealInfo{Url: address, Currency: strings.ToUpper(field("dealCurrency"))}
+	deal := models.DealInfo{Url: address, Affiliate: affiliate, Currency: strings.ToUpper(field("dealCurrency"))}
 	if deal.Currency == "" {
 		deal.Currency = "KRW"
 	}
@@ -43,7 +44,6 @@ func checkDealParams(c fiber.Ctx, values map[string][]string) (*models.DealInfo,
 			return nil, fmt.Errorf("invalid end time")
 		}
 	}
-	deal.Affiliate, _ = strconv.ParseBool(field("dealAffiliate"))
 	for _, text := range []struct {
 		name   string
 		limit  int
@@ -62,7 +62,7 @@ func checkDealParams(c fiber.Ctx, values map[string][]string) (*models.DealInfo,
 		target *string
 	}{{"dealOfficialUrl", &deal.OfficialUrl}, {"dealPreviewImage", &deal.PreviewImage}} {
 		if raw := field(link.name); raw != "" {
-			if *link.target, err = NormalizePublicURL(raw, maxPublicURLLength); err != nil {
+			if *link.target, err = checkSharedURL(raw, maxPublicURLLength, false); err != nil {
 				return nil, fmt.Errorf("invalid %s", link.name)
 			}
 		}
@@ -71,6 +71,20 @@ func checkDealParams(c fiber.Ctx, values map[string][]string) (*models.DealInfo,
 		return nil, fmt.Errorf("invalid dealPreviewImage")
 	}
 	return &deal, nil
+}
+
+// 저장할 주소에서 추적용 값을 지운다. 지우고 나서 길이를 재므로 긴 광고 주소도 받을 수 있다.
+func checkSharedURL(raw string, maxLength int, affiliate bool) (string, error) {
+	address, err := NormalizePublicURL(raw, 4*maxPublicURLLength)
+	if err != nil {
+		return "", err
+	}
+	return NormalizePublicURL(CleanSharedURL(address, affiliate), maxLength)
+}
+
+// NormalizeOfficialURL은 공식 페이지 주소를 검사하고 추적용 값을 지운다.
+func NormalizeOfficialURL(raw string) (string, error) {
+	return checkSharedURL(raw, maxPublicURLLength, false)
 }
 
 func checkDealPrice(raw string) (float64, error) {

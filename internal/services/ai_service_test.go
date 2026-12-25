@@ -61,9 +61,11 @@ func (r *fakeAiRepo) GetMonthlyUsage(monthStartMs uint64) (models.AiMonthlyUsage
 	out.MonthStartMs = monthStartMs
 	return out, nil
 }
-func (r *fakeAiRepo) CountUserDailyUsage(uint, uint64) (int, error)           { return r.dailyUsed, nil }
-func (r *fakeAiRepo) CountUserDailyReactionRewards(uint, uint64) (int, error) { return r.dailyReactionCount, nil }
-func (r *fakeAiRepo) HasPostReactionRow(uint, uint) bool                      { return r.hasReactionRow }
+func (r *fakeAiRepo) CountUserDailyUsage(uint, uint64) (int, error) { return r.dailyUsed, nil }
+func (r *fakeAiRepo) CountUserDailyReactionRewards(uint, uint64) (int, error) {
+	return r.dailyReactionCount, nil
+}
+func (r *fakeAiRepo) HasPostReactionRow(uint, uint) bool { return r.hasReactionRow }
 
 type fakeAiUserRepo struct {
 	repositories.UserRepository
@@ -94,13 +96,13 @@ func TestAiAssistEnforcesBudgetAndChargesPointsOnSuccess(t *testing.T) {
 	configs.Env = configs.Config{OpenaiKey: "test-key"}
 
 	settings := &fakeSiteSettingRepo{values: map[string]string{
-		settingAiEnabled:          "true",
-		settingAiModel:            "gpt-6-luna",
-		settingAiMonthlyBudgetUSD: "1.00",
-		settingAiInputCostPer1M:   "0.20",
-		settingAiOutputCostPer1M:  "0.80",
+		settingAiEnabled:           "true",
+		settingAiModel:             "gpt-6-luna",
+		settingAiMonthlyBudgetUSD:  "1.00",
+		settingAiInputCostPer1M:    "0.20",
+		settingAiOutputCostPer1M:   "0.80",
 		settingAiDailyLimitPerUser: "5",
-		settingAiPointCostReview:  "15",
+		settingAiPointCostReview:   "15",
 	}}
 	aiRepo := &fakeAiRepo{}
 	userRepo := &fakeAiUserRepo{point: 20}
@@ -116,14 +118,14 @@ func TestAiAssistEnforcesBudgetAndChargesPointsOnSuccess(t *testing.T) {
 	completer := func(_ context.Context, _ utils.OpenAIClientConfig, model string, req models.AiAssistRequest) (*models.AiAssistResponse, utils.AiCompletionTokens, error) {
 		called++
 		return &models.AiAssistResponse{
-				Action: req.Action,
-				Model:  model,
-				Review: &models.AiReviewResult{Summary: "요약", Encouragement: "좋아요"},
-			}, utils.AiCompletionTokens{
-				Model:        model,
-				InputTokens:  1000,
-				OutputTokens: 500,
-			}, nil
+			Action: req.Action,
+			Model:  model,
+			Review: &models.AiReviewResult{Summary: "요약", Encouragement: "좋아요"},
+		}, utils.AiCompletionTokens{
+			Model:        model,
+			InputTokens:  1000,
+			OutputTokens: 500,
+		}, nil
 	}
 
 	svc := newNuboAiService(repos, completer, func() time.Time {
@@ -222,16 +224,16 @@ func TestUpdateAdminSettingsValidatesCompatibleEndpoint(t *testing.T) {
 	}
 
 	updated, err := svc.UpdateAdminSettings(models.AdminAiSettingsUpdateParam{
-		Enabled:            true,
-		Provider:           "custom",
-		BaseURL:            "https://llm.corp.internal/v1/",
-		Model:              "internal-qwen",
-		ReasoningEffort:    "medium",
-		CustomHeaders:      []models.AiCustomHeader{{Key: "X-Tenant", Value: "eng"}, {Key: "X-App", Value: "nubo"}},
-		InsecureSkipVerify: true,
-		MonthlyBudgetUSD:   0,
-		DailyLimitPerUser:  0,
-		PointCosts:         models.AiPointCosts{Outline: 0, Review: 0, Polish: 0},
+		Enabled:             true,
+		Provider:            "custom",
+		BaseURL:             "https://llm.corp.internal/v1/",
+		Model:               "internal-qwen",
+		ReasoningEffort:     "medium",
+		CustomHeaders:       []models.AiCustomHeader{{Key: "X-Tenant", Value: "eng"}, {Key: "X-App", Value: "nubo"}},
+		InsecureSkipVerify:  true,
+		MonthlyBudgetUSD:    0,
+		DailyLimitPerUser:   0,
+		PointCosts:          models.AiPointCostsUpdate{Outline: 0, Review: 0, Polish: 0},
 		ReactionRewardPoint: 2,
 		ReactionDailyLimit:  10,
 	})
@@ -241,6 +243,16 @@ func TestUpdateAdminSettingsValidatesCompatibleEndpoint(t *testing.T) {
 	if updated.Config.BaseURL != "https://llm.corp.internal/v1" || updated.Config.Model != "internal-qwen" ||
 		updated.Config.ReasoningEffort != "medium" || !updated.Config.InsecureSkipVerify || len(updated.Config.CustomHeaders) != 2 {
 		t.Fatalf("unexpected saved config: %+v", updated.Config)
+	}
+
+	// 구매 정보 채우기 비용을 모르는 예전 화면이 저장해도 기존 값이 남는다.
+	if updated.Config.PointCosts.Deal != 15 {
+		t.Fatalf("deal cost changed without being sent: %+v", updated.Config.PointCosts)
+	}
+	free := 0
+	updated, err = svc.UpdateAdminSettings(models.AdminAiSettingsUpdateParam{Model: "internal-qwen", PointCosts: models.AiPointCostsUpdate{Deal: &free}})
+	if err != nil || updated.Config.PointCosts.Deal != 0 {
+		t.Fatalf("deal cost = %+v, %v", updated.Config.PointCosts, err)
 	}
 
 	// Header injection must be rejected

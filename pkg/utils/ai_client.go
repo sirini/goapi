@@ -267,6 +267,9 @@ func buildAiWritingPrompts(req models.AiAssistRequest) (systemPrompt, userPrompt
 		}
 		return systemPrompt, userPrompt, 1000, nil
 
+	case models.AI_ACTION_DEAL:
+		return buildAiDealPrompts(req)
+
 	default:
 		return "", "", 0, fmt.Errorf("unsupported AI action: %s", req.Action)
 	}
@@ -312,12 +315,19 @@ func RunAiWritingAssist(
 	tc, cancel := context.WithTimeout(ctx, computeAiRequestTimeout(clientCfg.ReasoningEffort))
 	defer cancel()
 
+	userMessage := openai.UserMessage(userPrompt)
+	if req.Deal != nil && req.Deal.Image != "" {
+		userMessage = openai.UserMessage([]openai.ChatCompletionContentPartUnionParam{
+			openai.TextContentPart(userPrompt),
+			openai.ImageContentPart(openai.ChatCompletionContentPartImageImageURLParam{URL: req.Deal.Image}),
+		})
+	}
 	client := NewOpenAIClientWithConfig(clientCfg)
 	jsonFormat := shared.NewResponseFormatJSONObjectParam()
 	cc := openai.ChatCompletionNewParams{
 		Messages: []openai.ChatCompletionMessageParamUnion{
 			openai.SystemMessage(systemPrompt),
-			openai.UserMessage(userPrompt),
+			userMessage,
 		},
 		Model:               model,
 		MaxCompletionTokens: openai.Int(computeCompletionTokenBudget(baseMaxTokens, clientCfg.ReasoningEffort)),
@@ -458,6 +468,12 @@ func parseAiAssistJSON(action, model, raw string) (*models.AiAssistResponse, err
 			return nil, fmt.Errorf("invalid polish response JSON: %w", err)
 		}
 		res.Polish = &parsed
+	case models.AI_ACTION_DEAL:
+		var parsed models.AiDealResult
+		if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+			return nil, fmt.Errorf("invalid deal response JSON: %w", err)
+		}
+		res.Deal = &parsed
 	default:
 		return nil, fmt.Errorf("unsupported AI action: %s", action)
 	}
