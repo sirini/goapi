@@ -275,6 +275,10 @@ func TestDealAndItemMySQL(t *testing.T) {
 	if same, err := service.Item.RequestItem(models.ItemSaveParam{KindUid: kinds[0].Uid, Brand: "acme", Name: "one &  65", RequestedBy: reader}); err != nil || same.Uid != item.Uid {
 		t.Fatalf("a duplicate request created another item: %+v, %v", same, err)
 	}
+	// 운영자가 글을 쓰다가 등록한 아이템은 승인 없이 공개된다.
+	if direct, err := service.Item.RequestItem(models.ItemSaveParam{KindUid: kinds[0].Uid, Name: "Operator pick", RequestedBy: 1}); err != nil || direct.Status != models.ITEM_ACTIVE {
+		t.Fatalf("operator item = %+v, %v", direct, err)
+	}
 	if _, err := service.Item.GetItem(requested.Slug, member); !errors.Is(err, repositories.ErrItemNotFound) {
 		t.Fatalf("an unapproved item page was public: %v", err)
 	}
@@ -394,6 +398,9 @@ func TestDealAndItemMySQL(t *testing.T) {
 	}
 	if got := view(deals, dealPost, reader); len(got.Items) != 1 {
 		t.Fatalf("merged links = %+v", got.Items)
+	}
+	if found, err := service.Item.GetItems(models.ItemListParam{Keyword: "acme " + kinds[0].Name}); err != nil || found.Total < 1 || uint(len(found.Items)) != uint(found.Total) {
+		t.Fatalf("search by kind name = %#v, %v", found, err)
 	}
 	if found, err := service.Item.GetItems(models.ItemListParam{Keyword: "acme 65"}); err != nil || found.Total != 1 || len(found.Items) != 1 {
 		t.Fatalf("search = %+v, %v", found, err)

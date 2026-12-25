@@ -18,6 +18,7 @@ const (
 	itemRequestsPerDay = 10
 	maxItemAttributes  = 20
 	itemPhotoLimit     = 12
+	siteAdminUid       = 1
 )
 
 var ErrItemRequestLimit = errors.New("too many item requests today")
@@ -123,6 +124,7 @@ func (s *NuboItemService) GetPosts(param models.ItemPostParam, viewerUid uint) (
 }
 
 // 회원이 목록에 없는 아이템을 요청한다. 이미 같은 이름이 있으면 새로 만들지 않고 그 아이템을 돌려준다.
+// 운영자는 승인할 사람이 자기 자신이므로 하루 제한 없이 바로 공개한다.
 func (s *NuboItemService) RequestItem(param models.ItemSaveParam) (models.Item, error) {
 	if param.RequestedBy < 1 || !s.repos.Auth.CheckPermissionForAction(param.RequestedBy, models.USER_ACTION_WRITE_POST) {
 		return models.Item{}, fmt.Errorf("you have no permission to request an item")
@@ -132,6 +134,10 @@ func (s *NuboItemService) RequestItem(param models.ItemSaveParam) (models.Item, 
 		if err := s.policy.CheckPostModification(param.RequestedBy, level, param.Brand+"\n"+param.Name, param.OfficialUrl); err != nil {
 			return models.Item{}, err
 		}
+	}
+	if param.RequestedBy == siteAdminUid {
+		return s.store(models.ItemSaveParam{KindUid: param.KindUid, Name: param.Name, Brand: param.Brand, OfficialUrl: param.OfficialUrl,
+			Status: models.ITEM_ACTIVE}, true)
 	}
 	count, err := s.repos.Item.CountRecentRequests(param.RequestedBy, uint64(time.Now().UnixMilli())-oneDayMillis)
 	if err != nil {

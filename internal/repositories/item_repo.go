@@ -94,13 +94,13 @@ func (r *NuboItemRepository) FindItems(param models.ItemListParam) (models.ItemL
 		where += " AND i.kind_uid = ?"
 		args = append(args, param.KindUid)
 	}
-	// 단어마다 이름이나 브랜드에 들어 있으면 찾는다. "키크론 q1"처럼 브랜드와 이름을 함께 적어도 된다.
+	// 단어마다 이름, 브랜드, 종류 이름 중 하나에 들어 있으면 찾는다. "키크론 q1"처럼 함께 적어도 된다.
 	words := strings.Fields(param.Keyword)
 	for _, word := range words[:min(len(words), 5)] {
-		where += " AND CONCAT(i.brand, ' ', i.name) LIKE ?"
+		where += " AND CONCAT(i.brand, ' ', i.name, ' ', COALESCE(k.name, '')) LIKE ?"
 		args = append(args, "%"+likeEscaper.Replace(word)+"%")
 	}
-	if err := r.db.QueryRow(itemQuery("SELECT COUNT(*) FROM {p}item i WHERE "+where), args...).Scan(&result.Total); err != nil {
+	if err := r.db.QueryRow(itemQuery("SELECT COUNT(*) FROM {p}item i LEFT JOIN {p}item_kind k ON k.uid = i.kind_uid WHERE "+where), args...).Scan(&result.Total); err != nil {
 		return result, err
 	}
 	rows, err := r.db.Query(itemQuery("SELECT "+itemColumns+" FROM {p}item i LEFT JOIN {p}item_kind k ON k.uid = i.kind_uid WHERE "+
