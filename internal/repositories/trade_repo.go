@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -93,26 +94,29 @@ func (r *NuboTradeRepository) UpdateTradePost(param models.TradeModifyParam) err
 		return err
 	}
 	defer tx.Rollback()
+	// MySQL은 값이 그대로인 UPDATE를 0행으로 보고하므로 변경 행 수가 아니라 존재 여부로 판단한다.
+	var tradeUid uint
+	existsQuery := fmt.Sprintf(`SELECT t.uid FROM %s%s AS t JOIN %s%s AS p ON p.uid = t.post_uid
+		WHERE p.uid = ? AND p.board_uid = ? AND p.status != ? LIMIT 1 FOR UPDATE`,
+		configs.Env.Prefix, models.TABLE_TRADE, configs.Env.Prefix, models.TABLE_POST)
+	if err := tx.QueryRow(existsQuery, param.PostUid, param.BoardUid, models.CONTENT_REMOVED).Scan(&tradeUid); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("trade post not found")
+		}
+		return err
+	}
 	postQuery := fmt.Sprintf(`UPDATE %s%s SET category_uid = ?, title = ?, content = ?, modified = ?, status = ?
 		WHERE uid = ? AND board_uid = ? LIMIT 1`, configs.Env.Prefix, models.TABLE_POST)
-	postResult, err := tx.Exec(postQuery, param.CategoryUid, param.Title, param.Content, time.Now().UnixMilli(),
-		utils.GetContentStatus(param.IsNotice, param.IsSecret), param.PostUid, param.BoardUid)
-	if err != nil {
+	if _, err := tx.Exec(postQuery, param.CategoryUid, param.Title, param.Content, time.Now().UnixMilli(),
+		utils.GetContentStatus(param.IsNotice, param.IsSecret), param.PostUid, param.BoardUid); err != nil {
 		return err
-	}
-	if affected, _ := postResult.RowsAffected(); affected != 1 {
-		return fmt.Errorf("post not found")
 	}
 	tradeQuery := fmt.Sprintf(`UPDATE %s%s SET brand = ?, price = ?, price_type = ?, currency = ?,
-		product_condition = ?, location = ?, shipping_type = ? WHERE post_uid = ? LIMIT 1`,
+		product_condition = ?, location = ?, shipping_type = ? WHERE uid = ? LIMIT 1`,
 		configs.Env.Prefix, models.TABLE_TRADE)
-	tradeResult, err := tx.Exec(tradeQuery, param.Brand, param.Price, param.PriceType, param.Currency,
-		param.ProductCondition, param.Location, param.ShippingType, param.PostUid)
-	if err != nil {
+	if _, err := tx.Exec(tradeQuery, param.Brand, param.Price, param.PriceType, param.Currency,
+		param.ProductCondition, param.Location, param.ShippingType, tradeUid); err != nil {
 		return err
-	}
-	if affected, _ := tradeResult.RowsAffected(); affected != 1 {
-		return fmt.Errorf("trade metadata not found")
 	}
 	return tx.Commit()
 }
