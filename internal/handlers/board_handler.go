@@ -95,6 +95,9 @@ func (h *NuboBoardHandler) BoardListHandler(c fiber.Ctx) error {
 	parameter.UserUid = actionUserUid
 	parameter.Page = uint(page)
 	if config.Type == models.BOARD_TRADE {
+		if parameter.Trade, err = utils.CheckTradeFilter(c); err != nil {
+			return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		}
 		result, err := h.service.Trade.GetList(parameter)
 		if err != nil {
 			return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
