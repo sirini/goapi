@@ -236,11 +236,17 @@ func (s *NuboBoardService) GetBoardList(boardUid uint, userUid uint) ([]models.B
 
 // 게시판 설정 및 카테고리, 관리자 여부 반환
 func (s *NuboBoardService) GetEditorConfig(boardUid uint, userUid uint) models.EditorConfigResult {
-	return models.EditorConfigResult{
+	result := models.EditorConfigResult{
 		Config:     s.repos.Board.GetBoardConfig(boardUid),
 		IsAdmin:    s.repos.Auth.CheckPermissionByUid(userUid, boardUid),
 		Categories: s.repos.Board.GetBoardCategories(boardUid),
 	}
+	if s.policy != nil {
+		if policy, err := s.policy.GetPolicy(); err == nil {
+			result.AffiliateMinLevel = policy.AffiliateMinLevel
+		}
+	}
+	return result
 }
 
 // 게시글에 내가 삽입한 이미지 목록들 가져오기
@@ -756,6 +762,9 @@ func (s *NuboBoardService) ModifyPost(param models.EditorModifyParam) error {
 		if err := s.policy.CheckPostModification(param.UserUid, userLv, title, content); err != nil {
 			return err
 		}
+		if err := s.policy.CheckAffiliateLinks(userLv, s.isNewAffiliate(param), storedText(s.repos, models.TABLE_POST, param.PostUid), content); err != nil {
+			return err
+		}
 	}
 
 	if param.IsNotice {
@@ -1154,6 +1163,10 @@ func (s *NuboBoardService) WritePost(param models.EditorWriteParam) (uint, error
 	}
 	if s.policy != nil {
 		title, content := submissionText(param)
+		// 도배 대기 시간은 글을 실제로 올릴 때만 시작해야 하므로 마지막에 확인한다.
+		if err := s.policy.CheckAffiliateLinks(userLv, param.Deal != nil && param.Deal.Affiliate, "", content); err != nil {
+			return models.FAILED, err
+		}
 		if err := s.policy.CheckPostSubmission(param.UserUid, userLv, title, content); err != nil {
 			return models.FAILED, err
 		}

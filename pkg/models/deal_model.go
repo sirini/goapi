@@ -24,6 +24,9 @@ type DealResult struct {
 	Closed       bool   `json:"closed"`
 	Ended        bool   `json:"ended"`
 	DiscountRate int    `json:"discountRate"`
+	// 끝났다고 알린 회원 수와 보고 있는 회원이 알렸는지 여부
+	Reports  uint `json:"reports"`
+	Reported bool `json:"reported"`
 }
 
 // DECIMAL(14,2)에 저장할 수 있는 가장 큰 가격
@@ -43,6 +46,35 @@ type DealStatusParam struct {
 	PostUid  uint `json:"postUid"`
 	UserUid  uint `json:"-"`
 	Closed   bool `json:"closed"`
+}
+
+type DealReportParam struct {
+	BoardUid uint `json:"boardUid"`
+	PostUid  uint `json:"postUid"`
+	UserUid  uint `json:"-"`
+}
+
+type DealReportResult struct {
+	Reports uint `json:"reports"`
+	Closed  bool `json:"closed"`
+}
+
+// 같은 상품 링크가 이미 올라왔는지 확인하는 요청. 수정 중인 글은 PostUid로 제외한다.
+type DealDuplicateParam struct {
+	Url     string `json:"url"`
+	PostUid uint   `json:"postUid"`
+	UserUid uint   `json:"-"`
+}
+
+type DealDuplicate struct {
+	BoardUid uint    `json:"-"`
+	BoardId  string  `json:"boardId"`
+	PostUid  uint    `json:"postUid"`
+	Title    string  `json:"title"`
+	Price    float64 `json:"price"`
+	Currency string  `json:"currency"`
+	Created  uint64  `json:"created"`
+	Ended    bool    `json:"ended"`
 }
 
 // 제품 소개 페이지에서 가져온 정보. 그대로 저장하지 않고 작성자가 확인하고 고친 뒤 등록한다.

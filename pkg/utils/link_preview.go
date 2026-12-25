@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sirini/goapi/pkg/linkurl"
 	"github.com/sirini/goapi/pkg/models"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/charset"
@@ -137,7 +138,7 @@ func fetchLinkPreview(ctx context.Context, client *http.Client, target string) (
 }
 
 func fetchLinkPage(ctx context.Context, client *http.Client, target string) (models.LinkPage, error) {
-	page := models.LinkPage{Preview: models.LinkPreview{Url: CleanSharedURL(target, false), Affiliate: IsAffiliateURL(target)}}
+	page := models.LinkPage{Preview: models.LinkPreview{Url: linkurl.Clean(target, false), Affiliate: linkurl.IsAffiliate(target)}}
 	readLinkPrice(target, &page.Preview)
 	err := readLinkPage(ctx, client, target, &page)
 	return page, err
@@ -271,7 +272,7 @@ func parseLinkPreview(reader io.Reader, base *url.URL, result *models.LinkPrevie
 // 상품과 관계없는 판매처의 기본 문구를 지운다.
 func tidyShopPreview(result *models.LinkPreview) {
 	parsed, err := url.Parse(result.Url)
-	if err != nil || !hostIs(strings.ToLower(parsed.Hostname()), "aliexpress.com", "aliexpress.us") {
+	if err != nil || !linkurl.HostIs(strings.ToLower(parsed.Hostname()), "aliexpress.com", "aliexpress.us") {
 		return
 	}
 	result.SiteName = "AliExpress"

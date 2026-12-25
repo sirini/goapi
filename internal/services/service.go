@@ -33,6 +33,7 @@ type Service struct {
 	Trade      TradeService
 	User       UserService
 	UserMemo   UserMemoService
+	Withdrawn  WithdrawnService
 }
 
 func applyPointChange(repo repositories.UserRepository, param models.UpdatePointParam) error {
@@ -65,6 +66,7 @@ func NewService(repos *repositories.Repository) *Service {
 	ai := NewNuboAiService(repos)
 	reward := NewNuboRewardService(repos, notifications)
 	policy := NewNuboPolicyService(repos)
+	reward.policy = policy
 	board.notifications = notifications
 	board.ai = ai
 	board.reward = reward
@@ -80,6 +82,10 @@ func NewService(repos *repositories.Repository) *Service {
 	comment.notifications = notifications
 	comment.reward = reward
 	comment.policy = policy
+	deal := NewNuboDealService(repos)
+	deal.policy = policy
+	deal.reward = reward
+	deal.notifications = notifications
 	return &Service{
 		Admin:      newNuboAdminService(repos, user, mailer, mailer),
 		Ai:         ai,
@@ -89,7 +95,7 @@ func NewService(repos *repositories.Repository) *Service {
 		Chat:       chat,
 		Comment:    comment,
 		Home:       home,
-		Deal:       NewNuboDealService(repos),
+		Deal:       deal,
 		Item:       NewNuboItemService(repos, home, policy),
 		Moderation: NewNuboModerationService(repos, policy),
 		Noti:       &NuboNotiService{repos: repos, publisher: notifications},
@@ -100,5 +106,6 @@ func NewService(repos *repositories.Repository) *Service {
 		Trade:      trade,
 		User:       user,
 		UserMemo:   NewNuboUserMemoService(repos),
+		Withdrawn:  NewNuboWithdrawnService(repos),
 	}
 }

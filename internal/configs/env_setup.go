@@ -1031,6 +1031,10 @@ func seedBuiltInBadges(db *sql.DB, prefix string) error {
 		{"kind-commenter-10", "다정한 대화 상대", "댓글 10개로 이웃과 따뜻하게 소통했습니다.", "heart", "kind-commenter-10", 0, 60},
 		{"beloved-post", "공감받은 이야기", "내 게시글에 5개 이상의 공감을 받았습니다.", "sparkles", "beloved-post", 0, 70},
 		{"helpful-neighbor", "고마운 이웃", "다른 회원에게 '도움이 됐어요' 감사를 받았습니다.", "award", "helpful-neighbor", 0, 80},
+		{"streak-7", "일주일의 발걸음", "7일 연속으로 출석했습니다.", "flame", "streak-7", 0, 90},
+		{"streak-30", "한 달의 단골", "30일 연속으로 출석했습니다.", "flame", "streak-30", 0, 100},
+		{"deal-scout", "알뜰한 길잡이", "내 구매 정보가 여러 회원에게 추천받았습니다.", "tag", "deal-scout", 0, 110},
+		{"trusted-member", "믿음직한 이웃", "꾸준히 활동해 레벨 3이 되었습니다.", "shield-check", "trusted-member", 0, 120},
 	}
 	for _, badge := range badges {
 		if _, err := db.Exec(query, badge.key, badge.name, badge.description, badge.icon, badge.rule,

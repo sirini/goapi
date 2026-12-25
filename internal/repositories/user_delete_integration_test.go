@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"os"
 	"reflect"
@@ -50,8 +51,8 @@ func TestDeleteAccountMySQL(t *testing.T) {
 			// 리포지토리가 사용하는 열과 삭제 순서를 검증할 외래 키를 구성한다.
 			tables := []struct{ name, columns string }{
 				{"user", "uid INT UNSIGNED PRIMARY KEY, id VARCHAR(100), name VARCHAR(100), password VARCHAR(100), profile VARCHAR(100), level INT, point INT, signature TEXT, locale VARCHAR(16), signup BIGINT, signin BIGINT, blocked INT"},
-				{"post", "uid INT UNSIGNED PRIMARY KEY, user_uid INT UNSIGNED, FOREIGN KEY (user_uid) REFERENCES {p}user(uid)"},
-				{"comment", "uid INT UNSIGNED PRIMARY KEY, user_uid INT UNSIGNED, post_uid INT UNSIGNED, FOREIGN KEY (post_uid) REFERENCES {p}post(uid)"},
+				{"post", "uid INT UNSIGNED PRIMARY KEY, user_uid INT UNSIGNED, board_uid INT UNSIGNED DEFAULT 1, title VARCHAR(300) DEFAULT 'title', submitted BIGINT DEFAULT 5, status INT DEFAULT 0, FOREIGN KEY (user_uid) REFERENCES {p}user(uid)"},
+				{"comment", "uid INT UNSIGNED PRIMARY KEY, user_uid INT UNSIGNED, post_uid INT UNSIGNED, submitted BIGINT DEFAULT 5, status INT DEFAULT 0, FOREIGN KEY (post_uid) REFERENCES {p}post(uid)"},
 				{"comment_like", "user_uid INT UNSIGNED, comment_uid INT UNSIGNED, FOREIGN KEY (comment_uid) REFERENCES {p}comment(uid)"},
 				{"notification", "to_uid INT UNSIGNED, from_uid INT UNSIGNED, post_uid INT UNSIGNED"},
 				{"post_like", "user_uid INT UNSIGNED, post_uid INT UNSIGNED, FOREIGN KEY (post_uid) REFERENCES {p}post(uid)"},
@@ -67,6 +68,7 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				{"trade_watch", "post_uid INT UNSIGNED, user_uid INT UNSIGNED"},
 				{"post_item", "post_uid INT UNSIGNED, FOREIGN KEY (post_uid) REFERENCES {p}post(uid)"},
 				{"deal", "post_uid INT UNSIGNED, FOREIGN KEY (post_uid) REFERENCES {p}post(uid)"},
+				{"deal_report", "post_uid INT UNSIGNED, user_uid INT UNSIGNED, FOREIGN KEY (post_uid) REFERENCES {p}post(uid)"},
 				{"item", "uid INT UNSIGNED PRIMARY KEY, requested_by INT UNSIGNED"},
 				{"image", "user_uid INT UNSIGNED, path VARCHAR(100)"},
 				{"chat", "to_uid INT UNSIGNED, from_uid INT UNSIGNED"},
@@ -77,9 +79,11 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				{"user_verification", "email VARCHAR(100)"},
 				{"signup_invite", "email VARCHAR(100)"},
 			}
-			for _, name := range []string{"point_history", "push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce", "user_sanction"} {
+			for _, name := range []string{"point_history", "push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce", "user_sanction", "keyword_alert", "reward_grant", "user_attendance"} {
 				tables = append(tables, struct{ name, columns string }{name, "user_uid INT UNSIGNED"})
 			}
+			exec("CREATE TABLE {p}withdrawn_member (uid INT UNSIGNED PRIMARY KEY auto_increment, user_uid INT UNSIGNED, email VARCHAR(100), name VARCHAR(100), signup BIGINT, withdrawn BIGINT, records MEDIUMTEXT) ENGINE=InnoDB")
+			t.Cleanup(func() { _, _ = db.Exec("DROP TABLE " + prefix + "withdrawn_member") })
 			for _, table := range tables {
 				exec("CREATE TABLE {p}" + table.name + " (" + table.columns + ") ENGINE=InnoDB")
 				name := prefix + table.name
@@ -90,13 +94,13 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				})
 			}
 			exec("INSERT INTO {p}user VALUES (7, 'delete@example.test', 'Delete', 'hash', 'profile', 1, 100, 'bio', '', 10, 20, 0), (9, 'keep@example.test', 'Keep', 'other', '', 1, 100, '', '', 10, 20, 0)")
-			exec("INSERT INTO {p}post VALUES (91, 9)")
-			exec("INSERT INTO {p}comment VALUES (912, 9, 91)")
+			exec("INSERT INTO {p}post (uid, user_uid) VALUES (91, 9)")
+			exec("INSERT INTO {p}comment (uid, user_uid, post_uid) VALUES (912, 9, 91)")
 			exec("INSERT INTO {p}comment_like VALUES (9, 912)")
 			if scenario != "empty_account" {
-				exec("INSERT INTO {p}post VALUES (71, 7)")
+				exec("INSERT INTO {p}post (uid, user_uid) VALUES (71, 7)")
 				// 본인의 다른 글에 쓴 댓글과 삭제할 글에 달린 다른 사람의 댓글을 포함한다.
-				exec("INSERT INTO {p}comment VALUES (711, 9, 71), (911, 7, 91)")
+				exec("INSERT INTO {p}comment (uid, user_uid, post_uid) VALUES (711, 9, 71), (911, 7, 91)")
 				exec("INSERT INTO {p}comment_like VALUES (9, 711), (9, 911), (7, 912)")
 				exec("INSERT INTO {p}notification VALUES (9, 9, 71), (7, 9, 91), (9, 7, 91), (9, 9, 91)")
 				exec("INSERT INTO {p}post_like VALUES (9, 71), (7, 91), (9, 91)")
@@ -112,11 +116,12 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				exec("INSERT INTO {p}trade_contract VALUES (1, 7, 9), (2, 9, 7), (3, 9, 9)")
 				exec("INSERT INTO {p}trade_review VALUES (7, 9), (9, 7), (9, 9)")
 				exec("INSERT INTO {p}trade_watch VALUES (71, 9), (91, 7), (91, 9)")
+				exec("INSERT INTO {p}deal_report VALUES (71, 9), (91, 7), (91, 9)")
 				exec("INSERT INTO {p}item VALUES (1, 7), (2, 9)")
 				for _, name := range []string{"mail_delivery", "user_verification", "signup_invite"} {
 					exec("INSERT INTO {p}" + name + " VALUES ('delete@example.test'), ('keep@example.test')")
 				}
-				for _, name := range []string{"point_history", "push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce", "user_sanction"} {
+				for _, name := range []string{"point_history", "push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce", "user_sanction", "keyword_alert", "reward_grant", "user_attendance"} {
 					exec("INSERT INTO {p}" + name + " VALUES (7), (9)")
 				}
 			}
@@ -140,6 +145,9 @@ func TestDeleteAccountMySQL(t *testing.T) {
 			if scenario == "rollback_after_content_deletion" {
 				if err == nil || !strings.Contains(err.Error(), "test rollback") || len(paths) != 0 {
 					t.Fatalf("failed transaction returned paths=%v, err=%v", paths, err)
+				}
+				if archived, err := NewNuboWithdrawnRepository(db).ListWithdrawn("", 10, 0); err != nil || archived.Total != 0 {
+					t.Fatalf("a rolled back withdrawal left a record: %+v, %v", archived, err)
 				}
 				if after := counts(); !reflect.DeepEqual(before, after) {
 					t.Fatalf("rollback changed rows: before=%v after=%v", before, after)
@@ -165,6 +173,38 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				}
 			} else if len(paths) != 0 || !reflect.DeepEqual(before, counts()) {
 				t.Fatal("empty account deletion affected unrelated content")
+			}
+			archive := NewNuboWithdrawnRepository(db)
+			for _, keyword := range []string{"", "7", "delete@", "Delete"} {
+				list, err := archive.ListWithdrawn(keyword, 10, 0)
+				if err != nil || list.Total != 1 || list.Items[0].UserUid != 7 || list.Items[0].Email != "delete@example.test" || list.Items[0].Signup != 10 {
+					t.Fatalf("archive search %q = %+v, %v", keyword, list, err)
+				}
+			}
+			if list, err := archive.ListWithdrawn("%", 10, 0); err != nil || list.Total != 0 {
+				t.Fatalf("wildcard matched the archive: %+v, %v", list, err)
+			}
+			list, _ := archive.ListWithdrawn("7", 10, 0)
+			detail, err := archive.GetWithdrawn(list.Items[0].Uid)
+			if err != nil {
+				t.Fatal(err)
+			}
+			records := map[string][]map[string]any{}
+			if err := json.Unmarshal(detail.Records.(json.RawMessage), &records); err != nil {
+				t.Fatal(err)
+			}
+			if _, leaked := records["account"][0]["password"]; leaked || strings.Contains(string(detail.Records.(json.RawMessage)), "hash") {
+				t.Fatal("the archive kept a password")
+			}
+			if scenario == "populated_account" {
+				for section, want := range map[string]int{"account": 1, "oauth": 1, "signins": 1, "posts": 1, "comments": 1, "trades": 1, "contracts": 2, "reviews": 2, "sanctions": 1, "reports": 2} {
+					if len(records[section]) != want {
+						t.Errorf("archived %s = %d rows, want %d", section, len(records[section]), want)
+					}
+				}
+			}
+			if removed, err := archive.RemoveWithdrawn(list.Items[0].Uid); err != nil || !removed {
+				t.Fatalf("remove archive: %v, %v", removed, err)
 			}
 			var id, name, password, profile, signature string
 			var level, point, signup, signin, blocked int

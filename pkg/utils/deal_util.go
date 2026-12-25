@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/sirini/goapi/pkg/linkurl"
 	"github.com/sirini/goapi/pkg/models"
 )
 
@@ -79,7 +80,7 @@ func checkSharedURL(raw string, maxLength int, affiliate bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return NormalizePublicURL(CleanSharedURL(address, affiliate), maxLength)
+	return NormalizePublicURL(linkurl.Clean(address, affiliate), maxLength)
 }
 
 // NormalizeOfficialURL은 공식 페이지 주소를 검사하고 추적용 값을 지운다.

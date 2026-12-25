@@ -33,6 +33,16 @@ func (p *notificationPublisher) Save(param models.InsertNotificationParam, dedup
 	p.send(param)
 }
 
+// 다른 회원의 행동이 아니라 내 활동의 결과를 나에게 알린다.
+func (p *notificationPublisher) SaveOwn(userUid uint, notiType models.Noti, postUid uint) {
+	if p == nil || p.repos.Noti == nil || userUid < 1 {
+		return
+	}
+	param := models.InsertNotificationParam{ActionUserUid: userUid, TargetUserUid: userUid, NotiType: notiType, PostUid: postUid}
+	p.repos.Noti.InsertNotification(param)
+	p.send(param)
+}
+
 func (p *notificationPublisher) send(param models.InsertNotificationParam) {
 	if p.repos.Push == nil {
 		return
@@ -75,6 +85,13 @@ func (p *notificationPublisher) send(param models.InsertNotificationParam) {
 }
 
 func notificationBody(name string, notificationType models.Noti) string {
+	if own := map[models.Noti]string{
+		models.NOTI_DEAL_CLOSED:  "회원 제보로 내 구매 글이 종료로 바뀌었습니다. 아직 살 수 있다면 다시 열어 주세요",
+		models.NOTI_DEAL_POPULAR: "내 구매 정보가 추천을 받아 포인트를 받았습니다",
+		models.NOTI_LEVEL_UP:     "레벨이 올랐습니다. 새로 할 수 있는 일을 확인해 보세요",
+	}[notificationType]; own != "" {
+		return own
+	}
 	if name == "" {
 		name = "누군가"
 	}
@@ -89,6 +106,8 @@ func notificationBody(name string, notificationType models.Noti) string {
 		models.NOTI_TRADE_REQUEST:   "거래 확인을 요청했습니다",
 		models.NOTI_TRADE_CONFIRMED: "거래를 확인했습니다",
 		models.NOTI_TRADE_REVIEW:    "거래 후기를 남겼습니다",
+		models.NOTI_DEAL_REPORT:     "내 구매 정보가 끝난 것 같다고 알려 주었습니다",
+		models.NOTI_KEYWORD:         "관심 키워드가 들어간 글을 올렸습니다",
 	}[notificationType]
 	if action == "" {
 		action = "새로운 활동을 남겼습니다"

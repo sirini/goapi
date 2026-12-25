@@ -1,14 +1,10 @@
-package utils
+package linkurl
 
-import (
-	"testing"
-
-	"github.com/sirini/goapi/pkg/models"
-)
+import "testing"
 
 const aliLink = "https://ko.aliexpress.com/item/1005012352909561.html?algo_pvid=973c&pdp_ext_f=%7B%22order%22%3A%22-1%22%7D&pdp_npi=6%40dis%21KRW%21748703%21374400%21%21%213638.67%211819.57%21%402102eb&curPageLogUid=Jk&utparam-url=scene%3Asearch"
 
-func TestCleanSharedURLKeepsWhatOpensTheProduct(t *testing.T) {
+func TestCleanKeepsWhatOpensTheProduct(t *testing.T) {
 	for raw, want := range map[string]string{
 		aliLink: "https://ko.aliexpress.com/item/1005012352909561.html",
 		"https://ko.aliexpress.com/item/1.html?sku_id=12&spm=a2g":                                            "https://ko.aliexpress.com/item/1.html?sku_id=12",
@@ -23,48 +19,52 @@ func TestCleanSharedURLKeepsWhatOpensTheProduct(t *testing.T) {
 		"https://ko.aliexpress.com/item/1.html?aff_fcid=9&aff_platform=portals&sk=_a&utm_source=p&fbclid=zz": "https://ko.aliexpress.com/item/1.html?aff_fcid=9&aff_platform=portals&sk=_a&utm_source=p",
 		"https://www.amazon.com/dp/B0/ref=x?tag=me-20&linkCode=ll1&gclid=1":                                  "https://www.amazon.com/dp/B0/ref=x?tag=me-20&linkCode=ll1",
 	} {
-		if got := CleanSharedURL(raw, false); got != want {
-			t.Errorf("CleanSharedURL(%q)\n got %q\nwant %q", raw, got, want)
+		if got := Clean(raw, false); got != want {
+			t.Errorf("Clean(%q)\n got %q\nwant %q", raw, got, want)
 		}
-		if again := CleanSharedURL(want, false); again != want {
+		if again := Clean(want, false); again != want {
 			t.Errorf("cleaning twice changed %q to %q", want, again)
 		}
 	}
 }
 
 // 알려지지 않은 제휴 방식이라도 작성자가 표시했다면 실적에 쓰일 수 있는 값을 남긴다.
-func TestCleanSharedURLTrustsTheAuthorsAffiliateMark(t *testing.T) {
+func TestCleanTrustsTheAuthorsAffiliateMark(t *testing.T) {
 	raw := "https://ko.aliexpress.com/item/1.html?partner=me&utm_source=me&fbclid=1"
-	if got := CleanSharedURL(raw, true); got != "https://ko.aliexpress.com/item/1.html?partner=me&utm_source=me" {
+	if got := Clean(raw, true); got != "https://ko.aliexpress.com/item/1.html?partner=me&utm_source=me" {
 		t.Fatalf("got %q", got)
 	}
 }
 
-func TestIsAffiliateURL(t *testing.T) {
+func TestIsAffiliate(t *testing.T) {
 	for raw, want := range map[string]bool{
 		"https://s.click.aliexpress.com/e/_a": true, "https://link.coupang.com/a/b": true, "https://www.amazon.com/dp/B0?tag=me-20": true,
 		"https://ko.aliexpress.com/item/1.html?aff_fcid=1": true, "https://ko.aliexpress.com/item/1.html?aff_platform=&sk=": false,
 		"https://blog.example/post?tag=news": false, aliLink: false,
 	} {
-		if got := IsAffiliateURL(raw); got != want {
-			t.Errorf("IsAffiliateURL(%q) = %v", raw, got)
+		if got := IsAffiliate(raw); got != want {
+			t.Errorf("IsAffiliate(%q) = %v", raw, got)
 		}
 	}
 }
 
-func TestReadLinkPrice(t *testing.T) {
-	result := models.LinkPreview{}
-	readLinkPrice(aliLink, &result)
-	if result.Price != 374400 || result.OriginalPrice != 748703 || result.Currency != "KRW" {
-		t.Fatalf("price in the link = %+v", result)
-	}
-	for _, raw := range []string{
-		"https://shop.example/item/1.html?pdp_npi=6%40dis%21KRW%21748703%21374400", "https://ko.aliexpress.com/item/1.html?pdp_npi=6%40dis%21KRW",
-		"https://ko.aliexpress.com/item/1.html?pdp_npi=6%40dis%21won%211%212", "https://ko.aliexpress.com/item/1.html?pdp_npi=6%40dis%21KRW%21NaN%21NaN",
+func TestKeyMatchesTheSameProduct(t *testing.T) {
+	for _, same := range [][]string{
+		{aliLink, "https://www.aliexpress.com/item/1005012352909561.html?sku_id=9", "https://m.aliexpress.us/i/1005012352909561.html?aff_fcid=1"},
+		{"https://www.coupang.com/vp/products/1?itemId=2", "https://m.coupang.com/vm/products/1"},
+		{"https://www.amazon.com/Name/dp/B012345678/ref=a", "https://amazon.com/gp/product/b012345678?tag=me-20"},
+		{"https://www.shop.example/goods/?b=2&a=1&utm_source=x", "https://shop.example/goods?a=1&b=2#detail"},
 	} {
-		result = models.LinkPreview{}
-		if readLinkPrice(raw, &result); result.Price != 0 || result.OriginalPrice != 0 {
-			t.Errorf("unexpected price from %q: %+v", raw, result)
+		for _, raw := range same[1:] {
+			if Key(raw) != Key(same[0]) {
+				t.Errorf("%q and %q should match", raw, same[0])
+			}
 		}
+	}
+	if Key("https://shop.example/goods?no=1") == Key("https://shop.example/goods?no=2") || Key("https://amazon.com/dp/B012345678") == Key("https://amazon.co.jp/dp/B012345678") {
+		t.Error("different products share a key")
+	}
+	if Key("") != "" || Key("not a url") != "" {
+		t.Error("an unusable address has a key")
 	}
 }

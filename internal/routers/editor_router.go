@@ -24,6 +24,8 @@ func RegisterEditorRouters(api fiber.Router, h *handlers.Handler) {
 	protected.Post("/write", h.Editor.WritePostHandler)
 	protected.Post("/link/preview", h.Deal.LinkPreviewHandler)
 	protected.Patch("/deal/status", h.Deal.DealStatusHandler)
+	protected.Post("/deal/duplicate", h.Deal.DealDuplicateHandler)
+	protected.Post("/deal/report", h.Deal.DealReportHandler)
 	if h.Ai != nil {
 		protected.Get("/ai/status", h.Ai.EditorStatusHandler)
 		protected.Post("/ai/assist", h.Ai.EditorAssistHandler)

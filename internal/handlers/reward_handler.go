@@ -13,6 +13,10 @@ import (
 type RewardHandler interface {
 	MyPointSummaryHandler(c fiber.Ctx) error
 	MarkCommentHelpfulHandler(c fiber.Ctx) error
+	CheckInHandler(c fiber.Ctx) error
+	DailyStatusHandler(c fiber.Ctx) error
+	KeywordListHandler(c fiber.Ctx) error
+	SaveKeywordsHandler(c fiber.Ctx) error
 }
 
 type NuboRewardHandler struct {
@@ -50,4 +54,44 @@ func (h *NuboRewardHandler) MarkCommentHelpfulHandler(c fiber.Ctx) error {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
+}
+
+// 출석·오늘의 활동·다음 레벨 현황
+func (h *NuboRewardHandler) DailyStatusHandler(c fiber.Ctx) error {
+	status, err := h.service.Reward.GetDailyStatus(uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))))
+	if err != nil {
+		return utils.Err(c, "daily activity could not be loaded", models.CODE_FAILED_OPERATION)
+	}
+	return utils.Ok(c, status)
+}
+
+func (h *NuboRewardHandler) CheckInHandler(c fiber.Ctx) error {
+	status, err := h.service.Reward.CheckIn(uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))))
+	if err != nil {
+		return utils.Err(c, "attendance could not be saved", models.CODE_FAILED_OPERATION)
+	}
+	return utils.Ok(c, status)
+}
+
+func (h *NuboRewardHandler) KeywordListHandler(c fiber.Ctx) error {
+	keywords, err := h.service.Reward.GetKeywords(uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))))
+	if err != nil {
+		return utils.Err(c, "interest keywords could not be loaded", models.CODE_FAILED_OPERATION)
+	}
+	return utils.Ok(c, keywords)
+}
+
+func (h *NuboRewardHandler) SaveKeywordsHandler(c fiber.Ctx) error {
+	param := models.KeywordListParam{}
+	if err := c.Bind().Body(&param); err != nil {
+		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
+	}
+	keywords, err := h.service.Reward.SaveKeywords(uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))), param.Keywords)
+	if errors.Is(err, services.ErrKeywordInvalid) {
+		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+	}
+	if err != nil {
+		return utils.Err(c, "interest keywords could not be saved", models.CODE_FAILED_OPERATION)
+	}
+	return utils.Ok(c, keywords)
 }

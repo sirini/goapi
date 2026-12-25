@@ -513,6 +513,8 @@ type EditorConfigResult struct {
 	Config     BoardConfig `json:"config"`
 	IsAdmin    bool        `json:"isAdmin"`
 	Categories []Pair      `json:"categories"`
+	// 제휴 링크를 올릴 수 있는 최소 레벨
+	AffiliateMinLevel int `json:"affiliateMinLevel"`
 }
 
 // EXIF 저장할 때 필요한 파라미터 정의

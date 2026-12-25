@@ -180,6 +180,9 @@ func (s *NuboCommentService) Modify(param models.CommentModifyParam) error {
 	}
 	if s.policy != nil {
 		userLv, _ := s.repos.User.GetUserLevelPoint(param.UserUid)
+		if err := s.policy.CheckAffiliateLinks(userLv, false, storedText(s.repos, models.TABLE_COMMENT, param.ModifyTargetUid), param.Content); err != nil {
+			return err
+		}
 		if err := s.policy.CheckCommentModification(param.UserUid, userLv, param.Content); err != nil {
 			return err
 		}
@@ -247,6 +250,9 @@ func (s *NuboCommentService) writeThread(param models.CommentWriteParam, replyUi
 		return models.FAILED, fmt.Errorf("not enough point")
 	}
 	if s.policy != nil {
+		if err := s.policy.CheckAffiliateLinks(userLv, false, "", param.Content); err != nil {
+			return models.FAILED, err
+		}
 		if err := s.policy.CheckCommentSubmission(param.UserUid, userLv, param.Content); err != nil {
 			return models.FAILED, err
 		}

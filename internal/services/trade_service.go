@@ -190,6 +190,9 @@ func (s *NuboTradeService) WriteTradePost(param models.TradeWriteParam) (models.
 		if err := s.policy.CheckTradeSubmission(param.UserUid, userLv); err != nil {
 			return result, err
 		}
+		if err := s.policy.CheckAffiliateLinks(userLv, false, "", param.Title, param.Content); err != nil {
+			return result, err
+		}
 		if err := s.policy.CheckPostSubmission(param.UserUid, userLv, tradeSearchText(param.EditorWriteParam, param.TradeCommonItem), param.Content); err != nil {
 			return result, err
 		}
@@ -239,6 +242,9 @@ func (s *NuboTradeService) ModifyTradePost(param models.TradeModifyParam) error 
 	}
 	if s.policy != nil {
 		userLv, _ := s.repos.User.GetUserLevelPoint(param.UserUid)
+		if err := s.policy.CheckAffiliateLinks(userLv, false, storedText(s.repos, models.TABLE_POST, param.PostUid), param.Title, param.Content); err != nil {
+			return err
+		}
 		if err := s.policy.CheckPostModification(param.UserUid, userLv, tradeSearchText(param.EditorWriteParam, param.TradeCommonItem), param.Content); err != nil {
 			return err
 		}

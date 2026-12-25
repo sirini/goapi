@@ -23,7 +23,7 @@ func TestBadgeSchemaAndBuiltInsAreReRunnable(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for range 8 {
+	for range 12 {
 		mock.ExpectExec(`INSERT IGNORE INTO nubo_badge_definition`).WillReturnResult(sqlmock.NewResult(0, 1))
 	}
 	if err := seedBuiltInBadges(db, "nubo_"); err != nil {

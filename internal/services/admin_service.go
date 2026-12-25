@@ -67,9 +67,9 @@ type AdminService interface {
 }
 
 var adminBadgeIconKeys = map[string]struct{}{
-	"aperture": {}, "award": {}, "camera": {}, "crown": {}, "medal": {},
+	"aperture": {}, "award": {}, "camera": {}, "crown": {}, "flame": {}, "heart": {}, "medal": {},
 	"message-circle": {}, "notebook-pen": {}, "ribbon": {}, "sparkles": {},
-	"star": {}, "trophy": {},
+	"shield-check": {}, "star": {}, "tag": {}, "trophy": {},
 }
 
 func validateBadgeDefinition(param *models.AdminBadgeDefinitionParam) error {

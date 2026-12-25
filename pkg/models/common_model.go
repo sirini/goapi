@@ -60,6 +60,11 @@ const (
 	TABLE_TRADE_CONTRACT  Table = "trade_contract"
 	TABLE_TRADE_REVIEW    Table = "trade_review"
 	TABLE_USER_MEMO       Table = "user_memo"
+	TABLE_DEAL_REPORT     Table = "deal_report"
+	TABLE_KEYWORD_ALERT   Table = "keyword_alert"
+	TABLE_REWARD_GRANT    Table = "reward_grant"
+	TABLE_USER_ATTENDANCE Table = "user_attendance"
+	TABLE_WITHDRAWN       Table = "withdrawn_member"
 )
 
 // 고유값과 이름 구조체 정의

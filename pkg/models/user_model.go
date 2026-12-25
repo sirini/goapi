@@ -80,6 +80,11 @@ const (
 	POINT_ACTION_REACTION
 	POINT_ACTION_AI_ASSIST
 	POINT_ACTION_HELPFUL
+	POINT_ACTION_CHECKIN
+	POINT_ACTION_STREAK
+	POINT_ACTION_MISSION
+	POINT_ACTION_DEAL_POPULAR
+	POINT_ACTION_DEAL_REPORT
 )
 
 // 포인트 변경 액션 이름 반환
@@ -97,9 +102,24 @@ func (pa PointAction) String() string {
 		return "ai_assist"
 	case POINT_ACTION_HELPFUL:
 		return "helpful"
+	case POINT_ACTION_CHECKIN:
+		return "checkin"
+	case POINT_ACTION_STREAK:
+		return "streak"
+	case POINT_ACTION_MISSION:
+		return "mission"
+	case POINT_ACTION_DEAL_POPULAR:
+		return "deal_popular"
+	case POINT_ACTION_DEAL_REPORT:
+		return "deal_report"
 	default:
 		return "view"
 	}
+}
+
+// 특정 게시판이 아니라 사이트 전체에서 받은 포인트인지 확인한다.
+func (pa PointAction) IsSiteWide() bool {
+	return pa == POINT_ACTION_CHECKIN || pa == POINT_ACTION_STREAK || pa == POINT_ACTION_MISSION
 }
 
 // 포인트 변경 파라미터 정의

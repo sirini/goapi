@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+
+	"github.com/sirini/goapi/pkg/linkurl"
 )
 
 // 신고 대상·기간제 이용 제한·아이템·구매 정보·거래 확정에 필요한 테이블과 컬럼.
@@ -139,6 +141,59 @@ var communityTables = []struct {
 	FOREIGN KEY (user_uid) REFERENCES {p}user(uid),
 	FOREIGN KEY (target_uid) REFERENCES {p}user(uid)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 구매 정보가 끝났다는 회원 제보. 작성자가 다시 열면 dismissed로 바꿔 같은 제보가 되풀이되지 않게 한다.
+	{"deal_report", `CREATE TABLE IF NOT EXISTS {p}deal_report (
+	post_uid INT UNSIGNED NOT NULL,
+	user_uid INT UNSIGNED NOT NULL,
+	dismissed TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (post_uid, user_uid),
+	KEY idx_deal_report_user (user_uid),
+	FOREIGN KEY (post_uid) REFERENCES {p}post(uid) ON DELETE CASCADE,
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	{"keyword_alert", `CREATE TABLE IF NOT EXISTS {p}keyword_alert (
+	uid INT UNSIGNED NOT NULL auto_increment,
+	user_uid INT UNSIGNED NOT NULL,
+	keyword VARCHAR(150) NOT NULL,
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (uid),
+	UNIQUE KEY uq_keyword_alert (user_uid, keyword),
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 같은 보상을 두 번 주지 않기 위한 기록
+	{"reward_grant", `CREATE TABLE IF NOT EXISTS {p}reward_grant (
+	user_uid INT UNSIGNED NOT NULL,
+	reward_key VARCHAR(30) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	ref_uid INT UNSIGNED NOT NULL,
+	point INT NOT NULL DEFAULT 0,
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (user_uid, reward_key, ref_uid),
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	{"user_attendance", `CREATE TABLE IF NOT EXISTS {p}user_attendance (
+	user_uid INT UNSIGNED NOT NULL,
+	last_day INT UNSIGNED NOT NULL DEFAULT 0,
+	streak INT UNSIGNED NOT NULL DEFAULT 0,
+	best INT UNSIGNED NOT NULL DEFAULT 0,
+	total INT UNSIGNED NOT NULL DEFAULT 0,
+	grace_day INT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (user_uid),
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 탈퇴한 회원의 신원·거래·제재 기록. 만료 없이 보관하며 최고 관리자만 보고 지울 수 있다.
+	{"withdrawn_member", `CREATE TABLE IF NOT EXISTS {p}withdrawn_member (
+	uid INT UNSIGNED NOT NULL auto_increment,
+	user_uid INT UNSIGNED NOT NULL,
+	email VARCHAR(100) NOT NULL DEFAULT '',
+	name VARCHAR(100) NOT NULL DEFAULT '',
+	signup BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	withdrawn BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	records MEDIUMTEXT,
+	PRIMARY KEY (uid),
+	KEY idx_withdrawn_member_user (user_uid),
+	KEY idx_withdrawn_member_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
 }
 
 func createCommunityTables(db *sql.DB, prefix string) error {
@@ -162,6 +217,7 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 		{"report", "resolution", "TINYINT UNSIGNED NOT NULL DEFAULT 0"},
 		{"report", "resolved", "BIGINT UNSIGNED NOT NULL DEFAULT 0"},
 		{"chat", "post_uid", "INT UNSIGNED NOT NULL DEFAULT 0"},
+		{"deal", "url_key", "CHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''"},
 	} {
 		if err := ensureColumn(db, prefix+column.table, column.name, column.ddl); err != nil {
 			return err
@@ -171,8 +227,37 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 		{"report", "idx_report_target", "(target_type, target_uid)"},
 		{"report", "idx_report_to_uid", "(to_uid, uid)"},
 		{"trade", "idx_trade_price", "(price, post_uid)"},
+		{"deal", "idx_deal_url_key", "(url_key, post_uid)"},
 	} {
 		if err := ensureIndex(db, prefix+index.table, index.name, index.columns); err != nil {
+			return err
+		}
+	}
+	return backfillDealUrlKeys(db, prefix)
+}
+
+// 이전 버전이 저장한 구매 링크에도 중복을 찾는 값을 채운다.
+func backfillDealUrlKeys(db *sql.DB, prefix string) error {
+	rows, err := db.Query(fmt.Sprintf("SELECT post_uid, url FROM %sdeal WHERE url_key = '' AND url <> ''", prefix))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	keys := make(map[uint]string)
+	for rows.Next() {
+		var postUid uint
+		var address string
+		if err := rows.Scan(&postUid, &address); err != nil {
+			return err
+		}
+		keys[postUid] = linkurl.Key(address)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_ = rows.Close()
+	for postUid, key := range keys {
+		if _, err := db.Exec(fmt.Sprintf("UPDATE %sdeal SET url_key = ? WHERE post_uid = ?", prefix), key, postUid); err != nil {
 			return err
 		}
 	}

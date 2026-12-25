@@ -4,6 +4,7 @@ import "database/sql"
 
 // 모든 리포지토리들을 관리
 type Repository struct {
+	Activity      ActivityRepository
 	Admin         AdminRepository
 	Ai            AiRepository
 	Auth          AuthRepository
@@ -28,12 +29,14 @@ type Repository struct {
 	Trade         TradeRepository
 	User          UserRepository
 	UserMemo      UserMemoRepository
+	Withdrawn     WithdrawnRepository
 }
 
 // 모든 리포지토리를 생성
 func NewRepository(db *sql.DB) *Repository {
 	board := NewNuboBoardRepository(db)
 	return &Repository{
+		Activity:      NewNuboActivityRepository(db),
 		Admin:         NewNuboAdminRepository(db),
 		Ai:            NewNuboAiRepository(db),
 		Auth:          NewNuboAuthRepository(db),
@@ -58,5 +61,6 @@ func NewRepository(db *sql.DB) *Repository {
 		Trade:         NewNuboTradeRepository(db),
 		User:          NewNuboUserRepository(db),
 		UserMemo:      NewNuboUserMemoRepository(db),
+		Withdrawn:     NewNuboWithdrawnRepository(db),
 	}
 }

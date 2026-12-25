@@ -9,6 +9,7 @@ type CommunityPolicy struct {
 	LevelThresholds    string `json:"levelThresholds"`
 	HelpfulRewardPoint int    `json:"helpfulRewardPoint"`
 	NewMemberPolicy
+	RewardPolicy
 	// 이용 제한을 받은 회원에게 보여줄 문의처. 비어 있으면 표시하지 않는다.
 	ModerationContact string `json:"moderationContact"`
 }
@@ -19,6 +20,18 @@ type NewMemberPolicy struct {
 	NewMemberMaxLinks     int `json:"newMemberMaxLinks"`
 	NewMemberChatPartners int `json:"newMemberChatPartners"`
 	NewMemberTradePosts   int `json:"newMemberTradePosts"`
+}
+
+// 활동 보상과 레벨에 따른 권한. 포인트를 0으로 두면 그 보상만 꺼진다.
+type RewardPolicy struct {
+	AffiliateMinLevel int `json:"affiliateMinLevel"`
+	CheckinPoint      int `json:"checkinPoint"`
+	StreakBonusPoint  int `json:"streakBonusPoint"`
+	MissionPoint      int `json:"missionPoint"`
+	DealRewardCount   int `json:"dealRewardCount"`
+	DealRewardPoint   int `json:"dealRewardPoint"`
+	DealReportCount   int `json:"dealReportCount"`
+	DealReportPoint   int `json:"dealReportPoint"`
 }
 
 // 정책 저장 요청. 신규 회원 제한과 문의처는 나중에 추가됐으므로, 값을 보내지 않는 이전 관리 화면이
@@ -36,4 +49,12 @@ type CommunityPolicyParam struct {
 	NewMemberChatPartners *int    `json:"newMemberChatPartners"`
 	NewMemberTradePosts   *int    `json:"newMemberTradePosts"`
 	ModerationContact     *string `json:"moderationContact"`
+	AffiliateMinLevel     *int    `json:"affiliateMinLevel"`
+	CheckinPoint          *int    `json:"checkinPoint"`
+	StreakBonusPoint      *int    `json:"streakBonusPoint"`
+	MissionPoint          *int    `json:"missionPoint"`
+	DealRewardCount       *int    `json:"dealRewardCount"`
+	DealRewardPoint       *int    `json:"dealRewardPoint"`
+	DealReportCount       *int    `json:"dealReportCount"`
+	DealReportPoint       *int    `json:"dealReportPoint"`
 }

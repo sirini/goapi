@@ -100,6 +100,11 @@ func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 	user.Get("/load", h.Admin.UserInfoLoadHandler)
 	user.Post("/modify", h.Admin.UserInfoModifyHandler)
 	user.Delete("/remove", h.Admin.RemoveUserHandler)
+	if h.Withdrawn != nil {
+		user.Get("/withdrawn", h.Withdrawn.WithdrawnListHandler)
+		user.Get("/withdrawn/:uid", h.Withdrawn.WithdrawnLoadHandler)
+		user.Delete("/withdrawn/:uid", h.Withdrawn.WithdrawnRemoveHandler)
+	}
 	user.Get("/invites", h.Admin.SignupInviteListHandler)
 	user.Post("/invite", h.Admin.SignupInviteCreateHandler)
 	user.Delete("/invite/:uid", h.Admin.SignupInviteRevokeHandler)

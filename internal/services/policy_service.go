@@ -11,6 +11,7 @@ import (
 
 	"github.com/sirini/goapi/internal/configs"
 	"github.com/sirini/goapi/internal/repositories"
+	"github.com/sirini/goapi/pkg/linkurl"
 	"github.com/sirini/goapi/pkg/models"
 	"github.com/sirini/goapi/pkg/utils"
 )
@@ -26,6 +27,14 @@ const (
 	settingNewMemberPartners  = "community.new_member_chat_partners"
 	settingNewMemberTrades    = "community.new_member_trade_posts"
 	settingModerationContact  = "community.moderation_contact"
+	settingAffiliateMinLevel  = "community.affiliate_min_level"
+	settingCheckinPoint       = "reward.checkin_point"
+	settingStreakBonusPoint   = "reward.streak_bonus_point"
+	settingMissionPoint       = "reward.mission_point"
+	settingDealRewardCount    = "reward.deal_popular_count"
+	settingDealRewardPoint    = "reward.deal_popular_point"
+	settingDealReportCount    = "community.deal_report_count"
+	settingDealReportPoint    = "reward.deal_report_point"
 
 	// 사람이 직접 보내는 속도보다 넉넉한 쪽지 한도. 같은 글을 뿌리는 자동 발송만 걸러낸다.
 	chatFloodMax    = 20
@@ -41,6 +50,7 @@ var (
 	ErrNewMemberLinks        = errors.New("new members cannot add this many external links")
 	ErrNewMemberChat         = errors.New("new members cannot start more conversations today")
 	ErrNewMemberTrade        = errors.New("new members cannot add more listings today")
+	ErrAffiliateLevel        = errors.New("affiliate links require a higher level")
 
 	externalLinkPattern = regexp.MustCompile(`(?i)(?:https?:)?//[^\s"'<>()]+|\bwww\.[^\s"'<>()]+`)
 )
@@ -54,6 +64,7 @@ type PolicyService interface {
 	CheckCommentModification(userUid uint, userLevel int, content string) error
 	CheckChatSubmission(userUid uint, targetUserUid uint, userLevel int, message string) error
 	CheckTradeSubmission(userUid uint, userLevel int) error
+	CheckAffiliateLinks(userLevel int, marked bool, previous string, texts ...string) error
 }
 
 type NuboPolicyService struct {
@@ -95,6 +106,7 @@ func (s *NuboPolicyService) GetPolicy() (models.CommunityPolicy, error) {
 		NewMemberPolicy: models.NewMemberPolicy{
 			NewMemberMaxLinks: 1, NewMemberChatPartners: 5, NewMemberTradePosts: 3,
 		},
+		RewardPolicy: defaultRewardPolicy,
 	}
 	if s == nil || s.repos == nil || s.repos.SiteSetting == nil {
 		return policy, nil
@@ -130,7 +142,7 @@ func (s *NuboPolicyService) GetPolicy() (models.CommunityPolicy, error) {
 			policy.HelpfulRewardPoint = parsed
 		}
 	}
-	for key, spec := range newMemberSettings(&policy.NewMemberPolicy) {
+	for key, spec := range numberSettings(&policy) {
 		if parsed, err := strconv.Atoi(strings.TrimSpace(values[key])); err == nil && parsed >= 0 && parsed <= spec.max {
 			*spec.value = parsed
 		}
@@ -139,17 +151,26 @@ func (s *NuboPolicyService) GetPolicy() (models.CommunityPolicy, error) {
 	return policy, nil
 }
 
-type newMemberSetting struct {
+type numberSetting struct {
 	value *int
 	max   int
 }
 
-func newMemberSettings(policy *models.NewMemberPolicy) map[string]newMemberSetting {
-	return map[string]newMemberSetting{
+// 나중에 추가한 숫자 설정. 이 값을 모르는 이전 관리 화면이 저장해도 그대로 남는다.
+func numberSettings(policy *models.CommunityPolicy) map[string]numberSetting {
+	return map[string]numberSetting{
 		settingNewMemberDays:     {&policy.NewMemberDays, 365},
 		settingNewMemberLinks:    {&policy.NewMemberMaxLinks, 100},
 		settingNewMemberPartners: {&policy.NewMemberChatPartners, 1000},
 		settingNewMemberTrades:   {&policy.NewMemberTradePosts, 1000},
+		settingAffiliateMinLevel: {&policy.AffiliateMinLevel, 9},
+		settingCheckinPoint:      {&policy.CheckinPoint, 1000},
+		settingStreakBonusPoint:  {&policy.StreakBonusPoint, 1000},
+		settingMissionPoint:      {&policy.MissionPoint, 1000},
+		settingDealRewardCount:   {&policy.DealRewardCount, 1000},
+		settingDealRewardPoint:   {&policy.DealRewardPoint, 1000},
+		settingDealReportCount:   {&policy.DealReportCount, 100},
+		settingDealReportPoint:   {&policy.DealReportPoint, 1000},
 	}
 }
 
@@ -195,20 +216,28 @@ func (s *NuboPolicyService) UpdatePolicy(param models.CommunityPolicyParam) (mod
 		settingRewardLevelThresholds: thresholds,
 		settingRewardHelpfulPoint:    strconv.Itoa(param.HelpfulRewardPoint),
 	}
-	limits := models.NewMemberPolicy{}
+	limits := models.CommunityPolicy{}
 	provided := map[string]*int{
 		settingNewMemberDays:     param.NewMemberDays,
 		settingNewMemberLinks:    param.NewMemberMaxLinks,
 		settingNewMemberPartners: param.NewMemberChatPartners,
 		settingNewMemberTrades:   param.NewMemberTradePosts,
+		settingAffiliateMinLevel: param.AffiliateMinLevel,
+		settingCheckinPoint:      param.CheckinPoint,
+		settingStreakBonusPoint:  param.StreakBonusPoint,
+		settingMissionPoint:      param.MissionPoint,
+		settingDealRewardCount:   param.DealRewardCount,
+		settingDealRewardPoint:   param.DealRewardPoint,
+		settingDealReportCount:   param.DealReportCount,
+		settingDealReportPoint:   param.DealReportPoint,
 	}
-	for key, spec := range newMemberSettings(&limits) {
+	for key, spec := range numberSettings(&limits) {
 		value := provided[key]
 		if value == nil {
 			continue
 		}
 		if *value < 0 || *value > spec.max {
-			return models.CommunityPolicy{}, fmt.Errorf("new member limit must be between 0 and %d", spec.max)
+			return models.CommunityPolicy{}, fmt.Errorf("policy value must be between 0 and %d", spec.max)
 		}
 		updates[key] = strconv.Itoa(*value)
 	}
@@ -219,6 +248,46 @@ func (s *NuboPolicyService) UpdatePolicy(param models.CommunityPolicyParam) (mod
 		return models.CommunityPolicy{}, err
 	}
 	return s.GetPolicy()
+}
+
+var defaultRewardPolicy = models.RewardPolicy{
+	AffiliateMinLevel: 3, CheckinPoint: 5, StreakBonusPoint: 20, MissionPoint: 5,
+	DealRewardCount: 3, DealRewardPoint: 30, DealReportCount: 3, DealReportPoint: 3,
+}
+
+func affiliateLinks(text string) map[string]bool {
+	found := make(map[string]bool)
+	for _, link := range externalLinkPattern.FindAllString(utils.Unescape(text), -1) {
+		if strings.HasPrefix(strings.ToLower(link), "www.") {
+			link = "//" + link
+		}
+		if linkurl.IsAffiliate(link) {
+			found[link] = true
+		}
+	}
+	return found
+}
+
+// 제휴 링크는 정한 레벨부터 올릴 수 있다. marked는 작성자가 이번에 제휴 링크라고 새로 표시했다는 뜻이다.
+// 이미 올라가 있던 링크는 막지 않으므로, 기준을 올려도 예전 글을 고칠 수 있다.
+func (s *NuboPolicyService) CheckAffiliateLinks(userLevel int, marked bool, previous string, texts ...string) error {
+	if s == nil || userLevel >= 9 {
+		return nil
+	}
+	policy, err := s.GetPolicy()
+	if err != nil || userLevel >= policy.AffiliateMinLevel {
+		return nil
+	}
+	if marked {
+		return ErrAffiliateLevel
+	}
+	known := affiliateLinks(previous)
+	for link := range affiliateLinks(strings.Join(texts, "\n")) {
+		if !known[link] {
+			return ErrAffiliateLevel
+		}
+	}
+	return nil
 }
 
 func containsForbiddenWord(rawList string, texts ...string) bool {

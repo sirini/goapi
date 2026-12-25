@@ -9,6 +9,10 @@ const (
 	BADGE_KIND_COMMENTER_10 = "kind-commenter-10"
 	BADGE_BELOVED_POST      = "beloved-post"
 	BADGE_HELPFUL_NEIGHBOR  = "helpful-neighbor"
+	BADGE_STREAK_7          = "streak-7"
+	BADGE_STREAK_30         = "streak-30"
+	BADGE_DEAL_SCOUT        = "deal-scout"
+	BADGE_TRUSTED_MEMBER    = "trusted-member"
 
 	CLIENT_SENSTA_ANDROID = "sensta-android"
 	CLIENT_SENSTA_IOS     = "sensta-ios"

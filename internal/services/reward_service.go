@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sirini/goapi/internal/repositories"
 	"github.com/sirini/goapi/pkg/models"
@@ -18,6 +19,7 @@ const (
 	settingRewardHelpfulPoint    = "reward.helpful_point"
 	maxAutoLevel                 = 8
 	defaultHelpfulRewardPoint    = 5
+	trustedLevel                 = 3
 )
 
 var (
@@ -36,11 +38,18 @@ type RewardService interface {
 	OnCommentCreated(userUid, postUid, commentUid uint, content string)
 	OnPostReacted(postUid, writerUid, actorUid uint)
 	MarkCommentHelpful(actorUid uint, commentUid uint) (models.CommentHelpfulResult, error)
+	CheckIn(userUid uint) (models.DailyStatus, error)
+	GetDailyStatus(userUid uint) (models.DailyStatus, error)
+	GetKeywords(userUid uint) ([]string, error)
+	OnDealEnded(boardUid, postUid uint)
+	SaveKeywords(userUid uint, keywords []string) ([]string, error)
 }
 
 type NuboRewardService struct {
 	repos         *repositories.Repository
 	notifications *notificationPublisher
+	policy        PolicyService
+	nowFn         func() time.Time
 }
 
 func NewNuboRewardService(repos *repositories.Repository, notifications *notificationPublisher) *NuboRewardService {
@@ -50,6 +59,7 @@ func NewNuboRewardService(repos *repositories.Repository, notifications *notific
 	return &NuboRewardService{
 		repos:         repos,
 		notifications: notifications,
+		nowFn:         time.Now,
 	}
 }
 
@@ -122,7 +132,7 @@ func (s *NuboRewardService) EvaluateAutoLevelUp(userUid uint) (int, bool) {
 	if currentLevel < 1 || currentLevel >= 9 {
 		return currentLevel, false
 	}
-	earned := levelForPoints(currentPoint, s.GetLevelThresholds())
+	earned := levelForPoints(s.experience(userUid, currentPoint), s.GetLevelThresholds())
 	if earned <= currentLevel {
 		return currentLevel, false
 	}
@@ -133,6 +143,10 @@ func (s *NuboRewardService) EvaluateAutoLevelUp(userUid uint) (int, bool) {
 	}
 	if !updated {
 		return currentLevel, false
+	}
+	s.notifications.SaveOwn(userUid, models.NOTI_LEVEL_UP, 0)
+	if earned >= trustedLevel {
+		grantAchievement(s.repos.Badge, userUid, models.BADGE_TRUSTED_MEMBER, "level", uint(earned))
 	}
 	return earned, true
 }
@@ -148,9 +162,12 @@ func (s *NuboRewardService) GetUserPointSummary(userUid uint, limit int) (models
 		maxLv = maxAutoLevel
 	}
 
+	experience := s.experience(userUid, point)
 	summary := models.UserPointSummary{
 		Level:        level,
 		Point:        point,
+		Experience:   experience,
+		Perks:        s.levelPerks(level, experience, thresholds),
 		MaxAutoLevel: maxLv,
 		History:      []models.PointHistoryItem{},
 	}
@@ -161,12 +178,12 @@ func (s *NuboRewardService) GetUserPointSummary(userUid uint, limit int) (models
 		summary.NextLevel = level + 1
 		summary.CurrentLevelPoint = currReq
 		summary.NextLevelPoint = nextReq
-		if point < nextReq {
-			summary.PointsToNextLevel = nextReq - point
+		if experience < nextReq {
+			summary.PointsToNextLevel = nextReq - experience
 		}
 		span := nextReq - currReq
 		if span > 0 {
-			pct := int(float64(point-currReq) / float64(span) * 100)
+			pct := int(float64(experience-currReq) / float64(span) * 100)
 			if pct < 0 {
 				pct = 0
 			}
@@ -180,7 +197,7 @@ func (s *NuboRewardService) GetUserPointSummary(userUid uint, limit int) (models
 		summary.ProgressPercent = 100
 	}
 
-	if s.repos.Reward != nil {
+	if s.repos.Reward != nil && limit > 0 {
 		history, err := s.repos.Reward.GetPointHistory(userUid, limit)
 		if err != nil {
 			return summary, err
@@ -194,7 +211,9 @@ func (s *NuboRewardService) OnPostCreated(userUid, postUid uint, hasImage bool) 
 	if s == nil || s.repos == nil || userUid < 1 {
 		return
 	}
+	s.rewardMissions(userUid)
 	s.EvaluateAutoLevelUp(userUid)
+	s.notifyKeywords(userUid, postUid)
 	if hasImage {
 		grantAchievement(s.repos.Badge, userUid, models.BADGE_FIRST_PHOTO, "post", postUid)
 	}
@@ -233,6 +252,7 @@ func (s *NuboRewardService) OnCommentCreated(userUid, postUid, commentUid uint, 
 	if s == nil || s.repos == nil || userUid < 1 {
 		return
 	}
+	s.rewardMissions(userUid)
 	s.EvaluateAutoLevelUp(userUid)
 	if s.repos.Reward != nil && s.repos.Reward.CountUserComments(userUid) >= 10 {
 		grantAchievement(s.repos.Badge, userUid, models.BADGE_KIND_COMMENTER_10, "comment", commentUid)
@@ -266,8 +286,10 @@ func (s *NuboRewardService) OnPostReacted(postUid, writerUid, actorUid uint) {
 		return
 	}
 	if actorUid > 0 {
+		s.rewardMissions(actorUid)
 		s.EvaluateAutoLevelUp(actorUid)
 	}
+	s.rewardPopularDeal(postUid, writerUid)
 	if writerUid > 0 && s.repos.Reward != nil && s.repos.Reward.CountPostReactions(postUid) >= 5 {
 		grantAchievement(s.repos.Badge, writerUid, models.BADGE_BELOVED_POST, "post", postUid)
 	}

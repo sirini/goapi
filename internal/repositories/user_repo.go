@@ -116,7 +116,7 @@ func (r *NuboUserRepository) RemoveBlackList(actionUserUid uint, targetUserUid u
 	return err
 }
 
-// 작성 콘텐츠·인증·개인정보·기기 연결을 원자적으로 제거하고 사용자 행은 익명화한다.
+// 신원·거래·제재 기록은 보관용 표에 남긴 뒤 작성 콘텐츠·인증·개인정보·기기 연결을 원자적으로 제거하고 사용자 행은 익명화한다.
 func (r *NuboUserRepository) DeleteAccount(userUid uint) ([]string, error) {
 	tx, err := r.db.Begin()
 	if err != nil {
@@ -135,6 +135,9 @@ func (r *NuboUserRepository) DeleteAccount(userUid uint) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := archiveAccountTx(tx, userUid); err != nil {
+		return nil, err
+	}
 	postIDs := fmt.Sprintf("SELECT uid FROM %spost WHERE user_uid = ?", configs.Env.Prefix)
 	commentIDs := fmt.Sprintf(
 		"SELECT uid FROM %scomment WHERE user_uid = ? OR post_uid IN (%s)",
@@ -149,6 +152,7 @@ func (r *NuboUserRepository) DeleteAccount(userUid uint) ([]string, error) {
 		{fmt.Sprintf("DELETE FROM %strade_contract WHERE seller_uid = ? OR buyer_uid = ?", configs.Env.Prefix), []any{userUid, userUid}},
 		{fmt.Sprintf("DELETE FROM %strade_watch WHERE post_uid IN (%s)", configs.Env.Prefix, postIDs), []any{userUid}},
 		{fmt.Sprintf("DELETE FROM %spost_item WHERE post_uid IN (%s)", configs.Env.Prefix, postIDs), []any{userUid}},
+		{fmt.Sprintf("DELETE FROM %sdeal_report WHERE user_uid = ? OR post_uid IN (%s)", configs.Env.Prefix, postIDs), []any{userUid, userUid}},
 		{fmt.Sprintf("DELETE FROM %sdeal WHERE post_uid IN (%s)", configs.Env.Prefix, postIDs), []any{userUid}},
 		{fmt.Sprintf("UPDATE %sitem SET requested_by = 0 WHERE requested_by = ?", configs.Env.Prefix), []any{userUid}},
 		{fmt.Sprintf("DELETE FROM %strade WHERE post_uid IN (%s)", configs.Env.Prefix, postIDs), []any{userUid}},
@@ -179,7 +183,7 @@ func (r *NuboUserRepository) DeleteAccount(userUid uint) ([]string, error) {
 		}
 	}
 	for _, table := range []string{"push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce",
-		"trade_watch", "user_sanction"} {
+		"trade_watch", "user_sanction", "keyword_alert", "reward_grant", "user_attendance"} {
 		query := fmt.Sprintf("DELETE FROM %s%s WHERE user_uid = ?", configs.Env.Prefix, table)
 		if _, err := tx.Exec(query, userUid); err != nil {
 			return nil, err

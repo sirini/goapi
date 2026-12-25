@@ -10,6 +10,8 @@ import (
 )
 
 type DealHandler interface {
+	DealDuplicateHandler(c fiber.Ctx) error
+	DealReportHandler(c fiber.Ctx) error
 	DealStatusHandler(c fiber.Ctx) error
 	LinkPreviewHandler(c fiber.Ctx) error
 }
@@ -52,4 +54,36 @@ func (h *NuboDealHandler) DealStatusHandler(c fiber.Ctx) error {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
+}
+
+// 같은 상품 링크로 올라온 글 찾기
+func (h *NuboDealHandler) DealDuplicateHandler(c fiber.Ctx) error {
+	param := models.DealDuplicateParam{}
+	if err := c.Bind().Body(&param); err != nil || len(param.Url) > 2000 {
+		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
+	}
+	param.UserUid = uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
+	result, err := h.service.Deal.FindDuplicates(param)
+	switch {
+	case err == nil:
+		return utils.Ok(c, result)
+	case errors.Is(err, services.ErrLinkPreviewLimit):
+		return utils.Err(c, err.Error(), models.CODE_RATE_LIMITED)
+	default:
+		return utils.Err(c, "shared links could not be checked", models.CODE_FAILED_OPERATION)
+	}
+}
+
+// 품절·종료를 작성자에게 알리기
+func (h *NuboDealHandler) DealReportHandler(c fiber.Ctx) error {
+	param := models.DealReportParam{}
+	if err := c.Bind().Body(&param); err != nil {
+		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
+	}
+	param.UserUid = uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
+	result, err := h.service.Deal.ReportEnded(param)
+	if err != nil {
+		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+	}
+	return utils.Ok(c, result)
 }

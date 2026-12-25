@@ -244,7 +244,7 @@ func TestDealAndItemMySQL(t *testing.T) {
 	private, privateCategory := testdb.Board(t, db, prefix, "private", int(models.BOARD_BOARD))
 	testdb.Exec(t, db, prefix, "UPDATE {p}board SET level_list = 200, level_view = 200 WHERE uid = ?", private)
 	market, marketCategory := testdb.Board(t, db, prefix, "market", int(models.BOARD_TRADE))
-	member := testdb.User(t, db, prefix, "member", 1, 1)
+	member := testdb.User(t, db, prefix, "member", 3, 1)
 	reader := testdb.User(t, db, prefix, "reader", 1, 1)
 
 	if err := service.Item.SaveKind(models.ItemKind{Name: "제품", Attributes: []string{"크기", " "}}); err != nil {

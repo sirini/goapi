@@ -64,5 +64,9 @@ func RegisterAuthRouters(api fiber.Router, h *handlers.Handler) {
 	user.Put("/memo", middlewares.JWTMiddleware(h.CanAuthenticate), h.UserMemo.SaveMemoHandler)
 	if h.Reward != nil {
 		user.Get("/points", middlewares.JWTMiddleware(h.CanAuthenticate), h.Reward.MyPointSummaryHandler)
+		user.Get("/daily", middlewares.JWTMiddleware(h.CanAuthenticate), h.Reward.DailyStatusHandler)
+		user.Post("/checkin", middlewares.JWTMiddleware(h.CanAuthenticate), h.Reward.CheckInHandler)
+		user.Get("/keywords", middlewares.JWTMiddleware(h.CanAuthenticate), h.Reward.KeywordListHandler)
+		user.Put("/keywords", middlewares.JWTMiddleware(h.CanAuthenticate), h.Reward.SaveKeywordsHandler)
 	}
 }

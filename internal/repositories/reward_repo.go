@@ -77,7 +77,11 @@ func (r *NuboRewardRepository) GetPointHistory(userUid uint, limit int) ([]model
 		if err := rows.Scan(&item.Uid, &item.BoardUid, &item.BoardId, &item.BoardName, &actionCode, &item.Point, &item.Created); err != nil {
 			return items, err
 		}
-		item.Action = models.PointAction(actionCode).String()
+		action := models.PointAction(actionCode)
+		item.Action = action.String()
+		if action.IsSiteWide() {
+			item.BoardUid, item.BoardId, item.BoardName = 0, "", ""
+		}
 		items = append(items, item)
 	}
 	return items, rows.Err()
