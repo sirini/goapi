@@ -166,6 +166,7 @@ COPY --from=verify-newer /opt/nubo /opt/nubo
 RUN qemu-x86_64 -cpu qemu64 /lib64/ld-linux-x86-64.so.2 --list /opt/nubo/bin/image-runtime-probe \
         | grep --fixed-strings '/opt/nubo/bin/../lib/libvips-cpp.so.8.18.3 ' \
     && qemu-x86_64 -cpu qemu64 /opt/nubo/bin/image-runtime-probe \
+    && qemu-x86_64 -cpu qemu64 /opt/nubo/bin/imageprocessor.test -test.run Sticker -test.v \
     && qemu-x86_64 -cpu max /lib64/ld-linux-x86-64.so.2 --list /opt/nubo/bin/image-runtime-probe \
         | grep --fixed-strings '/opt/nubo/bin/../lib/glibc-hwcaps/x86-64-v2/libvips-cpp.so.8.18.3 ' \
     && qemu-x86_64 -cpu max /opt/nubo/bin/image-runtime-probe
