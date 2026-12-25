@@ -321,7 +321,7 @@ func LoadConfig() error {
 		SecurityLogDir:           getEnv("NUBO_SECURITY_LOG_DIR", "./security-logs"),
 		SecurityLogDays:          getEnv("NUBO_SECURITY_LOG_DAYS", "7"),
 		SecurityLogMaskedIP:      getEnv("NUBO_SECURITY_LOG_MASKED_IP", "true"),
-		Version:                  getEnv("GOAPI_VERSION", "2.0.3"),
+		Version:                  getEnv("GOAPI_VERSION", "2.1.0"),
 		GoapiBase:                getEnv("GOAPI_BASE", "goapi"),
 		GoHost:                   getEnv("GOAPI_HOST", "0.0.0.0"),
 		GoPort:                   getEnv("GOAPI_PORT", "3006"),
