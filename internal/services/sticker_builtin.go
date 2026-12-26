@@ -16,12 +16,13 @@ import (
 var builtInStickerFiles embed.FS
 
 // 처음부터 모든 회원이 쓸 수 있는 이모티콘. Key는 그림이 든 폴더 이름이며 바꾸면 새 묶음으로 추가된다.
-var builtInStickerPacks = []models.BuiltInStickerPack{{
-	Key:  "crayon-robot",
-	Name: "크레파스 로봇",
-	// 영어 문장은 안드로이드 로봇의 이용 조건(CC BY 3.0)이 요구하는 출처 표시다. stickers/crayon-robot/NOTICE.md 참고.
-	Description: "크레파스로 서툴게 그린 초록 로봇입니다. The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
-}}
+var builtInStickerPacks = []models.BuiltInStickerPack{
+	{Key: "crayon-robot", Name: "크레파스 로봇", Description: "크레파스로 서툴게 그린 초록 로봇입니다. " + androidRobotCredit},
+	{Key: "crayon-robot-movie", Name: "크레파스 로봇 영화관", Description: "영화 속 한 장면을 흉내 내는 초록 로봇입니다. " + androidRobotCredit},
+}
+
+// 안드로이드 로봇의 이용 조건(CC BY 3.0)이 요구하는 출처 표시. 설명에서 빼면 안 된다. stickers/NOTICE.md 참고.
+const androidRobotCredit = "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License."
 
 // 기본 이모티콘을 한 번만 추가한다. 관리자가 내린 묶음은 기록이 남아 있으므로 다시 추가하지 않는다.
 func InstallBuiltInStickers(repo repositories.StickerRepository) error {

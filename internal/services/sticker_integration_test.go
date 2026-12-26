@@ -227,10 +227,15 @@ func TestBuiltInStickersMySQL(t *testing.T) {
 	}
 	install()
 	owned := install()
-	if len(owned) != 1 || !owned[0].BuiltIn || !owned[0].Owned || len(owned[0].Stickers) != 16 || !strings.Contains(owned[0].Description, "shared by Google") {
-		t.Fatalf("built-in pack = %+v", owned)
+	if len(owned) != 2 || len(owned[0].Stickers) != 16 || len(owned[1].Stickers) != 16 {
+		t.Fatalf("built-in packs = %+v", owned)
 	}
-	if list, err := service.Sticker.List(models.StickerListParam{Status: models.STICKER_APPROVED}); err != nil || list.Total != 1 || !list.Items[0].BuiltIn || list.Items[0].Holders != 0 {
+	for _, pack := range owned {
+		if !pack.BuiltIn || !pack.Owned || !strings.Contains(pack.Description, "shared by Google") {
+			t.Fatalf("built-in pack = %+v", pack)
+		}
+	}
+	if list, err := service.Sticker.List(models.StickerListParam{Status: models.STICKER_APPROVED}); err != nil || list.Total != 2 || !list.Items[0].BuiltIn || list.Items[0].Holders != 0 {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
 	// 받지 않아도 쓸 수 있고, 받기를 눌러도 포인트를 쓰지 않는다.
@@ -253,7 +258,7 @@ func TestBuiltInStickersMySQL(t *testing.T) {
 	if err := service.Sticker.Review(models.StickerReviewParam{Uid: owned[0].Uid, Status: models.STICKER_REMOVED, Reason: "쓰지 않음", AdminUid: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(file); !os.IsNotExist(err) || len(install()) != 0 {
+	if _, err := os.Stat(file); !os.IsNotExist(err) || len(install()) != 1 {
 		t.Fatalf("removed built-in pack came back: %v", err)
 	}
 }

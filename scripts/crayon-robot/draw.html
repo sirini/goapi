@@ -46,10 +46,26 @@ const ink = (c, p, w, o = {}) => line(c, p, w, { p: 1.08, ...o })
 const solid = (color, pts, o = {}) => { scribble(color, pts, { gap: 3.2, w: 4.4, p: 0.92, spill: 1.2, ...o }); line(o.edge ?? color, pts, o.ew ?? 3, { closed: true, amp: 0.4 }) }
 const star = (x, y, s, c = YEL) => line(c, Array.from({ length: 6 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI * 4 / 5; return [x + Math.cos(a) * s, y + Math.sin(a) * s] }).flatMap((p, i, l) => { const n = l[i + 1]; return n ? Array.from({ length: 6 }, (_, j) => [p[0] + (n[0] - p[0]) * j / 6, p[1] + (n[1] - p[1]) * j / 6]) : [p] }), 3.4, { raw: true, amp: 0.4 })
 const sausage = (x, y, a, len, r = 9) => { const c = Math.cos(a), s = Math.sin(a), P = (u, v) => [x + c * u - s * v, y + s * u + c * v]; return [P(-r * 0.9, 0), P(-r * 0.3, -r), P(len, -r * 1.02), P(len + r * 0.95, 0), P(len, r), P(-r * 0.3, r * 1.02)] }
-const limb = (p) => { scribble(G, p, { gap: 4.8, w: 5.6, spill: 3 }); line(D, p, 3.9, { closed: true, amp: 1.1 }) }
+const limb = (p, fill = G, edge = D) => { scribble(fill, p, { gap: 4.8, w: 5.6, spill: 3 }); line(edge, p, 3.9, { closed: true, amp: 1.1 }) }
 const HEAD = [[43, 94], [45, 74], [56, 55], [76, 43], [100, 39], [125, 44], [144, 57], [155, 76], [157, 95], [128, 97], [100, 95], [70, 97]]
 const BODY = [[52, 105], [78, 103], [122, 104], [148, 104], [150, 128], [147, 150], [140, 157], [100, 156], [60, 158], [53, 150], [51, 128]]
-const eyes = { 
+const DARK = "#2f2f3a", NAVY = "#33508f", GOLD = "#e9a820"
+// 외투 앞섶과 셔츠. 팔은 limb에 옷 색을 넘겨 같은 색으로 그린다.
+const suit = (color, edge, o = {}) => {
+  solid(o.shirt ?? WHT, [[80, 104], [120, 104], [110, 156], [92, 156]], { edge: K0, p: 1.2 })
+  const long = o.long ?? 0
+  for (const p of [[[51, 105], [82, 103], [98, 130], [95, 157 + long], [54 - long * 0.5, 159 + long], [51, 130]], [[149, 104], [118, 103], [104, 130], [106, 157 + long], [146 + long * 0.5, 158 + long], [150, 130]]]) { scribble(color, p, { gap: 3.6, w: 5.4, p: 0.95, spill: 2 }); line(edge, p, 3.8, { closed: true, amp: 1 }) } }
+const slab = (color, x, y, w, h, o) => scribble(color, [[x, y], [x + w * 0.33, y - 2], [x + w * 0.66, y + 1], [x + w, y], [x + w + 1, y + h * 0.5], [x + w, y + h], [x + w * 0.5, y + h + 1], [x, y + h], [x - 1, y + h * 0.5]], { gap: 5, w: 8, p: 0.98, spill: 5, ang: -0.6, ...o })
+const digit = { 0: [[1, 0], [5, 0], [6, 5], [5, 10], [1, 10], [0, 5], [1, 0]], 1: [[1, 2], [3, 0], [3, 5], [3, 10]], 3: [[0, 1], [4, 0], [5, 3], [2, 5], [5.5, 7], [4, 10], [0, 9]], 7: [[0, 0], [6, 0], [4, 5], [2, 10]], 4: [[4, 10], [4, 5], [4, 0], [0, 6], [6, 6]] }
+const bill = (x, y, a, s = 1) => { const c = Math.cos(a) * s, z = Math.sin(a) * s, P = (u, v) => [x + c * u - z * v, y + z * u + c * v], m = (u0, v0, u1, v1) => Array.from({ length: 5 }, (_, i) => P(u0 + (u1 - u0) * i / 5, v0 + (v1 - v0) * i / 5))
+  const box = [...m(-13, -7, 13, -7), ...m(13, -7, 13, 7), ...m(13, 7, -13, 7), ...m(-13, 7, -13, -7)]
+  scribble("#a9dba0", box, { gap: 2.8, w: 4, p: 1.1, spill: 0.6 }); line("#2d7d46", [...box, box[0]], 2.6, { raw: true, amp: 0.3 }); line("#2d7d46", blob(x, y, 3.6 * s, 4 * s), 2.2, { closed: true, amp: 0.2 }) }
+const kernel = (x, y) => { for (const [u, v] of [[-5, 1], [5, 0], [0, -5]]) solid("#fff6d8", blob(x + u, y + v, 5.2, 4.8, 7), { edge: "#d9a441", ew: 2.2, p: 1.25 }); solid("#f0b93e", blob(x, y, 2), { gap: 2, w: 2.6, ew: 1.4 }) }
+const burst = (x, y, s, c, n = 9) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + J(0.12); line(c, [[x + Math.cos(a) * s * 0.35, y + Math.sin(a) * s * 0.35], [x + Math.cos(a) * s, y + Math.sin(a) * s]], 3.2, { amp: 0.3 }) } }
+const fist = (x, y, up) => { solid(G, [[x - 13, y - 9], [x + 3, y - 11], [x + 13, y - 7], [x + 12, y + 9], [x, y + 13], [x - 13, y + 8]], { edge: D }); if (up) solid(G, [[x - 11, y - 7], [x - 12, y - 25], [x - 6, y - 28], [x - 1, y - 23], [x, y - 9]], { edge: D }); line(D, [[x + 2, y - 2], [x + 12, y - 2]], 2.6); line(D, [[x + 2, y + 5], [x + 11, y + 5]], 2.6) }
+const shades = () => { for (const [x, k] of [[76, 1], [124, -1]]) { solid(K0, [[x - 15, 60], [x, 58], [x + 15, 60], [x + 12, 72], [x, 75], [x - 12, 72]], { p: 1.15 }); line(WHT, [[x - 7, 64], [x - 2, 69]], 2.8, { p: 1.4 }) } line(K0, [[88, 62], [100, 60], [112, 62]], 4.6); line(K0, [[62, 62], [48, 66]], 3.6); line(K0, [[138, 62], [153, 66]], 3.6) }
+const eyes = { none: () => {},
+  cash: (x, y) => { solid(WHT, blob(x, y, 12, 13), { edge: K0, p: 1.4 }); line("#1f7d3e", [[x + 5, y - 5], [x, y - 7], [x - 5, y - 4], [x, y], [x + 5, y + 4], [x, y + 7], [x - 5, y + 5]], 3, { amp: 0.2, p: 1.2 }); line("#1f7d3e", [[x, y - 10], [x, y + 10]], 2.4, { amp: 0.2, p: 1.2 }) }, 
   dot: (x, y) => solid(K0, blob(x, y, 4.6, 5.6), { gap: 2.4 }),
   shine: (x, y) => { solid(K0, blob(x, y, 6.6, 7.8), { gap: 2.6 }); solid(WHT, blob(x - 2, y - 3, 1.7), { gap: 2, w: 2.6, ew: 1.6, p: 1.4 }) },
   happy: (x, y) => ink(K0, [[x - 8, y + 4], [x, y - 5], [x + 8, y + 4]], 4.4),
@@ -85,19 +101,83 @@ const E = [
   ["thanks", (q) => ({ eye: "shut", mouth: "smile", ch: 1, tilt: 0.1 + q * 0.03, dy: 3, L: 0.75, R: Math.PI - 0.8 }), (q) => { line('#14582b', [[96, 151], [101, 142], [103, 130]], 3.8); for (let i = 0; i < 5; i++) { const a = i * 1.257 + q * 0.1; solid(i % 2 ? PINK : RED, blob(103 + Math.cos(a) * 9.5, 121 + Math.sin(a) * 9.5, 6)) } solid(YEL, blob(103, 122, 4)) }],
   ["cheer", (q) => ({ eye: "shine", mouth: "open", ch: 1, L: Math.PI + 1.05 - q * 0.28, R: -1.05 - q * 0.28, dy: -2 - Math.abs(q) * 3 }), (q) => { for (const [x, y, c] of [[24, 46 + q * 7, YEL], [176, 46 - q * 7, RED]]) for (let i = 0; i < 9; i++) { const a = i * 0.698 + J(0.2); line(i % 3 ? c : ORG, [[x, y], [x + Math.cos(a) * 9, y + Math.sin(a) * 9], [x + Math.cos(a + 0.2) * 17, y + Math.sin(a + 0.2) * 17]], 4.2) } }],
   ["dizzy", (q) => ({ eye: "spiral", mouth: "wave", tilt: q * 0.12, L: 2, R: 1.15, dy: 2 }), (q, f) => { for (let i = 0; i < 3; i++) { const a = f * Math.PI / 6 + i * 2.094; star(100 + Math.cos(a) * 62, 26 + Math.sin(a) * 11, 7.5, [YEL, ORG, BLU][i]) } }],
+  // 여기부터는 영화의 한 장면 같은 묶음(crayon-robot-movie)
+  ["hacker", (q) => ({ eye: "none", mouth: "slant", L: 1.95, R: -0.3 + q * 0.08, sleeve: DARK }), () => {}, {
+    back: (q, f) => { slab("#23262b", 10, 10, 180, 176); for (let c = 0; c < 9; c++) for (let k = -1; k < 8; k++) { const y = 14 + k * 24 + f * 6 + (c * 11) % 24; if (y < 12 || y > 178) continue; const d = [0, 1, 7, 3, 4, 1, 0][(c * 5 + k * 3 + 21 + c * k) % 7], x = 16 + c * 19.5; line((k + c) % 4 ? "#39c463" : "#b6f5bf", digit[d].map(([u, v]) => [x + u * 1.35, y + v * 1.35]), 3, { raw: true, amp: 0.2, p: 1.15 }) } },
+    wear: () => suit(DARK, K0, { long: 12, shirt: "#565664" }), face: shades }],
+  ["money", (q) => ({ eye: "cash", mouth: "open", ch: 1, L: Math.PI + 0.55 + q * 0.2, R: -0.55 + q * 0.25, dy: -q * 2, sleeve: NAVY }), (q, f) => { [[34, 66, 0.3], [168, 44, -0.5], [150, 146, 0.4], [44, 150, -0.3]].forEach(([x, y, a], i) => bill(x + (f % 2 ? 2 : -2), y + ((f + i) % 4) * 6 - 9, a + q * 0.12)) }, {
+    back: (q, f) => [[20, 26, -0.4], [70, 14, 0.2], [124, 16, -0.2], [180, 88, 0.5], [18, 108, 0.6], [186, 14, 0.5]].forEach(([x, y, a], i) => bill(x, y + ((f + i) % 4) * 6 - 4, a - q * 0.12, 0.95)),
+    wear: () => { suit(NAVY, "#22315c"); solid(RED, [[97, 108], [104, 108], [107, 136], [101, 147], [95, 136]]) } }],
+  ["toast", (q) => ({ eye: ["happy", "dot"], mouth: "smile", ch: 1, L: 1.95, R: -1.0 + q * 0.06, sleeve: DARK, tilt: -0.03 }), (q) => { const y = 74 - q * 2
+      line(K0, [[176, y + 20], [176, y + 2]], 3.4); solid("#f9d777", [[160, y - 20], [176, y - 19], [192, y - 20], [185, y - 4], [176, y + 2], [167, y - 4]], { edge: K0, p: 1.2 }); line(WHT, [[164, y - 13], [176, y - 12], [188, y - 13]], 2.6, { p: 1.3 }); solid(WHT, blob(173, y - 6, 1.6), { gap: 2, w: 2, ew: 1.4, p: 1.4 }); solid(G, blob(176, y + 22, 9, 8), { edge: D }) }, {
+    back: (q, f) => { slab("#2a2f63", 10, 10, 180, 176); [[36, 40, GOLD], [104, 22, PINK], [168, 32, "#f6e08a"], [24, 104, "#8fc7ff"], [178, 128, GOLD]].forEach(([x, y, c], i) => burst(x, y, 7 + ((f + i) % 4) * 4, c)) },
+    wear: () => { suit(DARK, K0); solid(K0, [[101, 109], [88, 102], [87, 116]]); solid(K0, [[101, 109], [114, 102], [115, 116]]) } }],
+  ["popcorn", (q) => ({ eye: "none", mouth: "open", ch: 1, L: 0.62, R: Math.PI - 0.62, tilt: q * 0.03 }), (q, f) => { [[70, 104, 0], [84, 98, 1], [101, 102, 2], [117, 98, 3], [130, 105, 1], [92, 107, 3], [110, 108, 0], [30, 92, 2], [172, 90, 0], [26, 52, 1], [178, 54, 3]].forEach(([x, y, k], i) => { const up = i > 6 ? ((f + k) % 4) * 7 : ((f + k) % 4 === 0 ? 8 : 0); kernel(x, y - up) }) }, {
+    front: () => { const top = 112, bot = 164; solid(WHT, [[66, top], [100, top + 2], [136, top], [129, bot], [100, bot + 2], [73, bot]], { edge: K0, p: 1.3 }); for (let i = 0; i < 4; i++) { const a = 70 + i * 17.5, b = 76 + i * 13.5; solid(RED, [[a, top + 2], [a + 8, top + 2], [b + 6.5, bot - 1], [b, bot - 1]], { p: 1.05 }) } },
+    face: () => { for (const [x, c] of [[76, "#e5484d"], [124, "#3f8fe0"]]) solid(c, [[x - 14, 58], [x, 57], [x + 14, 58], [x + 13, 75], [x, 76], [x - 13, 75]], { edge: WHT, ew: 5, p: 1.1 }); line(WHT, [[91, 63], [100, 61], [109, 63]], 5, { p: 1.3 }) } }],
+  ["champ", (q) => ({ eye: "happy", mouth: "open", ch: 1, L: Math.PI + 1.1, R: -1.1, dy: -4 - q * 6, legs: 0.3 }), (q, f) => { star(20, 134 + q * 3, 8); star(181, 136 - q * 3, 9, ORG); star(100, 14 - q, 7) }, {
+    wear: () => { solid(GOLD, [[54, 138], [100, 136], [148, 138], [148, 150], [100, 152], [54, 150]], { edge: K0 }); solid("#fbe08a", blob(101, 144, 13, 12), { edge: K0 }); star(101, 144, 6, RED) },
+    face: () => { solid(RED, [[53, 52], [76, 46], [100, 45], [126, 47], [148, 54], [150, 61], [126, 55], [100, 53], [75, 55], [51, 60]], { p: 1.05 }) },
+    glove: 1 }],
+  ["voyage", (q) => ({ eye: "shut", mouth: "smile", ch: 1, L: Math.PI + 0.08 - q * 0.08, R: -0.08 - q * 0.08, dy: -10 }), (q, f) => { solid("#3b4a63", [[34, 138], [68, 143], [100, 145], [132, 143], [166, 138], [150, 162], [124, 184], [100, 194], [76, 184], [50, 162]], { edge: K0, p: 1 }); const W = "#9a6433"; for (const x of [38, 58, 79, 100, 121, 142, 162]) line(W, [[x, 124 + (100 - Math.abs(x - 100)) * 0.05], [x, 142]], 3.6, { amp: 0.3 }); line(W, [[30, 124], [66, 127], [100, 128], [134, 127], [170, 124]], 5.4); line(WHT, [[40, 146], [70, 151], [100, 153], [130, 151], [160, 146]], 3.6, { p: 1.3 }); line(GOLD, [[100, 156], [100, 176]], 4); line(GOLD, [[92, 168], [100, 177], [108, 168]], 4) }, {
+    back: (q, f) => { slab("#f9a04a", 10, 12, 180, 60); slab("#f47f63", 10, 66, 180, 56); slab("#4a86c9", 10, 122, 180, 62); solid("#ffe28a", blob(158, 42, 15), {}); for (let i = 0; i < 6; i++) { const x = 18 + (i % 3) * 58 + (f % 4) * 5, y = 138 + (i / 3 | 0) * 24; line("#cfe6ff", [[x, y], [x + 8, y - 4], [x + 16, y], [x + 24, y - 4]], 3.2, { p: 1.1 }) } },
+    wear: () => {}, face: (q) => { solid(RED, [[56, 97], [100, 100], [146, 97], [146, 108], [100, 111], [57, 108]], {}); solid(RED, [[142, 100], [160, 94 + q * 4], [180, 100 - q * 5], [181, 110 - q * 5], [160, 105 + q * 4], [143, 109]], {}) } }],
+  ["detective", (q) => ({ eye: ["side", "none"], mouth: "slant", L: 1.95, R: -1.15 + q * 0.05, tilt: 0.05 + q * 0.03, sleeve: "#c79a5f" }), () => {}, {
+    wear: () => { suit("#c79a5f", "#7a5630", { long: 8 }); line("#7a5630", [[54, 139], [100, 141], [147, 139]], 5) },
+    face: () => { solid("#8a5f3c", [[40, 50], [70, 44], [100, 42], [130, 44], [160, 51], [130, 54], [100, 52], [70, 54]], { edge: "#4f3521" }); solid("#8a5f3c", [[64, 44], [70, 22], [88, 15], [101, 20], [114, 15], [131, 22], [136, 45], [100, 42]], { edge: "#4f3521" }); line(K0, [[66, 40], [100, 37], [134, 41]], 6) },
+    front: () => { solid("#e8f5ff", blob(127, 71, 21), { edge: K0, ew: 5, p: 1.3 }); solid(WHT, blob(127, 71, 14, 15), { edge: K0, p: 1.4 }); solid(K0, blob(124, 72, 6, 7)); solid(WHT, blob(122, 69, 1.8), { gap: 2, w: 2.4, ew: 1.4, p: 1.4 }); line("#7a5630", [[143, 86], [150, 93], [160, 100]], 8, { amp: 0.4 }); solid(G, blob(163, 102, 9.5, 9), { edge: D }) } }],
+  ["lava", (q) => ({ eye: "none", mouth: "smile", dy: 40 + q * 3, noArms: 1 }), (q, f) => { const y = q * 3; limb([[152, 176 + y], [153, 130 + y], [155, 98 + y], [165, 94 + y], [174, 99 + y], [175, 130 + y], [175, 176 + y]], DARK, K0); fist(166, 86 + y, 1)
+      const top = (d) => Array.from({ length: 8 }, (_, i) => [12 + i * 25, 146 + d + Math.sin(i * 1.6 + f * Math.PI / 2) * 4]); solid("#ef6b2e", [...top(0), [190, 172], [184, 192], [100, 195], [18, 192], [9, 172]], { edge: "#c8321f", ew: 5, p: 1.05, gap: 4 }); line(YEL, top(9), 4.6); line(YEL, [[40, 176], [58, 172], [74, 178]], 4.4); line(YEL, [[120, 180], [140, 175], [158, 180]], 4.4); [[22, 0], [38, 2], [186, 1]].forEach(([x, k]) => { const p = (f + k) % 4; if (p < 3) line(p ? ORG : YEL, blob(x, 140 - p * 8, 3 + p), 3, { closed: true, amp: 0.2 }) }) }, {
+    wear: () => suit(DARK, K0), face: shades }],
+  ["wizard", (q) => ({ eye: "shine", mouth: "open", ch: 1, L: 1.95, R: -0.85 + q * 0.12, sleeve: "#6a4bb0" }), (q, f) => { const x = 176 + q * 3, y = 58 + q * 3; for (const [u, v, c, k] of [[0, -14, YEL, 0], [-20, -28, PINK, 1], [9, -34, BLU, 2], [14, -2, ORG, 3]]) star(x + u, y + v, 5 + ((f + k) % 4) * 1.6, c) }, {
+    wear: () => { suit("#6a4bb0", "#38246b", { long: 10, shirt: "#8f76d0" }); star(74, 134, 7); star(130, 122, 6) },
+    face: () => { solid("#6a4bb0", [[34, 50], [66, 43], [100, 41], [134, 43], [167, 51], [134, 55], [100, 53], [66, 55]], { edge: "#38246b" }); solid("#6a4bb0", [[62, 45], [76, 24], [88, 6], [100, 2], [110, 4], [104, 11], [116, 25], [138, 46], [100, 42]], { edge: "#38246b" }); star(94, 28, 6); line(GOLD, [[67, 41], [100, 37], [134, 42]], 5) },
+    front: (q) => line("#7a5630", [[171, 88], [173, 72], [176, 56]], 5, { amp: 0.3 }) }],
+  ["hero", (q) => ({ eye: "none", mouth: "smile", ch: 1, L: 2.55, R: -1.2, dy: -4 - q * 4, tilt: 0.1, legs: 0.2 }), (q, f) => { for (const [x, y, l] of [[30, 26, 20], [14, 48, 22], [178, 20, 18], [190, 44, 20]]) line("#8fc7ff", [[x, y + (f % 2) * 6], [x - 3, y + l + (f % 2) * 6]], 4) }, {
+    back: (q) => solid(RED, [[60, 92], [140, 92], [170, 112 + q * 3], [190, 158 - q * 6], [166, 170 + q * 5], [132, 186 - q * 4], [96, 176 + q * 5], [54, 190 - q * 5], [14, 172 + q * 6], [22, 124 - q * 3]], { edge: "#8f1f2a" }),
+    wear: () => { solid(YEL, blob(100, 126, 16, 14), { edge: K0 }); star(100, 126, 9, RED); solid(YEL, [[54, 146], [100, 145], [148, 146], [147, 154], [100, 154], [54, 154]], { edge: K0 }) },
+    face: () => { solid("#2f62c9", [[47, 60], [72, 54], [100, 60], [128, 54], [154, 61], [146, 76], [122, 79], [100, 70], [78, 79], [55, 75]], { edge: "#1f3f86" }); for (const x of [76, 125]) { solid(WHT, blob(x, 67, 9, 7), { p: 1.4 }); solid(K0, blob(x + 1, 67, 3.4, 4.2), { gap: 2, w: 3 }) } } }],
+  ["space", (q) => ({ eye: "big", mouth: "o", L: Math.PI + 0.35 + q * 0.12, R: -0.35 + q * 0.12, dy: q * 4, tilt: q * 0.06, sleeve: "#eef0f4" }), () => {}, {
+    back: (q, f) => { slab("#1f2442", 10, 10, 180, 176); solid(ORG, blob(164, 40, 16), {}); line("#ffe3a3", [[140, 48], [160, 44], [188, 30]], 4); [[24, 30], [52, 18], [120, 18], [20, 98], [184, 96], [30, 164], [172, 168], [100, 176]].forEach(([x, y], i) => star(x, y, (f + i) % 4 ? 3.4 : 6, "#fff3c4")) },
+    wear: () => { solid("#eef0f4", BODY, { edge: "#6f7687", gap: 4, w: 5.6 }); solid("#9aa3b5", [[78, 118], [122, 118], [122, 142], [78, 142]], { edge: "#4c5263" }); for (const [x, c] of [[87, RED], [100, YEL], [113, "#39c463"]]) solid(c, blob(x, 130, 3.8), { gap: 2, w: 3 }) },
+    face: () => { line("#eef0f4", blob(100, 66, 66, 47, 14), 8, { closed: true, p: 1.3 }); line("#8f97a8", blob(100, 66, 71, 52, 14), 2.8, { closed: true }); line(WHT, [[50, 56], [58, 42], [70, 34]], 4.6, { p: 1.3 }) } }],
+  ["cowboy", (q) => ({ eye: "none", mouth: "slant", L: 2.25 + q * 0.06, R: 0.9 - q * 0.06 }), (q, f) => { const x = 22 + f * 5, y = 176 - (f % 2) * 6; line("#9a6433", blob(x, y, 9), 2.8, { closed: true }); line("#9a6433", [[x - 7, y - 3], [x + 5, y + 5], [x + 4, y - 6], [x - 4, y + 6]], 2.4) }, {
+    back: () => { slab("#f7a94c", 10, 12, 180, 106); slab("#d98f4e", 10, 118, 180, 66); solid("#ffe28a", blob(36, 44, 16), {}); for (const p of [[[172, 122], [172, 92], [172, 66]], [[172, 100], [186, 98], [186, 82]], [[172, 108], [160, 106], [160, 94]]]) line("#2f8a4a", p, 9) },
+    wear: () => { solid("#8a5f3c", [[52, 105], [76, 104], [84, 130], [80, 157], [58, 158], [51, 130]], { edge: "#4f3521" }); solid("#8a5f3c", [[148, 104], [126, 104], [118, 130], [122, 157], [142, 157], [150, 130]], { edge: "#4f3521" }); star(135, 126, 7) },
+    face: () => { solid(RED, [[60, 97], [100, 95], [142, 97], [122, 108], [101, 122], [80, 109]], { edge: "#8f1f2a" }); for (const [x, k] of [[76, 1], [125, -1]]) { line(K0, [[x - 9, 65], [x + 9, 65]], 4.6); solid(K0, blob(x + 1, 69, 4, 3.4), { gap: 2, w: 3 }); line(K0, [[x - 10 * k, 55], [x + 9 * k, 60]], 4) } line("#c9a227", [[112, 85], [126, 88], [138, 85]], 3, { amp: 0.4 })
+      solid("#b98245", [[28, 42], [48, 50], [74, 46], [100, 45], [128, 46], [152, 50], [173, 41], [158, 57], [128, 55], [100, 54], [72, 55], [44, 58]], { edge: "#5d3d1f" }); solid("#b98245", [[64, 46], [70, 22], [84, 15], [100, 21], [116, 15], [130, 22], [137, 46], [100, 44]], { edge: "#5d3d1f" }); line("#5d3d1f", [[66, 41], [100, 38], [135, 41]], 5) } }],
+  ["vampire", (q) => ({ eye: "dot", brow: 1, mouth: "open", L: Math.PI + 0.7 + q * 0.1, R: -0.7 - q * 0.1, dy: -q * 2, sleeve: DARK }), () => {}, {
+    back: (q, f) => { slab("#3b2d5c", 10, 10, 180, 176); solid("#ffe9a0", blob(154, 42, 24), {}); for (const [x, y, k] of [[34, 34, 1], [26, 150, -1], [178, 104, 1]]) { const w = (f % 2 ? 6 : -5) * k; line("#15121f", [[x - 14, y - w], [x - 7, y - 3], [x, y + 2], [x + 7, y - 3], [x + 14, y - w]], 5, { amp: 0.3 }) } },
+    wear: () => { suit(DARK, K0); solid(RED, [[101, 109], [88, 103], [87, 116]]); solid(RED, [[101, 109], [114, 103], [115, 116]]) },
+    face: () => { for (const x of [91, 110]) solid(WHT, [[x - 4, 78], [x + 4, 78], [x, 88]].flatMap((p) => [p, p]), { edge: K0, ew: 1.8, p: 1.4, gap: 2 }); solid("#8f1f2a", [[54, 97], [38, 88], [40, 112], [60, 110]], { edge: K0 }); solid("#8f1f2a", [[146, 97], [163, 88], [161, 112], [140, 110]], { edge: K0 }); solid(K0, [[66, 46], [84, 41], [100, 40], [118, 41], [134, 46], [116, 47], [100, 56], [84, 47]], { p: 1.1 }) } }],
+  ["rain", (q) => ({ eye: "happy", mouth: "open", ch: 1, L: 2.3 + q * 0.12, R: -0.55, dy: 12 - Math.abs(q) * 5, legs: 0.25 * q, tilt: q * 0.05, sleeve: YEL }), (q, f) => { [[18, 74], [34, 112], [14, 140], [188, 118], [180, 152], [30, 56]].forEach(([x, y], i) => { const d = ((f + i) % 4) * 7; line(BLU, [[x + 2, y + d], [x - 1, y + 9 + d]], 3.8, { amp: 0.2 }) }) }, {
+    back: (q, f) => { solid("#8cc4f2", [[26, 182], [60, 174], [100, 172], [142, 174], [174, 182], [142, 191], [100, 193], [58, 191]], { edge: BLU }); if (f % 2) for (const [x, k] of [[44, -1], [156, 1]]) line(BLU, [[x, 172], [x + k * 6, 160], [x + k * 12, 158]], 3.6) },
+    wear: () => { solid(YEL, BODY, { edge: "#b5790f", gap: 4, w: 5.6 }); line("#b5790f", [[100, 106], [101, 130], [100, 156]], 3); for (const y of [118, 132, 146]) solid(K0, blob(107, y, 2.2), { gap: 2, w: 2.4 }) },
+    front: () => { line("#7a5630", [[182, 104], [176, 70], [164, 30]], 4.6, { amp: 0.3 }); const c = [[58, 40], [66, 16], [96, -4], [132, -8], [166, 4], [190, 26], [194, 44], [178, 36], [162, 44], [144, 34], [126, 42], [108, 34], [92, 43], [74, 33]]; solid(RED, c, { edge: "#8f1f2a", p: 1 }); for (const p of [[[126, -6], [108, 12], [108, 34]], [[128, -6], [144, 12], [144, 34]]]) line("#8f1f2a", p, 2.8) } }],
+  ["escape", (q) => ({ eye: "big", mouth: "bawl", L: 2.5 + q * 0.4, R: -0.95 + q * 0.3, tilt: 0.1, dx: 4, dy: -2 - Math.abs(q) * 5, legs: 0.45 * (q || 0.4) }), (q, f) => { for (const [x, y] of [[176, 34], [190, 58]]) solid(BLU, blob(x + (f % 2) * 3, y, 3.4, 5)); for (const [x, y] of [[88, 192], [110, 188]]) line("#b9a48a", blob(x - f * 4, y, 4 + f), 3, { closed: true }) }, {
+    back: (q, f) => { const X = 68, Y = 92, t = f * Math.PI / 6; solid("#9b948c", blob(X, Y, 60, 60, 12), { edge: "#5f5953", ew: 5.4, gap: 4, w: 6 }); for (let i = 0; i < 3; i++) { const a = t + i * 2.094, P = (r, d) => [X + Math.cos(a + d) * r, Y + Math.sin(a + d) * r]; line("#5f5953", [P(52, 0), P(40, 0.3), P(32, 0), P(20, 0.4)], 3.6); line("#5f5953", [P(44, 1), P(36, 1.25), P(40, 1.5)], 3.2) } },
+    face: () => { solid("#d8c08a", [[40, 54], [66, 47], [100, 46], [134, 47], [161, 54], [134, 58], [100, 56], [66, 58]], { edge: "#7a6232" }); solid("#d8c08a", [[56, 48], [64, 26], [82, 14], [102, 10], [122, 15], [138, 27], [146, 48], [100, 46]], { edge: "#7a6232" }); line("#7a6232", [[58, 42], [100, 38], [144, 42]], 4.6) } }],
+  ["award", (q) => ({ eye: "happy", mouth: "bawl", ch: 1, L: 0.6, R: -1.0 + q * 0.06, sleeve: "#f3ead6" }), (q, f) => { const y = 58 + q * 2; solid(GOLD, [[160, y - 24], [176, y - 22], [192, y - 24], [189, y - 8], [177, y + 1], [164, y - 8]], { edge: "#8a5c0c" }); line("#8a5c0c", [[160, y - 19], [152, y - 14], [163, y - 7]], 3.6); line("#8a5c0c", [[192, y - 19], [198, y - 14], [190, y - 7]], 3.6); solid(GOLD, [[173, y], [180, y], [181, y + 12], [188, y + 17], [166, y + 17], [172, y + 12]], { edge: "#8a5c0c" }); star(176, y - 13, 5, WHT); solid(G, blob(176, y + 26, 9.5, 8), { edge: D })
+      for (const [x, k] of [[60, -1], [140, 1]]) solid(BLU, blob(x + k * f * 2, 80 + f * 7, 3.6, 5)) }, {
+    back: () => { slab("#8c2f45", 10, 10, 180, 176); for (const [x, d] of [[36, 1], [164, -1]]) solid("#ffe9a0", [[x, 14], [x + d * 8, 14], [x + d * 78, 184], [x + d * 26, 184]].flatMap((p) => [p, p]), { p: 0.75, edge: "#ffe9a0" }) },
+    wear: () => { suit("#f3ead6", "#6b6152", { shirt: DARK }); solid(RED, [[101, 109], [88, 102], [87, 116]]); solid(RED, [[101, 109], [114, 102], [115, 116]]) } }],
 ]
 const FR = 4
-window.names = E.map((e) => e[0])
+const MOVIE = E.findIndex((e) => e[0] === "hacker")
+// 묶음 폴더와 파일 이름
+window.names = E.map((e, i) => i < MOVIE ? `crayon-robot/${String(i + 1).padStart(2, "0")}-${e[0]}` : `crayon-robot-movie/${String(i - MOVIE + 1).padStart(2, "0")}-${e[0]}`)
 window.render = (n, f) => {
-  const [name, pose, props] = E[n], q = [0, 1, 0, -1][f], o = { tilt: 0, dx: 0, dy: 0, L: 1.75, R: 1.4, legs: 0, ...pose(q) }
+  const [name, pose, props, x = {}] = E[n], q = [0, 1, 0, -1][f], o = { tilt: 0, dx: 0, dy: 0, L: 1.75, R: 1.4, legs: 0, ...pose(q) }
   R = rng(n * 97 + f * 13 + 5); art = mk()
   const c = Math.cos(o.tilt), s = Math.sin(o.tilt); const still = ([x, y]) => [x, y + 4]
   T = ([x, y]) => [100 + (x - 100) * c - (y - 150) * s + o.dx, 154 + (x - 100) * s + (y - 150) * c + o.dy]
   limb(sausage(79 - o.legs * 8, 156, Math.PI / 2 + o.legs, 16)); limb(sausage(121 + o.legs * 8, 156, Math.PI / 2 - o.legs, 15))
   const crossed = (a) => Math.cos(a) > 0
-  const armL = () => limb(sausage(42, 114, o.L, 27)), armR = () => limb(sausage(159, 114, o.R, 27))
+  const arm = (px, a) => { if (o.noArms) return; if (o.sleeve) limb(sausage(px + Math.cos(a) * 22, 114 + Math.sin(a) * 22, a, 9, 8)); limb(sausage(px, 114, a, o.sleeve ? 20 : 27), o.sleeve, o.sleeve && K0); if (x.glove) solid(RED, blob(px + Math.cos(a) * 33, 114 + Math.sin(a) * 33, 15, 14), { edge: "#8f1f2a", ew: 4 }) }
+  const armL = () => arm(42, o.L), armR = () => arm(159, o.R)
   if (!crossed(o.L)) armL(); if (crossed(o.R)) armR()
   scribble(G, BODY, { gap: 5.6, spill: 4.2 }); scribble(G, BODY, { ang: 0.4, gap: 10, p: 0.7, spill: 3 }); line(D, BODY, 4.6, { closed: true, amp: 1.9 }); line(D, BODY.slice(2, 8), 2.6, { amp: 2.4, p: 0.7 })
+  if (x.wear) x.wear(q, f)
   line(D, [[72, 47], [66, 34], [59, 23]], 5.4); line(D, [[127, 46], [135, 33], [143, 24]], 5.4)
   scribble(G, HEAD, { ang: -0.45, gap: 5.6, spill: 4.2 }); scribble(G, HEAD, { ang: 0.8, gap: 10, p: 0.7, spill: 3 }); line(D, HEAD, 4.6, { closed: true, amp: 1.9 }); line(D, HEAD.slice(1, 6), 2.6, { amp: 2.4, p: 0.7 })
   if (o.ch) cheeks(o.ch === 1 ? PINK : o.ch)
@@ -105,13 +185,18 @@ window.render = (n, f) => {
   if (o.brow) { ink(K0, [[64, 50], [86, 60]], 5); ink(K0, [[137, 48], [115, 59]], 5) }
   mouths[o.mouth]()
   if (o.hat) { solid(PUR, [[78, 42], [90, 24], [101, 4], [112, 23], [122, 41], [100, 38]].flatMap((p, i) => i === 2 ? [p, p] : [p])); line(YEL, [[86, 31], [114, 30]], 4); solid(YEL, blob(101, 5, 5)) }
+  if (x.face) x.face(q, f)
+  if (x.front) x.front(q, f)
   if (crossed(o.L)) armL(); if (!crossed(o.R)) armR()
   T = still; props(q, f)
-  // 가위로 오린 도화지 바탕
-  const cut = mk(), out = mk(), id = art.getImageData(0, 0, N, N); for (let i = 3; i < id.data.length; i += 4) id.data[i] = id.data[i] > 60 ? 255 : 0
-  layer.putImageData(id, 0, 0); for (let i = 0; i < 40; i++) { const t = i / 40 * Math.PI * 2, r = (5.4 + Math.sin(t * 5 + n) * 0.7) * K; cut.drawImage(layer.canvas, Math.cos(t) * r, Math.sin(t) * r); cut.drawImage(layer.canvas, Math.cos(t) * r * 0.5, Math.sin(t) * r * 0.5) }
-  cut.globalCompositeOperation = "source-in"; cut.fillStyle = "#fffdf6"; cut.fillRect(0, 0, N, N)
-  out.shadowColor = "rgba(40,30,20,.38)"; out.shadowBlur = 1.6 * K; out.shadowOffsetY = 0.8 * K; out.drawImage(cut.canvas, 0, 0); out.shadowColor = "transparent"; out.drawImage(art.canvas, 0, 0)
+  // 가위로 오린 도화지 바탕. 배경이 있으면 따로 오려 아래에 깐다.
+  const out = mk(), paste = (picture) => {
+    const cut = mk(), id = picture.getImageData(0, 0, N, N); for (let i = 3; i < id.data.length; i += 4) id.data[i] = id.data[i] > 60 ? 255 : 0
+    layer.putImageData(id, 0, 0); for (let i = 0; i < 40; i++) { const t = i / 40 * Math.PI * 2, r = (5.4 + Math.sin(t * 5 + n) * 0.7) * K; cut.drawImage(layer.canvas, Math.cos(t) * r, Math.sin(t) * r); cut.drawImage(layer.canvas, Math.cos(t) * r * 0.5, Math.sin(t) * r * 0.5) }
+    cut.globalCompositeOperation = "source-in"; cut.fillStyle = "#fffdf6"; cut.fillRect(0, 0, N, N)
+    out.shadowColor = "rgba(40,30,20,.38)"; out.shadowBlur = 1.6 * K; out.shadowOffsetY = 0.8 * K; out.drawImage(cut.canvas, 0, 0); out.shadowColor = "transparent"; out.drawImage(picture.canvas, 0, 0) }
+  if (x.back) { const front = art; art = mk(); x.back(q, f); paste(art); art = front }
+  paste(art)
   return out.canvas.toDataURL("image/png")
 }
 </script>
