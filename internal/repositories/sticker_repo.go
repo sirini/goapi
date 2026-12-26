@@ -20,6 +20,8 @@ type StickerRepository interface {
 	CancelPack(userUid uint, packUid uint) ([]string, error)
 	CountPending(userUid uint) (int, error)
 	FindUsableSticker(userUid uint, stickerUid uint) (string, error)
+	HasBuiltInPack(key string) (bool, error)
+	InsertBuiltInPack(pack models.BuiltInStickerPack, paths []string) error
 	InsertPack(param models.StickerSubmitParam, paths []string) (uint, error)
 	ListPacks(param models.StickerListParam) ([]models.StickerPack, uint, error)
 	ReviewPack(param models.StickerReviewParam) (uint, []string, error)
@@ -48,15 +50,51 @@ func (r *NuboStickerRepository) InsertPack(param models.StickerSubmitParam, path
 	if err != nil {
 		return 0, err
 	}
-	for _, path := range paths {
-		if _, err := tx.Exec(withPrefix("INSERT INTO {p}sticker (pack_uid, path) VALUES (?, ?)"), id, path); err != nil {
-			return 0, err
-		}
+	if err := insertStickersTx(tx, id, paths); err != nil {
+		return 0, err
 	}
 	if _, err := tx.Exec(withPrefix("INSERT INTO {p}sticker_owner (user_uid, pack_uid, created) VALUES (?, ?, ?)"), param.UserUid, id, now); err != nil {
 		return 0, err
 	}
 	return uint(id), tx.Commit()
+}
+
+func insertStickersTx(tx *sql.Tx, packUid int64, paths []string) error {
+	for _, path := range paths {
+		if _, err := tx.Exec(withPrefix("INSERT INTO {p}sticker (pack_uid, path) VALUES (?, ?)"), packUid, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// 관리자가 내린 기본 묶음도 있는 것으로 본다.
+func (r *NuboStickerRepository) HasBuiltInPack(key string) (bool, error) {
+	var exists bool
+	err := r.db.QueryRow(withPrefix("SELECT EXISTS (SELECT 1 FROM {p}sticker_pack WHERE built_in = ?)"), key).Scan(&exists)
+	return exists, err
+}
+
+// 기본 묶음은 만든 회원 없이 바로 공개한다.
+func (r *NuboStickerRepository) InsertBuiltInPack(pack models.BuiltInStickerPack, paths []string) error {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(withPrefix("INSERT INTO {p}sticker_pack (user_uid, name, description, status, built_in, created) VALUES (0, ?, ?, ?, ?, ?)"),
+		pack.Name, pack.Description, models.STICKER_APPROVED, pack.Key, time.Now().UnixMilli())
+	if err != nil {
+		return err
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		return err
+	}
+	if err := insertStickersTx(tx, id, paths); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (r *NuboStickerRepository) CountPending(userUid uint) (int, error) {
@@ -75,7 +113,7 @@ func (r *NuboStickerRepository) ListPacks(param models.StickerListParam) ([]mode
 		where, args = where+" AND p.user_uid = ?", append(args, param.WriterUid)
 	}
 	if param.OwnerUid > 0 {
-		where += " AND EXISTS (SELECT 1 FROM {p}sticker_owner mine WHERE mine.pack_uid = p.uid AND mine.user_uid = ?)"
+		where += " AND (p.built_in <> '' OR EXISTS (SELECT 1 FROM {p}sticker_owner mine WHERE mine.pack_uid = p.uid AND mine.user_uid = ?))"
 		args = append(args, param.OwnerUid)
 	}
 	if param.Keyword != "" {
@@ -92,7 +130,7 @@ func (r *NuboStickerRepository) ListPacks(param models.StickerListParam) ([]mode
 	}
 	query := `SELECT p.uid, p.name, p.description, p.status, p.reason, p.created, p.user_uid, COALESCE(u.name, ''), COALESCE(u.profile, ''),
 		(SELECT COUNT(*) FROM {p}sticker_owner o WHERE o.pack_uid = p.uid AND o.user_uid <> p.user_uid) AS holders,
-		EXISTS (SELECT 1 FROM {p}sticker_owner v WHERE v.pack_uid = p.uid AND v.user_uid = ?)
+		p.built_in <> '' OR EXISTS (SELECT 1 FROM {p}sticker_owner v WHERE v.pack_uid = p.uid AND v.user_uid = ?), p.built_in <> ''
 		FROM {p}sticker_pack p LEFT JOIN {p}user u ON u.uid = p.user_uid`
 	rows, err := r.db.Query(withPrefix(query+where+order+" LIMIT ? OFFSET ?"),
 		append(append([]any{param.ViewerUid}, args...), param.Limit, (max(param.Page, 1)-1)*param.Limit)...)
@@ -105,7 +143,7 @@ func (r *NuboStickerRepository) ListPacks(param models.StickerListParam) ([]mode
 	for rows.Next() {
 		pack := models.StickerPack{Stickers: make([]models.Sticker, 0)}
 		if err := rows.Scan(&pack.Uid, &pack.Name, &pack.Description, &pack.Status, &pack.Reason, &pack.Created,
-			&pack.Writer.UserUid, &pack.Writer.Name, &pack.Writer.Profile, &pack.Holders, &pack.Owned); err != nil {
+			&pack.Writer.UserUid, &pack.Writer.Name, &pack.Writer.Profile, &pack.Holders, &pack.Owned, &pack.BuiltIn); err != nil {
 			return packs, 0, err
 		}
 		index[pack.Uid] = len(packs)
@@ -140,7 +178,8 @@ func (r *NuboStickerRepository) ListPacks(param models.StickerListParam) ([]mode
 func (r *NuboStickerRepository) FindUsableSticker(userUid uint, stickerUid uint) (string, error) {
 	var path string
 	err := r.db.QueryRow(withPrefix(`SELECT s.path FROM {p}sticker s JOIN {p}sticker_pack p ON p.uid = s.pack_uid
-		JOIN {p}sticker_owner o ON o.pack_uid = p.uid AND o.user_uid = ? WHERE s.uid = ? AND p.status = ?`),
+		LEFT JOIN {p}sticker_owner o ON o.pack_uid = p.uid AND o.user_uid = ?
+		WHERE s.uid = ? AND p.status = ? AND (p.built_in <> '' OR o.user_uid IS NOT NULL)`),
 		userUid, stickerUid, models.STICKER_APPROVED).Scan(&path)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrStickerMissing
@@ -156,11 +195,12 @@ func (r *NuboStickerRepository) AcquirePack(userUid uint, packUid uint, price in
 	}
 	defer tx.Rollback()
 	var creatorUid uint
-	err = tx.QueryRow(withPrefix("SELECT user_uid FROM {p}sticker_pack WHERE uid = ? AND status = ? FOR UPDATE"), packUid, models.STICKER_APPROVED).Scan(&creatorUid)
+	var builtIn bool
+	err = tx.QueryRow(withPrefix("SELECT user_uid, built_in <> '' FROM {p}sticker_pack WHERE uid = ? AND status = ? FOR UPDATE"), packUid, models.STICKER_APPROVED).Scan(&creatorUid, &builtIn)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, ErrStickerMissing
 	}
-	if err != nil {
+	if err != nil || builtIn {
 		return false, err
 	}
 	result, err := tx.Exec(withPrefix("INSERT IGNORE INTO {p}sticker_owner (user_uid, pack_uid, paid, created) VALUES (?, ?, ?, ?)"),

@@ -150,6 +150,10 @@ func installDatabase() {
 	if err := configs.BootstrapDatabase(db, configs.Env.Prefix, admin); err != nil {
 		log.Fatalf("Failed to install database: %v", err)
 	}
+	// 그림을 저장하지 못해도 DB 준비는 끝났으므로 알리기만 한다. 다음 install에서 다시 시도한다.
+	if err := services.InstallBuiltInStickers(repositories.NewRepository(db).Sticker); err != nil {
+		log.Printf("⚠️ Built-in stickers were not added: %v", err)
+	}
 	log.Println("✅ Database installation completed")
 }
 

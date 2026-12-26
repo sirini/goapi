@@ -271,6 +271,8 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 		{"report", "resolution", "TINYINT UNSIGNED NOT NULL DEFAULT 0"},
 		{"report", "resolved", "BIGINT UNSIGNED NOT NULL DEFAULT 0"},
 		{"chat", "post_uid", "INT UNSIGNED NOT NULL DEFAULT 0"},
+		// 처음부터 들어 있는 묶음의 이름표. 회원이 올린 묶음은 비어 있다.
+		{"sticker_pack", "built_in", "VARCHAR(50) NOT NULL DEFAULT ''"},
 		{"deal", "url_key", "CHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''"},
 	} {
 		if err := ensureColumn(db, prefix+column.table, column.name, column.ddl); err != nil {

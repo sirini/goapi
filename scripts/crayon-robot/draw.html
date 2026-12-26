@@ -1,0 +1,117 @@
+<!doctype html><canvas id="c"></canvas><script>
+const U = 200, K = 3, N = U * K
+const rng = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
+// 도화지 결
+const noise = (cell, seed, long = 1) => { const r = rng(seed), w = Math.ceil(N * 1.5 / cell) + 4, C = Math.cos(-0.62), Z = Math.sin(-0.62), g = Float32Array.from({ length: w * w }, r), o = new Float32Array(N * N)
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = (long > 1 ? (x * C + y * Z + N * 0.6) / long : x) / cell, v = (long > 1 ? -x * Z + y * C : y) / cell, i = u | 0, j = v | 0, a = u - i, b = v - j, p = a * a * (3 - 2 * a), q = b * b * (3 - 2 * b)
+    o[y * N + x] = (g[j * w + i] * (1 - p) + g[j * w + i + 1] * p) * (1 - q) + (g[(j + 1) * w + i] * (1 - p) + g[(j + 1) * w + i + 1] * p) * q } return o }
+const n1 = noise(3.6, 1), n2 = noise(5.5, 2, 4.5), n3 = noise(46, 3), grain = new Float32Array(N * N)
+for (let i = 0; i < grain.length; i++) grain[i] = Math.min(1, Math.max(0, (n1[i] * 0.45 + n2[i] * 0.55 - 0.5) * 1.5 + 0.5))
+const mk = () => { const c = document.createElement("canvas"); c.width = c.height = N; const x = c.getContext("2d", { willReadFrequently: true }); x.lineCap = x.lineJoin = "round"; return x }
+const mask = mk(), layer = mk()
+let art, R, T
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+// 누르는 힘(pressure)이 종이 결보다 큰 곳에만 색이 묻는다.
+const crayon = (color, pressure, draw) => {
+  mask.setTransform(1, 0, 0, 1, 0, 0); mask.clearRect(0, 0, N, N); mask.setTransform(K, 0, 0, K, 0, 0); mask.strokeStyle = mask.fillStyle = "#fff"; draw()
+  const m = mask.getImageData(0, 0, N, N).data, out = layer.createImageData(N, N), d = out.data, [r, g, b] = hex(color)
+  for (let i = 0; i < N * N; i++) { const a = m[i * 4 + 3] / 255; if (!a) continue
+    let v = (a * pressure - grain[i]) / 0.24 + 0.5; v = v < 0 ? 0 : v > 1 ? 1 : v
+    const s = 0.93 + n3[i] * 0.14 + (n1[i] - 0.5) * 0.12
+    d[i * 4] = r * s; d[i * 4 + 1] = g * s; d[i * 4 + 2] = b * s; d[i * 4 + 3] = 255 * v * 0.97 }
+  layer.putImageData(out, 0, 0); art.save(); art.setTransform(1, 0, 0, 1, 0, 0); art.drawImage(layer.canvas, 0, 0); art.restore() }
+const J = (a) => (R() - 0.5) * 2 * a
+const spline = (p, closed) => { const o = [], n = p.length, at = (i) => closed ? p[(i + n) % n] : p[Math.max(0, Math.min(n - 1, i))]
+  for (let i = 0; i < (closed ? n : n - 1); i++) { const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)], k = Math.max(3, Math.hypot(c[0] - b[0], c[1] - b[1]) / 2.5 | 0)
+    for (let j = 0; j < k; j++) { const t = j / k, f = (q) => 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t ** 3); o.push([f(0), f(1)]) } }
+  o.push(closed ? o[0] : p[n - 1]); return o }
+const wobble = (p, amp) => { const a = J(9), b = J(9), f = 0.13 + R() * 0.05; let L = 0; return p.map((q, i) => { if (i) L += Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]); return [q[0] + Math.sin(L * f + a) * amp + J(0.25), q[1] + Math.cos(L * f * 1.23 + b) * amp + J(0.25)] }) }
+const pen = (p, w, amp = 1) => { const q = wobble(p, amp).map(T); let v = w
+  for (let i = 1; i < q.length; i++) { v += (w * (0.85 + R() * 0.3) - v) * 0.3; mask.globalAlpha = 0.82 + R() * 0.18; mask.lineWidth = v; mask.beginPath(); mask.moveTo(...q[i - 1]); mask.lineTo(...q[i]); mask.stroke() } mask.globalAlpha = 1 }
+const line = (color, pts, w = 4.6, o = {}) => crayon(color, o.p ?? 0.93, () => pen(o.raw ? pts : spline(pts, o.closed), w, o.amp ?? 0.9))
+// 테두리를 벗어나기도 하고 덜 칠하기도 하는 지그재그 색칠
+const scribble = (color, pts, o = {}) => { const poly = spline(pts, true), ang = o.ang ?? -0.7, gap = o.gap ?? 5, w = o.w ?? 6.4, c = Math.cos(ang), s = Math.sin(ang), q = poly.map(([x, y]) => [x * c + y * s, -x * s + y * c]), ys = q.map((v) => v[1]), path = []
+  let flip = false
+  for (let y = Math.min(...ys) + 2; y < Math.max(...ys) - 1; y += gap * (0.8 + R() * 0.4)) { const xs = []
+    q.forEach((a, i) => { const b = q[(i + 1) % q.length]; if (a[1] > y !== b[1] > y) xs.push(a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0])) }); if (xs.length < 2) continue
+    const e = o.spill ?? 2.6, l = Math.min(...xs) - J(e) + 1.6, r = Math.max(...xs) + J(e) - 1.6, pair = flip ? [r, l] : [l, r]; flip = !flip
+    for (const [k, x] of pair.entries()) path.push([x, y + (k ? gap * 0.35 : 0)]) }
+  const back = path.map(([x, y]) => [x * c - y * s, x * s + y * c]), dense = []
+  back.forEach((p, i) => { const n = back[i + 1]; if (!n) return dense.push(p); const k = Math.max(2, Math.hypot(n[0] - p[0], n[1] - p[1]) / 4 | 0); for (let j = 0; j < k; j++) dense.push([p[0] + (n[0] - p[0]) * j / k, p[1] + (n[1] - p[1]) * j / k]) })
+  crayon(color, o.p ?? 0.8, () => pen(dense, w, 0.7)) }
+const G = "#46b85c", D = "#1f7d3e", K0 = "#2b2a33", RED = "#e5484d", PINK = "#f58aa5", YEL = "#f7bd2b", BLU = "#4a9be8", ORG = "#f08a35", PUR = "#9a6fd6", WHT = "#fffdf5"
+const blob = (x, y, rx, ry = rx, n = 9) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2; return [x + Math.cos(a) * rx * (1 + J(0.05)), y + Math.sin(a) * ry * (1 + J(0.05))] })
+const heart = (x, y, s) => [[x, y + s], [x - s * 0.95, y + s * 0.05], [x - s * 0.8, y - s * 0.75], [x - s * 0.3, y - s * 0.8], [x, y - s * 0.3], [x + s * 0.35, y - s * 0.85], [x + s * 0.9, y - s * 0.65], [x + s * 0.95, y + s * 0.1]]
+const ink = (c, p, w, o = {}) => line(c, p, w, { p: 1.08, ...o })
+const solid = (color, pts, o = {}) => { scribble(color, pts, { gap: 3.2, w: 4.4, p: 0.92, spill: 1.2, ...o }); line(o.edge ?? color, pts, o.ew ?? 3, { closed: true, amp: 0.4 }) }
+const star = (x, y, s, c = YEL) => line(c, Array.from({ length: 6 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI * 4 / 5; return [x + Math.cos(a) * s, y + Math.sin(a) * s] }).flatMap((p, i, l) => { const n = l[i + 1]; return n ? Array.from({ length: 6 }, (_, j) => [p[0] + (n[0] - p[0]) * j / 6, p[1] + (n[1] - p[1]) * j / 6]) : [p] }), 3.4, { raw: true, amp: 0.4 })
+const sausage = (x, y, a, len, r = 9) => { const c = Math.cos(a), s = Math.sin(a), P = (u, v) => [x + c * u - s * v, y + s * u + c * v]; return [P(-r * 0.9, 0), P(-r * 0.3, -r), P(len, -r * 1.02), P(len + r * 0.95, 0), P(len, r), P(-r * 0.3, r * 1.02)] }
+const limb = (p) => { scribble(G, p, { gap: 4.8, w: 5.6, spill: 3 }); line(D, p, 3.9, { closed: true, amp: 1.1 }) }
+const HEAD = [[43, 94], [45, 74], [56, 55], [76, 43], [100, 39], [125, 44], [144, 57], [155, 76], [157, 95], [128, 97], [100, 95], [70, 97]]
+const BODY = [[52, 105], [78, 103], [122, 104], [148, 104], [150, 128], [147, 150], [140, 157], [100, 156], [60, 158], [53, 150], [51, 128]]
+const eyes = { 
+  dot: (x, y) => solid(K0, blob(x, y, 4.6, 5.6), { gap: 2.4 }),
+  shine: (x, y) => { solid(K0, blob(x, y, 6.6, 7.8), { gap: 2.6 }); solid(WHT, blob(x - 2, y - 3, 1.7), { gap: 2, w: 2.6, ew: 1.6, p: 1.4 }) },
+  happy: (x, y) => ink(K0, [[x - 8, y + 4], [x, y - 5], [x + 8, y + 4]], 4.4),
+  shut: (x, y) => ink(K0, [[x - 8, y - 2], [x, y + 4], [x + 8, y - 2]], 4.4),
+  tight: (x, y, k) => ink(K0, [[x - 7 * k, y - 7], [x + 6 * k, y], [x - 7 * k, y + 7]], 4.4, { amp: 0.4 }),
+  big: (x, y) => { solid(WHT, blob(x, y, 11, 12), { edge: K0, p: 1.4 }); solid(K0, blob(x + J(1), y + J(1), 2.6), { gap: 2, w: 3 }) },
+  side: (x, y) => { solid(WHT, blob(x, y, 9, 9.5), { edge: K0, p: 1.4 }); solid(K0, blob(x + 4, y - 2, 3), { gap: 2, w: 3 }) },
+  wet: (x, y) => { solid(K0, blob(x, y, 7, 8), { gap: 2.6 }); solid(WHT, blob(x - 2, y - 3, 2), { gap: 2, w: 2.8, p: 1.4 }); solid(WHT, blob(x + 2.5, y + 3, 1.3), { gap: 2, w: 2, ew: 1.4, p: 1.4 }) },
+  heart: (x, y) => solid(RED, heart(x, y, 10)),
+  spiral: (x, y, k) => ink(K0, Array.from({ length: 22 }, (_, i) => { const a = i * 0.72 * k + R(), r = 0.6 + i * 0.5; return [x + Math.cos(a) * r, y + Math.sin(a) * r] }), 2.8, { amp: 0.3 }) }
+const mouths = {
+  smile: () => ink(K0, [[86, 81], [100, 88], [115, 80]], 4.2), tiny: () => ink(K0, [[95, 84], [100, 87], [106, 84]], 3.8),
+  open: () => { solid("#b3323a", [[83, 77], [100, 79], [118, 76], [113, 88], [100, 92], [88, 88]], { edge: K0 }); solid(PINK, blob(101, 88, 6, 2.6), { gap: 2, w: 3 }) },
+  sad: () => ink(K0, [[87, 89], [100, 81], [114, 88]], 4.2), bawl: () => solid("#b3323a", [[86, 90], [91, 80], [101, 78], [111, 80], [116, 91], [101, 88]], { edge: K0 }),
+  o: () => solid("#b3323a", blob(100, 86, 6, 7), { edge: K0 }), flat: () => ink(K0, [[90, 85], [111, 84]], 4.2), slant: () => ink(K0, [[92, 87], [102, 84], [112, 85]], 4.2),
+  wave: () => ink(K0, [[82, 85], [88, 81], [94, 87], [101, 81], [108, 87], [114, 81], [119, 85]], 3.8, { amp: 0.4 }),
+  grit: () => { solid(WHT, [[84, 80], [100, 79], [117, 80], [117, 90], [100, 91], [84, 90]], { edge: K0, p: 1.4 }); for (const x of [92, 100, 109]) ink(K0, [[x, 80], [x, 90]], 2.6, { amp: 0.3 }) } }
+const cheeks = (c = PINK) => { for (const x of [58, 142]) scribble(c, blob(x, 82, 8.5, 6), { gap: 3.2, w: 4, p: 0.9, spill: 2 }) }
+const E = [
+  ["hi", (q) => ({ eye: "shine", mouth: "open", ch: 1, R: -1.25 + q * 0.32, tilt: 0.05 }), (q) => { line(YEL, [[178, 34], [186, 28]], 3.6); line(YEL, [[183, 48], [193, 47]], 3.6) }],
+  ["joy", (q) => ({ eye: "happy", mouth: "open", ch: 1, L: Math.PI + 0.95 - q * 0.15, R: -0.95 + q * 0.15, dy: -6 - q * 7, legs: 0.35 }), (q) => { star(24, 40 + q * 3, 9); star(177, 32 - q * 3, 10, ORG); star(183, 138, 7) }],
+  ["laugh", (q) => ({ eye: "tight", mouth: "open", ch: 1, tilt: q * 0.07, dy: q * 2, L: 2.3, R: 0.85 }), (q) => { for (const [x, k] of [[34, -1], [168, 1]]) solid(BLU, [[x, 64 + q], [x + k * 9, 72 + q], [x + k * 7, 79], [x - k, 75]], {}) }],
+  ["love", (q) => ({ eye: "heart", mouth: "smile", ch: 1, L: 0.55, R: Math.PI - 0.55, tilt: -0.04 + q * 0.04 }), (q) => { solid(PINK, heart(176, 42 - q * 5, 12)); solid(RED, heart(24, 58 + q * 4, 9)); solid(PINK, heart(187, 86 + q * 3, 6)) }],
+  ["sad", (q) => ({ eye: "wet", mouth: "bawl", L: 1.9, R: 1.25, dy: 2 + q }), (q, f) => { for (const x of [66, 136]) { line(BLU, [[x, 80], [x - 2, 92], [x + 1, 106 + f * 3]], 6.5); solid(BLU, blob(x + (x < 99 ? -14 : 14), 92 + f * 9, 3.6, 5)) } }],
+  ["angry", (q) => ({ eye: "dot", mouth: "grit", ch: RED, brow: 1, L: 2.5, R: 0.64, dx: q * 2.4 }), (q) => { for (const [x, k] of [[22, -1], [178, 1]]) { line("#8d8d96", [[x, 60], [x + k * 6, 50], [x, 43], [x + k * 7, 33 - q * 3]], 4.4); } line(RED, [[96, 20], [100, 12 - q * 2]], 4); line(RED, [[108, 21], [114, 14 - q]], 4) }],
+  ["wow", (q) => ({ eye: "big", mouth: "o", L: Math.PI + 0.5, R: -0.5, dy: -2 - q * 3 }), (q) => { for (const [x, y] of [[176, 26], [189, 30]]) { line(RED, [[x, y - q * 2], [x - 2, y + 22 - q * 2]], 6); solid(RED, blob(x - 3, y + 34 - q * 2, 2.8)) } }],
+  ["sleepy", (q) => ({ eye: "shut", mouth: "tiny", tilt: 0.12 + q * 0.03, dy: 3 + q * 1.5, L: 1.75, R: 1.35 }), (q) => { const z = (x, y, s) => line(PUR, [[x, y], [x + s, y - 1], [x + s, y - 1], [x, y + s], [x, y + s], [x + s * 1.1, y + s]], 3.8, { amp: 0.4 }); z(160, 40 - q * 2, 10); z(174, 20 - q * 3, 14); solid(BLU, blob(118, 92 + q, 3, 4.4)) }],
+  ["shy", (q) => ({ eye: "side", mouth: "tiny", ch: RED, L: -0.95, R: Math.PI + 0.95, tilt: -0.06 + q * 0.04 }), (q) => { for (const x of [54, 60, 66, 134, 140, 146]) line(RED, [[x + 1.5, 77], [x - 1.5, 87]], 2.4, { amp: 0.2 }) }],
+  ["sweat", (q) => ({ eye: "dot", mouth: "wave", L: 1.8, R: -1.9 + q * 0.12, tilt: q * 0.02 }), (q) => { solid(BLU, [[164, 40 + q * 4], [171, 52 + q * 4], [166, 60 + q * 4], [158, 53 + q * 4]]); solid(BLU, [[180, 62 + q * 3], [184, 70 + q * 3], [180, 75 + q * 3], [175, 70 + q * 3]]) }],
+  ["best", (q) => ({ eye: ["dot", "happy"], mouth: "smile", ch: 1, R: -0.5, L: 1.9, dy: q }), (q) => { const y = 64 - q * 4; solid(G, [[164, y + 10], [180, y + 8], [191, y + 12], [190, y + 28], [178, y + 32], [164, y + 27]], { edge: D }); solid(G, [[166, y + 12], [165, y - 6], [171, y - 9], [176, y - 4], [177, y + 10]], { edge: D }); line(D, [[179, y + 17], [190, y + 17]], 2.6); line(D, [[179, y + 24], [189, y + 24]], 2.6); star(148, 26 + q * 2, 8) }],
+  ["party", (q) => ({ eye: "happy", mouth: "open", ch: 1, L: Math.PI + 0.7 + q * 0.2, R: -0.7 + q * 0.2, tilt: q * 0.05, hat: 1 }), (q, f) => { [[20, 30, RED], [36, 62, BLU], [178, 34, YEL], [190, 66, PUR], [164, 14, BLU], [48, 18, YEL], [16, 92, ORG], [186, 98, RED]].forEach(([x, y, c], i) => line(c, [[x, y + ((f + i) % 4) * 4], [x + 6 * (i % 2 ? 1 : -1), y + 5 + ((f + i) % 4) * 4]], 4.6, { amp: 0.3 })) }],
+  ["think", (q) => ({ eye: "side", mouth: "slant", tilt: 0.08, L: 1.8, R: Math.PI + 1.05 }), (q) => { const y = 24 - q * 3; line(ORG, [[166, y + 6], [170, y - 5], [181, y - 6], [186, y + 4], [178, y + 13], [175, y + 22]], 5.4, { amp: 0.4 }); solid(ORG, blob(175, y + 33, 2.8)) }],
+  ["thanks", (q) => ({ eye: "shut", mouth: "smile", ch: 1, tilt: 0.1 + q * 0.03, dy: 3, L: 0.75, R: Math.PI - 0.8 }), (q) => { line('#14582b', [[96, 151], [101, 142], [103, 130]], 3.8); for (let i = 0; i < 5; i++) { const a = i * 1.257 + q * 0.1; solid(i % 2 ? PINK : RED, blob(103 + Math.cos(a) * 9.5, 121 + Math.sin(a) * 9.5, 6)) } solid(YEL, blob(103, 122, 4)) }],
+  ["cheer", (q) => ({ eye: "shine", mouth: "open", ch: 1, L: Math.PI + 1.05 - q * 0.28, R: -1.05 - q * 0.28, dy: -2 - Math.abs(q) * 3 }), (q) => { for (const [x, y, c] of [[24, 46 + q * 7, YEL], [176, 46 - q * 7, RED]]) for (let i = 0; i < 9; i++) { const a = i * 0.698 + J(0.2); line(i % 3 ? c : ORG, [[x, y], [x + Math.cos(a) * 9, y + Math.sin(a) * 9], [x + Math.cos(a + 0.2) * 17, y + Math.sin(a + 0.2) * 17]], 4.2) } }],
+  ["dizzy", (q) => ({ eye: "spiral", mouth: "wave", tilt: q * 0.12, L: 2, R: 1.15, dy: 2 }), (q, f) => { for (let i = 0; i < 3; i++) { const a = f * Math.PI / 6 + i * 2.094; star(100 + Math.cos(a) * 62, 26 + Math.sin(a) * 11, 7.5, [YEL, ORG, BLU][i]) } }],
+]
+const FR = 4
+window.names = E.map((e) => e[0])
+window.render = (n, f) => {
+  const [name, pose, props] = E[n], q = [0, 1, 0, -1][f], o = { tilt: 0, dx: 0, dy: 0, L: 1.75, R: 1.4, legs: 0, ...pose(q) }
+  R = rng(n * 97 + f * 13 + 5); art = mk()
+  const c = Math.cos(o.tilt), s = Math.sin(o.tilt); const still = ([x, y]) => [x, y + 4]
+  T = ([x, y]) => [100 + (x - 100) * c - (y - 150) * s + o.dx, 154 + (x - 100) * s + (y - 150) * c + o.dy]
+  limb(sausage(79 - o.legs * 8, 156, Math.PI / 2 + o.legs, 16)); limb(sausage(121 + o.legs * 8, 156, Math.PI / 2 - o.legs, 15))
+  const crossed = (a) => Math.cos(a) > 0
+  const armL = () => limb(sausage(42, 114, o.L, 27)), armR = () => limb(sausage(159, 114, o.R, 27))
+  if (!crossed(o.L)) armL(); if (crossed(o.R)) armR()
+  scribble(G, BODY, { gap: 5.6, spill: 4.2 }); scribble(G, BODY, { ang: 0.4, gap: 10, p: 0.7, spill: 3 }); line(D, BODY, 4.6, { closed: true, amp: 1.9 }); line(D, BODY.slice(2, 8), 2.6, { amp: 2.4, p: 0.7 })
+  line(D, [[72, 47], [66, 34], [59, 23]], 5.4); line(D, [[127, 46], [135, 33], [143, 24]], 5.4)
+  scribble(G, HEAD, { ang: -0.45, gap: 5.6, spill: 4.2 }); scribble(G, HEAD, { ang: 0.8, gap: 10, p: 0.7, spill: 3 }); line(D, HEAD, 4.6, { closed: true, amp: 1.9 }); line(D, HEAD.slice(1, 6), 2.6, { amp: 2.4, p: 0.7 })
+  if (o.ch) cheeks(o.ch === 1 ? PINK : o.ch)
+  const [a, b] = Array.isArray(o.eye) ? o.eye : [o.eye, o.eye]; eyes[a](76, 67, 1); eyes[b](125, 65, -1)
+  if (o.brow) { ink(K0, [[64, 50], [86, 60]], 5); ink(K0, [[137, 48], [115, 59]], 5) }
+  mouths[o.mouth]()
+  if (o.hat) { solid(PUR, [[78, 42], [90, 24], [101, 4], [112, 23], [122, 41], [100, 38]].flatMap((p, i) => i === 2 ? [p, p] : [p])); line(YEL, [[86, 31], [114, 30]], 4); solid(YEL, blob(101, 5, 5)) }
+  if (crossed(o.L)) armL(); if (!crossed(o.R)) armR()
+  T = still; props(q, f)
+  // 가위로 오린 도화지 바탕
+  const cut = mk(), out = mk(), id = art.getImageData(0, 0, N, N); for (let i = 3; i < id.data.length; i += 4) id.data[i] = id.data[i] > 60 ? 255 : 0
+  layer.putImageData(id, 0, 0); for (let i = 0; i < 40; i++) { const t = i / 40 * Math.PI * 2, r = (5.4 + Math.sin(t * 5 + n) * 0.7) * K; cut.drawImage(layer.canvas, Math.cos(t) * r, Math.sin(t) * r); cut.drawImage(layer.canvas, Math.cos(t) * r * 0.5, Math.sin(t) * r * 0.5) }
+  cut.globalCompositeOperation = "source-in"; cut.fillStyle = "#fffdf6"; cut.fillRect(0, 0, N, N)
+  out.shadowColor = "rgba(40,30,20,.38)"; out.shadowBlur = 1.6 * K; out.shadowOffsetY = 0.8 * K; out.drawImage(cut.canvas, 0, 0); out.shadowColor = "transparent"; out.drawImage(art.canvas, 0, 0)
+  return out.canvas.toDataURL("image/png")
+}
+</script>

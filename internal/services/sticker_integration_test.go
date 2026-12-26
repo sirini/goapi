@@ -206,6 +206,58 @@ func TestStickerPacksMySQL(t *testing.T) {
 	}
 }
 
+func TestBuiltInStickersMySQL(t *testing.T) {
+	db, prefix := testdb.Open(t)
+	previous := configs.Env.UploadDir
+	configs.Env.UploadDir = t.TempDir()
+	t.Cleanup(func() { configs.Env.UploadDir = previous })
+	repos := repositories.NewRepository(db)
+	service := NewService(repos)
+	fan := testdb.User(t, db, prefix, "fan", 1, 1)
+	install := func() []models.StickerPack {
+		t.Helper()
+		if err := InstallBuiltInStickers(repos.Sticker); err != nil {
+			t.Fatal(err)
+		}
+		mine, err := service.Sticker.Mine(fan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return mine.Owned
+	}
+	install()
+	owned := install()
+	if len(owned) != 1 || !owned[0].BuiltIn || !owned[0].Owned || len(owned[0].Stickers) != 16 || !strings.Contains(owned[0].Description, "shared by Google") {
+		t.Fatalf("built-in pack = %+v", owned)
+	}
+	if list, err := service.Sticker.List(models.StickerListParam{Status: models.STICKER_APPROVED}); err != nil || list.Total != 1 || !list.Items[0].BuiltIn || list.Items[0].Holders != 0 {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	// 받지 않아도 쓸 수 있고, 받기를 눌러도 포인트를 쓰지 않는다.
+	before := testdb.Count(t, db, prefix, "SELECT point FROM {p}user WHERE uid = ?", fan)
+	if got, err := service.Sticker.Acquire(fan, owned[0].Uid); err != nil || got || testdb.Count(t, db, prefix, "SELECT point FROM {p}user WHERE uid = ?", fan) != before {
+		t.Fatalf("acquire = %v, %v", got, err)
+	}
+	path, err := repos.Sticker.FindUsableSticker(fan, owned[0].Stickers[0].Uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := utils.UploadFilePath(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if content, err := os.ReadFile(file); err != nil || !bytes.Contains(content[:64], []byte("ANIM")) {
+		t.Fatalf("sticker file: %v", err)
+	}
+	// 관리자가 내리면 그림을 지우고, 다시 설치해도 되살리지 않는다.
+	if err := service.Sticker.Review(models.StickerReviewParam{Uid: owned[0].Uid, Status: models.STICKER_REMOVED, Reason: "쓰지 않음", AdminUid: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(file); !os.IsNotExist(err) || len(install()) != 0 {
+		t.Fatalf("removed built-in pack came back: %v", err)
+	}
+}
+
 func TestFollowUpMySQL(t *testing.T) {
 	db, prefix := testdb.Open(t)
 	service := NewService(repositories.NewRepository(db))

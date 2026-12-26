@@ -38,9 +38,17 @@ type StickerPack struct {
 	Created uint64        `json:"created"`
 	Writer  UserBasicInfo `json:"writer"`
 	// 이 묶음을 받은 회원 수
-	Holders  uint      `json:"holders"`
-	Owned    bool      `json:"owned"`
+	Holders uint `json:"holders"`
+	Owned   bool `json:"owned"`
+	// 처음부터 들어 있어 모든 회원이 포인트 없이 쓰는 묶음
+	BuiltIn  bool      `json:"builtIn"`
 	Stickers []Sticker `json:"stickers"`
+}
+
+type BuiltInStickerPack struct {
+	Key         string
+	Name        string
+	Description string
 }
 
 // 사이트의 이모티콘 규칙. Enabled가 false면 화면에 아무것도 보여주지 않는다.
