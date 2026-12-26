@@ -84,7 +84,7 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				{"user_verification", "email VARCHAR(100)"},
 				{"signup_invite", "email VARCHAR(100)"},
 			}
-			for _, name := range []string{"point_history", "push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce", "user_sanction", "keyword_alert", "reward_grant", "user_attendance"} {
+			for _, name := range []string{"point_history", "push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce", "user_sanction", "item_review", "keyword_alert", "reward_grant", "user_attendance"} {
 				tables = append(tables, struct{ name, columns string }{name, "user_uid INT UNSIGNED"})
 			}
 			exec("CREATE TABLE {p}withdrawn_member (uid INT UNSIGNED PRIMARY KEY auto_increment, user_uid INT UNSIGNED, email VARCHAR(100), name VARCHAR(100), signup BIGINT, withdrawn BIGINT, records MEDIUMTEXT) ENGINE=InnoDB")
@@ -131,7 +131,7 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				for _, name := range []string{"mail_delivery", "user_verification", "signup_invite"} {
 					exec("INSERT INTO {p}" + name + " VALUES ('delete@example.test'), ('keep@example.test')")
 				}
-				for _, name := range []string{"point_history", "push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce", "user_sanction", "keyword_alert", "reward_grant", "user_attendance"} {
+				for _, name := range []string{"point_history", "push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce", "user_sanction", "item_review", "keyword_alert", "reward_grant", "user_attendance"} {
 					exec("INSERT INTO {p}" + name + " VALUES (7), (9)")
 				}
 			}

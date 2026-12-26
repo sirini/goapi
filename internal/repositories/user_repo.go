@@ -188,7 +188,7 @@ func (r *NuboUserRepository) DeleteAccount(userUid uint) ([]string, error) {
 		}
 	}
 	for _, table := range []string{"push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce",
-		"trade_watch", "user_sanction", "keyword_alert", "reward_grant", "user_attendance", "sticker_owner", "post_reminder", "post_spotlight"} {
+		"trade_watch", "item_review", "user_sanction", "keyword_alert", "reward_grant", "user_attendance", "sticker_owner", "post_reminder", "post_spotlight"} {
 		query := fmt.Sprintf("DELETE FROM %s%s WHERE user_uid = ?", configs.Env.Prefix, table)
 		if _, err := tx.Exec(query, userUid); err != nil {
 			return nil, err

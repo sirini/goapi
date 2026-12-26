@@ -13,5 +13,10 @@ func RegisterItemRouters(api fiber.Router, h *handlers.Handler) {
 	item.Get("/list", h.Item.ItemListHandler)
 	item.Get("/view", h.Item.ItemViewHandler)
 	item.Get("/posts", h.Item.ItemPostListHandler)
+	item.Get("/reviews", h.Item.ItemReviewListHandler)
+	item.Get("/reviews/brief", h.Item.ItemReviewBriefHandler)
+	item.Get("/review", middlewares.JWTMiddleware(h.CanAuthenticate), h.Item.ItemOwnReviewHandler)
+	item.Put("/review", middlewares.JWTMiddleware(h.CanAuthenticate), h.Item.ItemReviewSaveHandler)
+	item.Delete("/review", middlewares.JWTMiddleware(h.CanAuthenticate), h.Item.ItemReviewRemoveHandler)
 	item.Post("/request", middlewares.JWTMiddleware(h.CanAuthenticate), h.Item.ItemRequestHandler)
 }

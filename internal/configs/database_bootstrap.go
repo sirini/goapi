@@ -22,7 +22,7 @@ var baseTableNames = []string{
 	"user_badge", "post_origin",
 	"user_oauth_identity", "oauth_nonce",
 	"site_setting", "ai_usage_log", "comment_helpful",
-	"user_sanction", "item_kind", "item", "post_item", "deal",
+	"user_sanction", "item_kind", "item", "post_item", "item_review", "item_review_answer", "deal",
 	"trade_watch", "trade_contract", "trade_review", "user_memo",
 	"deal_report", "keyword_alert", "reward_grant", "user_attendance", "withdrawn_member",
 }

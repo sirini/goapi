@@ -121,20 +121,23 @@ func (r *NuboItemRepository) FindItems(param models.ItemListParam) (models.ItemL
 
 func (r *NuboItemRepository) FindKinds() ([]models.ItemKind, error) {
 	kinds := make([]models.ItemKind, 0)
-	rows, err := r.db.Query(itemQuery(`SELECT k.uid, k.name, COALESCE(k.attributes, ''),
+	rows, err := r.db.Query(itemQuery(`SELECT k.uid, k.name, COALESCE(k.attributes, ''), COALESCE(k.questions, ''),
 		(SELECT COUNT(*) FROM {p}item i WHERE i.kind_uid = k.uid AND i.status = 0) FROM {p}item_kind k ORDER BY k.uid`))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		kind := models.ItemKind{Attributes: make([]string, 0)}
-		var attributes string
-		if err := rows.Scan(&kind.Uid, &kind.Name, &attributes, &kind.ItemCount); err != nil {
+		kind := models.ItemKind{Attributes: make([]string, 0), Questions: make([]models.ItemQuestion, 0)}
+		var attributes, questions string
+		if err := rows.Scan(&kind.Uid, &kind.Name, &attributes, &questions, &kind.ItemCount); err != nil {
 			return nil, err
 		}
 		if attributes != "" {
 			_ = json.Unmarshal([]byte(attributes), &kind.Attributes)
+		}
+		if questions != "" {
+			_ = json.Unmarshal([]byte(questions), &kind.Questions)
 		}
 		kinds = append(kinds, kind)
 	}
@@ -146,12 +149,21 @@ func (r *NuboItemRepository) SaveKind(kind models.ItemKind) error {
 	if err != nil {
 		return err
 	}
+	var questions any
+	if kind.Questions != nil {
+		encoded, err := json.Marshal(kind.Questions)
+		if err != nil {
+			return err
+		}
+		questions = string(encoded)
+	}
 	if kind.Uid > 0 {
-		_, err = r.db.Exec(itemQuery("UPDATE {p}item_kind SET name = ?, attributes = ? WHERE uid = ? LIMIT 1"), kind.Name, string(attributes), kind.Uid)
+		_, err = r.db.Exec(itemQuery("UPDATE {p}item_kind SET name = ?, attributes = ?, questions = COALESCE(?, questions) WHERE uid = ? LIMIT 1"),
+			kind.Name, string(attributes), questions, kind.Uid)
 		return err
 	}
-	_, err = r.db.Exec(itemQuery("INSERT INTO {p}item_kind (name, attributes, created) VALUES (?, ?, ?)"),
-		kind.Name, string(attributes), time.Now().UnixMilli())
+	_, err = r.db.Exec(itemQuery("INSERT INTO {p}item_kind (name, attributes, questions, created) VALUES (?, ?, ?, ?)"),
+		kind.Name, string(attributes), questions, time.Now().UnixMilli())
 	return err
 }
 
@@ -210,7 +222,7 @@ func (r *NuboItemRepository) RemoveItem(uid uint) error {
 	return err
 }
 
-// 같은 제품을 가리키는 아이템을 하나로 합친다. 글은 모두 옮기고 옛 주소는 새 아이템으로 이어진다.
+// 같은 제품을 가리키는 아이템을 하나로 합친다. 글과 후기는 모두 옮기고 옛 주소는 새 아이템으로 이어진다.
 func (r *NuboItemRepository) MergeItem(fromUid uint, toUid uint) error {
 	tx, err := r.db.Begin()
 	if err != nil {
@@ -230,6 +242,9 @@ func (r *NuboItemRepository) MergeItem(fromUid uint, toUid uint) error {
 	}{
 		{"INSERT IGNORE INTO {p}post_item (post_uid, item_uid) SELECT post_uid, ? FROM {p}post_item WHERE item_uid = ?", []any{toUid, fromUid}},
 		{"DELETE FROM {p}post_item WHERE item_uid = ?", []any{fromUid}},
+		// 두 아이템에 모두 후기를 남긴 회원은 남는 아이템의 후기를 쓴다.
+		{"UPDATE IGNORE {p}item_review SET item_uid = ? WHERE item_uid = ?", []any{toUid, fromUid}},
+		{"DELETE FROM {p}item_review WHERE item_uid = ?", []any{fromUid}},
 		{"UPDATE {p}item SET merged_into = ? WHERE merged_into = ?", []any{toUid, fromUid}},
 		{"UPDATE {p}item SET status = ?, merged_into = ? WHERE uid = ?", []any{models.ITEM_MERGED, toUid, fromUid}},
 	} {

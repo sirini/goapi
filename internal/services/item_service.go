@@ -27,13 +27,18 @@ type ItemService interface {
 	GetItem(slug string, viewerUid uint) (models.ItemViewResult, error)
 	GetItems(param models.ItemListParam) (models.ItemListResult, error)
 	GetKinds() ([]models.ItemKind, error)
+	GetOwnReview(itemUid uint, userUid uint) (*models.ItemReview, error)
 	GetPosts(param models.ItemPostParam, viewerUid uint) ([]models.BoardHomePostItem, error)
+	GetReviewBriefs(slugs []string, viewerUid uint) ([]models.ItemReviewBrief, error)
+	GetReviews(param models.ItemReviewListParam, viewerUid uint) (models.ItemReviewListResult, error)
 	MergeItem(param models.ItemMergeParam) error
 	RemoveItem(uid uint) error
 	RemoveKind(uid uint) error
+	RemoveReview(uid uint, userUid uint) error
 	RequestItem(param models.ItemSaveParam) (models.Item, error)
 	SaveItem(param models.ItemSaveParam) (models.Item, error)
 	SaveKind(kind models.ItemKind) error
+	SaveReview(param models.ItemReviewParam) (models.ItemReview, error)
 }
 
 type NuboItemService struct {
@@ -264,6 +269,13 @@ func (s *NuboItemService) SaveKind(kind models.ItemKind) error {
 		}
 	}
 	kind.Attributes = attributes
+	if kind.Questions != nil {
+		questions, err := cleanQuestions(kind.Questions)
+		if err != nil {
+			return err
+		}
+		kind.Questions = questions
+	}
 	return s.repos.Item.SaveKind(kind)
 }
 

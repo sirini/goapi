@@ -68,6 +68,36 @@ var communityTables = []struct {
 	FOREIGN KEY (post_uid) REFERENCES {p}post(uid) ON DELETE CASCADE,
 	FOREIGN KEY (item_uid) REFERENCES {p}item(uid) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 회원이 써 본 아이템과 후기. 한 회원은 한 아이템에 하나만 남긴다.
+	{"item_review", `CREATE TABLE IF NOT EXISTS {p}item_review (
+	uid INT UNSIGNED NOT NULL auto_increment,
+	user_uid INT UNSIGNED NOT NULL,
+	item_uid INT UNSIGNED NOT NULL,
+	status TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	satisfaction TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	bought CHAR(7) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '',
+	detail VARCHAR(600) NOT NULL DEFAULT '',
+	reason VARCHAR(3000) NOT NULL DEFAULT '',
+	good VARCHAR(3000) NOT NULL DEFAULT '',
+	bad VARCHAR(3000) NOT NULL DEFAULT '',
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	modified BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (uid),
+	UNIQUE KEY uq_item_review_user_item (user_uid, item_uid),
+	KEY idx_item_review_item (item_uid, uid),
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid),
+	FOREIGN KEY (item_uid) REFERENCES {p}item(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	{"item_review_answer", `CREATE TABLE IF NOT EXISTS {p}item_review_answer (
+	uid INT UNSIGNED NOT NULL auto_increment,
+	review_uid INT UNSIGNED NOT NULL,
+	question VARCHAR(300) NOT NULL DEFAULT '',
+	answer VARCHAR(300) NOT NULL DEFAULT '',
+	PRIMARY KEY (uid),
+	KEY idx_item_review_answer_review (review_uid),
+	KEY idx_item_review_answer_value (question(60), answer(60)),
+	FOREIGN KEY (review_uid) REFERENCES {p}item_review(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
 	{"deal", `CREATE TABLE IF NOT EXISTS {p}deal (
 	uid INT UNSIGNED NOT NULL auto_increment,
 	post_uid INT UNSIGNED NOT NULL,
@@ -273,6 +303,8 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 		{"chat", "post_uid", "INT UNSIGNED NOT NULL DEFAULT 0"},
 		// 처음부터 들어 있는 묶음의 이름표. 회원이 올린 묶음은 비어 있다.
 		{"sticker_pack", "built_in", "VARCHAR(50) NOT NULL DEFAULT ''"},
+		// 후기를 쓸 때 고르는 질문과 선택지
+		{"item_kind", "questions", "TEXT"},
 		{"deal", "url_key", "CHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''"},
 	} {
 		if err := ensureColumn(db, prefix+column.table, column.name, column.ddl); err != nil {

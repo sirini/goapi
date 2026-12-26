@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/sirini/goapi/internal/repositories"
@@ -18,8 +19,13 @@ type ItemHandler interface {
 	ItemListHandler(c fiber.Ctx) error
 	ItemMergeHandler(c fiber.Ctx) error
 	ItemPostListHandler(c fiber.Ctx) error
+	ItemOwnReviewHandler(c fiber.Ctx) error
 	ItemRemoveHandler(c fiber.Ctx) error
 	ItemRequestHandler(c fiber.Ctx) error
+	ItemReviewBriefHandler(c fiber.Ctx) error
+	ItemReviewListHandler(c fiber.Ctx) error
+	ItemReviewRemoveHandler(c fiber.Ctx) error
+	ItemReviewSaveHandler(c fiber.Ctx) error
 	ItemSaveHandler(c fiber.Ctx) error
 	ItemViewHandler(c fiber.Ctx) error
 }
@@ -34,7 +40,8 @@ func itemResult(c fiber.Ctx, result any, err error) error {
 	switch {
 	case err == nil:
 		return utils.Ok(c, result)
-	case errors.Is(err, repositories.ErrItemNotFound):
+	case errors.Is(err, repositories.ErrItemNotFound), errors.Is(err, repositories.ErrItemReviewNotFound),
+		errors.Is(err, services.ErrItemReviewInvalid), errors.Is(err, services.ErrItemReviewLimit):
 		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
 	case errors.Is(err, services.ErrItemRequestLimit):
 		return utils.Err(c, err.Error(), models.CODE_RATE_LIMITED)
@@ -138,4 +145,52 @@ func (h *NuboItemHandler) ItemKindRemoveHandler(c fiber.Ctx) error {
 		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
 	}
 	return itemResult(c, nil, h.service.Item.RemoveKind(param.Uid))
+}
+
+// 아이템 후기 모으기. 한 아이템, 한 회원이 써 본 아이템, 또는 한 종류에서 같은 답을 고른 후기를 가져온다.
+func (h *NuboItemHandler) ItemReviewListHandler(c fiber.Ctx) error {
+	param := models.ItemReviewListParam{}
+	if err := c.Bind().Query(&param); err != nil {
+		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
+	}
+	result, err := h.service.Item.GetReviews(param, viewerUid(c, h.service))
+	return itemResult(c, result, err)
+}
+
+// 쉼표로 이은 여러 아이템 주소의 후기 요약
+func (h *NuboItemHandler) ItemReviewBriefHandler(c fiber.Ctx) error {
+	result, err := h.service.Item.GetReviewBriefs(strings.Split(c.Query("slugs"), ","), viewerUid(c, h.service))
+	return itemResult(c, result, err)
+}
+
+// 내가 남긴 후기 하나. 없으면 null
+func (h *NuboItemHandler) ItemOwnReviewHandler(c fiber.Ctx) error {
+	param := struct {
+		ItemUid uint `query:"itemUid"`
+	}{}
+	if err := c.Bind().Query(&param); err != nil {
+		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
+	}
+	result, err := h.service.Item.GetOwnReview(param.ItemUid, uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))))
+	return itemResult(c, result, err)
+}
+
+// 써 본 아이템과 후기 저장하기. 이미 있으면 고친다.
+func (h *NuboItemHandler) ItemReviewSaveHandler(c fiber.Ctx) error {
+	param := models.ItemReviewParam{}
+	if err := c.Bind().Body(&param); err != nil {
+		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
+	}
+	param.UserUid = uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
+	result, err := h.service.Item.SaveReview(param)
+	return itemResult(c, result, err)
+}
+
+// 후기 지우기. 쓴 회원과 최고 관리자만 할 수 있다.
+func (h *NuboItemHandler) ItemReviewRemoveHandler(c fiber.Ctx) error {
+	param := models.ItemUidParam{}
+	if err := c.Bind().Body(&param); err != nil || param.Uid < 1 {
+		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
+	}
+	return itemResult(c, nil, h.service.Item.RemoveReview(param.Uid, uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))))
 }

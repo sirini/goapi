@@ -13,7 +13,9 @@ type ItemKind struct {
 	Uid        uint     `json:"uid"`
 	Name       string   `json:"name"`
 	Attributes []string `json:"attributes"`
-	ItemCount  uint     `json:"itemCount"`
+	// 저장할 때 nil이면 이 값을 모르는 이전 화면이므로 원래 질문을 남긴다.
+	Questions []ItemQuestion `json:"questions"`
+	ItemCount uint           `json:"itemCount"`
 }
 
 type ItemAttribute struct {

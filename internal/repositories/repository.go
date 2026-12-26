@@ -18,6 +18,7 @@ type Repository struct {
 	FollowUp      FollowUpRepository
 	Home          HomeRepository
 	Item          ItemRepository
+	ItemReview    ItemReviewRepository
 	MailCampaign  MailCampaignRepository
 	MailDelivery  MailDeliveryRepository
 	Moderation    ModerationRepository
@@ -52,6 +53,7 @@ func NewRepository(db *sql.DB) *Repository {
 		FollowUp:      NewNuboFollowUpRepository(db),
 		Home:          NewNuboHomeRepository(db, board),
 		Item:          NewNuboItemRepository(db),
+		ItemReview:    NewNuboItemReviewRepository(db),
 		MailCampaign:  NewNuboMailCampaignRepository(db),
 		MailDelivery:  NewNuboMailDeliveryRepository(db),
 		Moderation:    NewNuboModerationRepository(db),
