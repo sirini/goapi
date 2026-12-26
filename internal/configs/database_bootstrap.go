@@ -79,7 +79,14 @@ func verifyBaseTables(db *sql.DB, prefix string) error {
 	return nil
 }
 
-// 관리자·그룹·기본 게시판을 각각 조회한 뒤 없는 항목만 추가한다.
+// *sql.DB와 *sql.Tx가 함께 만족하는 조회·실행 기능
+type bootstrapQuerier interface {
+	QueryRow(query string, args ...any) *sql.Row
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
+// 관리자와 그룹은 없을 때만 추가한다. 기본 게시판과 분류는 게시판이 하나도 없는 첫 설치에만 만든다.
+// 업데이트 때도 실행되므로, 운영자가 지우거나 바꾼 기본 게시판을 되살리지 않는다.
 func ensureInitialRows(db *sql.DB, prefix string, admin AdminInfo) error {
 	adminUID, err := ensureAdminRow(db, prefix, admin)
 	if err != nil {
@@ -89,18 +96,35 @@ func ensureInitialRows(db *sql.DB, prefix string, admin AdminInfo) error {
 	if err != nil {
 		return err
 	}
-	freeUID, err := ensureBoardRow(db, prefix, "free", "free", "write everything you want", BOARD_DEFAULT, groupUID, adminUID)
+	var boards uint
+	if err := db.QueryRow(fmt.Sprintf("SELECT COUNT(*) FROM %sboard", prefix)).Scan(&boards); err != nil {
+		return err
+	}
+	if boards > 0 {
+		return nil
+	}
+
+	// 도중에 멈추면 전부 되돌려, 다시 실행했을 때 처음부터 만든다.
+	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
-	if err := ensureCategoryRows(db, prefix, freeUID, []string{"open", "qna", "news"}); err != nil {
-		return err
-	}
-	photoUID, err := ensureBoardRow(db, prefix, "photo", "gallery", "home of photographers", BOARD_GALLERY, groupUID, adminUID)
+	defer tx.Rollback()
+	freeUID, err := ensureBoardRow(tx, prefix, "free", "free", "write everything you want", BOARD_DEFAULT, groupUID, adminUID)
 	if err != nil {
 		return err
 	}
-	return ensureCategoryRows(db, prefix, photoUID, []string{"daily", "landscape", "portrait"})
+	if err := ensureCategoryRows(tx, prefix, freeUID, []string{"open", "qna", "news"}); err != nil {
+		return err
+	}
+	photoUID, err := ensureBoardRow(tx, prefix, "photo", "gallery", "home of photographers", BOARD_GALLERY, groupUID, adminUID)
+	if err != nil {
+		return err
+	}
+	if err := ensureCategoryRows(tx, prefix, photoUID, []string{"daily", "landscape", "portrait"}); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // 같은 ID의 사용자가 없을 때만 최초 관리자 계정을 추가한다.
@@ -156,7 +180,7 @@ func ensureGroupRow(db *sql.DB, prefix string, adminUID uint64) (uint64, error) 
 }
 
 // ID가 같은 기본 게시판이 없을 때만 생성한다.
-func ensureBoardRow(db *sql.DB, prefix, id, name, info string, boardType int, groupUID, adminUID uint64) (uint64, error) {
+func ensureBoardRow(db bootstrapQuerier, prefix, id, name, info string, boardType int, groupUID, adminUID uint64) (uint64, error) {
 	var uid uint64
 	err := db.QueryRow(fmt.Sprintf("SELECT uid FROM %sboard WHERE id = ? ORDER BY uid LIMIT 1", prefix), id).Scan(&uid)
 	if err == nil {
@@ -183,7 +207,7 @@ func ensureBoardRow(db *sql.DB, prefix, id, name, info string, boardType int, gr
 }
 
 // 게시판별 기본 분류 중 아직 없는 이름만 추가한다.
-func ensureCategoryRows(db *sql.DB, prefix string, boardUID uint64, names []string) error {
+func ensureCategoryRows(db bootstrapQuerier, prefix string, boardUID uint64, names []string) error {
 	for _, name := range names {
 		var count uint
 		err := db.QueryRow(fmt.Sprintf("SELECT COUNT(*) FROM %sboard_category WHERE board_uid = ? AND name = ?", prefix),

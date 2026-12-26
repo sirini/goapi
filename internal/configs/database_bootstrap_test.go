@@ -148,3 +148,23 @@ func TestBaseTableNamesIncludesOAuthSecurityTables(t *testing.T) {
 var _ driver.Driver = (*bootstrapExecDriver)(nil)
 var _ driver.Conn = (*bootstrapExecConn)(nil)
 var _ driver.Execer = (*bootstrapExecConn)(nil)
+
+// 운영자가 기본 게시판을 지우거나 이름을 바꾼 사이트에서는 업데이트가 게시판을 다시 만들지 않는다.
+func TestEnsureInitialRowsKeepsExistingBoards(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	mock.ExpectQuery("SELECT uid FROM nubo_user").WillReturnRows(sqlmock.NewRows([]string{"uid"}).AddRow(1))
+	mock.ExpectQuery("SELECT uid FROM nubo_group").WillReturnRows(sqlmock.NewRows([]string{"uid"}).AddRow(1))
+	mock.ExpectQuery(`SELECT COUNT\(\*\) FROM nubo_board`).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
+
+	if err := ensureInitialRows(db, "nubo_", AdminInfo{Id: "admin@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
