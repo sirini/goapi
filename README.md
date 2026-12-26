@@ -1,7 +1,7 @@
 # ⚡ GOAPI for NUBO v2
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v2.1.0-C86442?style=flat-square" alt="version">
+  <img src="https://img.shields.io/badge/Version-v2.1.1-C86442?style=flat-square" alt="version">
   <img src="https://img.shields.io/badge/Go-1.26%2B-00ADD8?style=flat-square" alt="go">
   <img src="https://img.shields.io/badge/HTTP-Fiber%20v3%20%2B%20goccy%2Fgo--json-2ECC71?style=flat-square" alt="fiber">
   <img src="https://img.shields.io/github/license/sirini/goapi?style=flat-square&color=5D6D7E" alt="license">
