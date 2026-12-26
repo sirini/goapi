@@ -409,3 +409,52 @@ func TestDealAndItemMySQL(t *testing.T) {
 		t.Fatalf("a kind in use was removed: %v", err)
 	}
 }
+
+func TestSitemapListsOnlyPublicPagesMySQL(t *testing.T) {
+	db, prefix := testdb.Open(t)
+	service := NewService(repositories.NewRepository(db))
+	writer := testdb.User(t, db, prefix, "writer", 1, 1)
+	add := func(boardUid, categoryUid uint, title string, status models.Status) uint {
+		result, err := db.Exec("INSERT INTO "+prefix+"post (board_uid, user_uid, category_uid, title, content, submitted, modified, hit, status) VALUES (?, ?, ?, ?, '', 100, 200, 0, ?)",
+			boardUid, writer, categoryUid, title, status)
+		if err != nil {
+			t.Fatal(err)
+		}
+		uid, _ := result.LastInsertId()
+		return uint(uid)
+	}
+	open, openCategory := testdb.Board(t, db, prefix, "smopen", int(models.BOARD_BOARD))
+	closed, closedCategory := testdb.Board(t, db, prefix, "smclosed", int(models.BOARD_BOARD))
+	paid, paidCategory := testdb.Board(t, db, prefix, "smpaid", int(models.BOARD_BOARD))
+	testdb.Exec(t, db, prefix, "UPDATE {p}board SET level_view = 1 WHERE uid = ?", closed)
+	testdb.Exec(t, db, prefix, "UPDATE {p}board SET point_view = -5 WHERE uid = ?", paid)
+
+	shown := []uint{add(open, openCategory, "a", models.CONTENT_NORMAL), add(open, openCategory, "b", models.CONTENT_NOTICE)}
+	hidden := []uint{
+		add(open, openCategory, "c", models.CONTENT_SECRET), add(open, openCategory, "d", models.CONTENT_REMOVED),
+		add(closed, closedCategory, "e", models.CONTENT_NORMAL), add(paid, paidCategory, "f", models.CONTENT_NORMAL),
+	}
+	result, err := service.Home.GetSitemap()
+	if err != nil {
+		t.Fatal(err)
+	}
+	posts := map[uint]models.SitemapPost{}
+	for _, post := range result.Posts {
+		posts[post.Uid] = post
+	}
+	for _, uid := range shown {
+		if posts[uid].BoardId != "smopen" || posts[uid].Modified != 200 {
+			t.Fatalf("post %d = %+v", uid, posts[uid])
+		}
+	}
+	for _, uid := range hidden {
+		if _, ok := posts[uid]; ok {
+			t.Fatalf("private post %d is listed", uid)
+		}
+	}
+	for _, board := range result.Boards {
+		if board.Id == "smclosed" || board.Id == "smpaid" {
+			t.Fatalf("private board %s is listed", board.Id)
+		}
+	}
+}

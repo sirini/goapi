@@ -16,6 +16,7 @@ type HomeHandler interface {
 	LoadSidebarLinkHandler(c fiber.Ctx) error
 	LoadAllPostsHandler(c fiber.Ctx) error
 	LoadPostsByIdHandler(c fiber.Ctx) error
+	LoadSitemapHandler(c fiber.Ctx) error
 }
 
 type NuboHomeHandler struct {
@@ -120,4 +121,13 @@ func (h *NuboHomeHandler) LoadPostsByIdHandler(c fiber.Ctx) error {
 		Items:  items,
 		Config: config,
 	})
+}
+
+// 사이트맵에 넣을 공개 주소들 가져오기 핸들러
+func (h *NuboHomeHandler) LoadSitemapHandler(c fiber.Ctx) error {
+	result, err := h.service.Home.GetSitemap()
+	if err != nil {
+		return utils.Err(c, "Failed to get public pages", models.CODE_FAILED_OPERATION)
+	}
+	return utils.Ok(c, result)
 }

@@ -20,6 +20,7 @@ func RegisterHomeRouters(api fiber.Router, h *handlers.Handler) {
 	if h.FollowUp != nil {
 		home.Get("/spotlight", h.FollowUp.SpotlightListHandler)
 	}
+	home.Get("/sitemap", limiter.New(limiter.Config{Max: 30, Expiration: time.Minute, KeyGenerator: securitylog.RequestPeer}), h.Home.LoadSitemapHandler)
 	home.Get("/sidebar/links", h.Home.LoadSidebarLinkHandler)
 
 	// 알림용 라우터들

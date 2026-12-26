@@ -30,6 +30,7 @@ type HomeRepository interface {
 	GetBoardLinks(stmt *sql.Stmt, groupUid uint) ([]models.HomeSidebarBoardResult, error)
 	GetGroupBoardLinks() ([]models.HomeSidebarGroupResult, error)
 	GetLatestPosts(param models.HomePostParam) ([]models.HomePostItem, error)
+	GetSitemap(limit uint) (models.SitemapResult, error)
 	InsertVisitorLog(userUid uint)
 }
 
@@ -288,6 +289,67 @@ func (r *NuboHomeRepository) GetLatestPosts(param models.HomePostParam) ([]model
 	}
 	defer rows.Close()
 	return r.AppendItem(rows)
+}
+
+// 로그인하지 않은 방문자가 본문까지 볼 수 있는 게시판과 글만 최근 순으로 가져오기
+func (r *NuboHomeRepository) GetSitemap(limit uint) (models.SitemapResult, error) {
+	result := models.SitemapResult{Boards: []models.SitemapBoard{}, Posts: []models.SitemapPost{}, Items: []models.SitemapItem{}}
+	public := "b.level_list = 0 AND b.level_view = 0 AND b.point_view >= 0"
+
+	rows, err := r.db.Query(fmt.Sprintf(`SELECT b.id, COALESCE(MAX(GREATEST(p.submitted, p.modified)), 0)
+		FROM %s%s b LEFT JOIN %s%s p ON p.board_uid = b.uid AND p.status IN (?, ?)
+		WHERE %s GROUP BY b.uid, b.id ORDER BY b.uid`,
+		configs.Env.Prefix, models.TABLE_BOARD, configs.Env.Prefix, models.TABLE_POST, public),
+		models.CONTENT_NORMAL, models.CONTENT_NOTICE)
+	if err != nil {
+		return result, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		board := models.SitemapBoard{}
+		if err := rows.Scan(&board.Id, &board.Modified); err != nil {
+			return result, err
+		}
+		result.Boards = append(result.Boards, board)
+	}
+	if err := rows.Err(); err != nil {
+		return result, err
+	}
+
+	posts, err := r.db.Query(fmt.Sprintf(`SELECT b.id, p.uid, GREATEST(p.submitted, p.modified)
+		FROM %s%s p JOIN %s%s b ON b.uid = p.board_uid
+		WHERE p.status IN (?, ?) AND %s ORDER BY p.uid DESC LIMIT ?`,
+		configs.Env.Prefix, models.TABLE_POST, configs.Env.Prefix, models.TABLE_BOARD, public),
+		models.CONTENT_NORMAL, models.CONTENT_NOTICE, limit)
+	if err != nil {
+		return result, err
+	}
+	defer posts.Close()
+	for posts.Next() {
+		post := models.SitemapPost{}
+		if err := posts.Scan(&post.BoardId, &post.Uid, &post.Modified); err != nil {
+			return result, err
+		}
+		result.Posts = append(result.Posts, post)
+	}
+	if err := posts.Err(); err != nil {
+		return result, err
+	}
+
+	items, err := r.db.Query(fmt.Sprintf(`SELECT slug, GREATEST(created, modified) FROM %s%s
+		WHERE status = ? ORDER BY uid DESC LIMIT ?`, configs.Env.Prefix, models.TABLE_ITEM), models.ITEM_ACTIVE, limit)
+	if err != nil {
+		return result, err
+	}
+	defer items.Close()
+	for items.Next() {
+		item := models.SitemapItem{}
+		if err := items.Scan(&item.Slug, &item.Modified); err != nil {
+			return result, err
+		}
+		result.Items = append(result.Items, item)
+	}
+	return result, items.Err()
 }
 
 // 방문자 기록하기

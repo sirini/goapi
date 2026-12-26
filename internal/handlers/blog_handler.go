@@ -69,11 +69,11 @@ func (h *NuboBlogHandler) BlogRssLoadHandler(c fiber.Ctx) error {
 		pubDate := t.Format(time.RFC1123)
 		item := fmt.Sprintf(`<item>
           <title>%s</title>
-          <link>%s/blog/%s/%d</link>
+          <link>%s/board/%s/%d</link>
           <description>%s</description>
           <author>%s</author>
           <pubDate>%s</pubDate>
-          <guid isPermaLink="true">%s/blog/%s/%d</guid>
+          <guid isPermaLink="true">%s/board/%s/%d</guid>
         </item>`,
 			rssText(utils.Unescape(post.Title)),
 			configs.Env.Domain, config.Id, post.Uid,

@@ -10,6 +10,7 @@ import (
 type HomeService interface {
 	AddVisitorLog(userUid uint)
 	GetLatestPosts(param models.HomePostParam) ([]models.BoardHomePostItem, error)
+	GetSitemap() (models.SitemapResult, error)
 	GetSidebarLinks() ([]models.HomeSidebarGroupResult, error)
 }
 
@@ -220,6 +221,14 @@ func (s *NuboHomeService) enrichLatestPostsBatched(
 	}
 	attachPurchaseInfo(s.repos, items, readable)
 	return items
+}
+
+// 사이트맵 한 파일에 담을 수 있는 주소는 5만 개다. 게시판과 아이템 자리를 남긴다.
+const sitemapLimit uint = 20000
+
+// 검색 엔진에 알릴 공개 게시판, 글, 아이템 가져오기
+func (s *NuboHomeService) GetSitemap() (models.SitemapResult, error) {
+	return s.repos.Home.GetSitemap(sitemapLimit)
 }
 
 // 사이드바 그룹/게시판들 목록 가져오기
