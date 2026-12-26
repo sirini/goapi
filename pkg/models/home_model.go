@@ -68,17 +68,21 @@ type HomePostItem struct {
 // 검색 엔진에 알릴 공개 주소. modified는 마지막으로 바뀐 시각(ms)이다.
 type SitemapBoard struct {
 	Id       string `json:"id"`
+	Name     string `json:"name"`
+	Info     string `json:"info"`
 	Modified uint64 `json:"modified"`
 }
 
 type SitemapPost struct {
 	BoardId  string `json:"boardId"`
 	Uid      uint   `json:"uid"`
+	Title    string `json:"title"`
 	Modified uint64 `json:"modified"`
 }
 
 type SitemapItem struct {
 	Slug     string `json:"slug"`
+	Name     string `json:"name"`
 	Modified uint64 `json:"modified"`
 }
 

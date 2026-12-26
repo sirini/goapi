@@ -443,7 +443,7 @@ func TestSitemapListsOnlyPublicPagesMySQL(t *testing.T) {
 		posts[post.Uid] = post
 	}
 	for _, uid := range shown {
-		if posts[uid].BoardId != "smopen" || posts[uid].Modified != 200 {
+		if posts[uid].BoardId != "smopen" || posts[uid].Title == "" || posts[uid].Modified != 200 {
 			t.Fatalf("post %d = %+v", uid, posts[uid])
 		}
 	}
@@ -453,6 +453,9 @@ func TestSitemapListsOnlyPublicPagesMySQL(t *testing.T) {
 		}
 	}
 	for _, board := range result.Boards {
+		if board.Id == "smopen" && board.Name == "" {
+			t.Fatal("the board name is missing")
+		}
 		if board.Id == "smclosed" || board.Id == "smpaid" {
 			t.Fatalf("private board %s is listed", board.Id)
 		}
