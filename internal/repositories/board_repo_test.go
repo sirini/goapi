@@ -136,8 +136,6 @@ func TestFindPostsSearchesImageDescription(t *testing.T) {
 	mock.ExpectQuery(`(?s)FROM nubo_post AS p.*FROM nubo_image_description AS d.*d\.description LIKE \?`).
 		WithArgs(
 			models.CONTENT_REMOVED,
-			uint(9),
-			uint(9),
 			uint(7),
 			models.CONTENT_NORMAL,
 			models.CONTENT_SECRET,
@@ -148,7 +146,7 @@ func TestFindPostsSearchesImageDescription(t *testing.T) {
 		).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"uid", "user_uid", "category_uid", "title", "content", "submitted", "modified", "hit", "status",
-			"writer_name", "profile", "category_name", "cover", "comment_count", "like_count", "liked",
+			"writer_name", "profile", "category_name", "cover", "comment_count",
 		}))
 
 	items, err := repo.FindPosts(models.BoardListParam{

@@ -177,6 +177,16 @@ type BoardCommonListItem struct {
 type BoardListItem struct {
 	BoardCommonPostItem
 	BoardCommonListItem
+	// 서버 안에서만 쓴다. 상세 보기에서만 채운다.
+	BoardUid uint      `json:"-"`
+	Lacks    PostLacks `json:"-"`
+}
+
+// 글에 없는 것. 확인하지 않았으면 모두 false이고, 이때는 직접 조회해야 한다.
+type PostLacks struct {
+	Files bool
+	Tags  bool
+	Items bool
 }
 
 // 게시판 목록 페이징 이동 방향 정의
@@ -445,6 +455,7 @@ type BoardViewParam struct {
 	PostUid       uint `query:"postUid"`
 	NeedUpdateHit bool `query:"needUpdateHit"`
 	LatestLimit   uint `query:"latestLimit"`
+	Comments      uint `query:"comments"` // 0보다 크면 첫 댓글들을 이만큼 함께 준다
 }
 
 // 게시글 보기에 반환 타입 정의
@@ -460,6 +471,7 @@ type BoardViewResult struct {
 	WriterComments []BoardWriterLatestComment `json:"writerComments"`
 	IsAdmin        bool                       `json:"isAdmin"`
 	Items          []ItemLink                 `json:"items,omitempty"`
+	Comments       *CommentListResult         `json:"comments,omitempty"`
 }
 
 // 게시글 좋아하기에 필요한 파라미터 정의

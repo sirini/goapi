@@ -58,8 +58,7 @@ func (r listAccessBoardViewRepo) UpdatePostHit(uint) { *r.hits++ }
 func (r listAccessBoardViewRepo) GetTags(uint) []models.Pair {
 	return []models.Pair{{Uid: 1, Name: "secret-tag"}}
 }
-func (r listAccessBoardViewRepo) GetPrevPostUid(uint, uint) uint { return 0 }
-func (r listAccessBoardViewRepo) GetNextPostUid(uint, uint) uint { return 0 }
+func (r listAccessBoardViewRepo) GetNeighborPostUids(uint, uint) (uint, uint) { return 0, 0 }
 func (r listAccessBoardViewRepo) GetWriterLatestPost(uint, models.ContentViewer, uint) ([]models.BoardWriterLatestPost, error) {
 	return nil, nil
 }
@@ -131,6 +130,7 @@ func newAccessFixture(view listAccessBoardViewRepo) *accessFixture {
 	f := &accessFixture{}
 	view.hits = &f.hits
 	view.post = accessPost(12, models.CONTENT_SECRET)
+	view.post.BoardUid = 1
 	repos := &repositories.Repository{
 		Auth: tradeAuthRepo{admins: map[uint]bool{accessAdmin: true}},
 		Board: listAccessBoardRepo{
@@ -333,6 +333,48 @@ func TestRecordViewCountsReadersOnly(t *testing.T) {
 			err := f.service.RecordView(1, 12, test.viewer)
 			if f.hits != test.hits || (err == nil) != (test.hits == 1) {
 				t.Fatalf("hits=%d err=%v, want %d", f.hits, err, test.hits)
+			}
+		})
+	}
+}
+
+type viewCommentRepo struct {
+	repositories.CommentRepository
+	received *models.CommentListParam
+}
+
+func (r viewCommentRepo) GetComments(param models.CommentListParam) ([]models.CommentItem, error) {
+	*r.received = param
+	return []models.CommentItem{{Uid: 3, Content: "댓글"}}, nil
+}
+
+func TestViewCarriesFirstCommentsOnlyForReaders(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		viewer    uint
+		requested uint
+		want      bool
+	}{
+		{"writer of the secret post", accessWriter, 20, true},
+		{"another member", accessMember, 20, false},
+		{"not requested", accessWriter, 0, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newAccessFixture(listAccessBoardViewRepo{})
+			received := models.CommentListParam{}
+			view := f.service.repos.BoardView.(listAccessBoardViewRepo)
+			view.post.Comment = 1
+			f.service.repos.BoardView = view
+			f.service.repos.Comment = viewCommentRepo{received: &received}
+			result, err := f.service.GetViewItem(models.BoardViewParam{BoardUid: 1, PostUid: 12, UserUid: test.viewer, Comments: test.requested})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (result.Comments != nil) != test.want {
+				t.Fatalf("comments=%+v, want present=%v", result.Comments, test.want)
+			}
+			if test.want && (result.Comments.TotalCommentCount != 1 || len(result.Comments.Comments) != 1 || received.PostUid != 12 || received.UserUid != test.viewer) {
+				t.Fatalf("unexpected comments: %+v, param %+v", result.Comments, received)
 			}
 		})
 	}

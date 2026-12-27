@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -24,8 +23,7 @@ type BoardViewRepository interface {
 	GetDownloadInfo(fileUid uint) models.BoardViewDownloadResult
 	GetExif(fileUid uint) models.BoardExif
 	GetNeededLevelPoint(boardUid uint, action models.BoardAction) (int, int)
-	GetPrevPostUid(boardUid uint, postUid uint) uint
-	GetNextPostUid(boardUid uint, postUid uint) uint
+	GetNeighborPostUids(boardUid uint, postUid uint) (uint, uint)
 	GetPostItem(postUid uint, actionUserUid uint) (models.BoardListItem, error)
 	GetPostReactionState(postUid uint, userUid uint) (models.ReactionState, error)
 	GetTags(postUid uint) []models.Pair
@@ -329,90 +327,62 @@ func (r *NuboBoardViewRepository) loadNeededLevelPoint(boardUid uint, action mod
 	return level, point, nil
 }
 
-// 현재 게시글의 이전 게시글 번호 가져오기
-func (r *NuboBoardViewRepository) GetPrevPostUid(boardUid uint, postUid uint) uint {
-	var prevUid uint
-	query := fmt.Sprintf(`SELECT %s uid FROM %s%s AS p WHERE board_uid = ? AND status != ? AND uid < ? 
-												ORDER BY uid DESC LIMIT 1`, boardListHint("p"), configs.Env.Prefix, models.TABLE_POST)
-
-	r.db.QueryRow(query, boardUid, models.CONTENT_REMOVED, postUid).Scan(&prevUid)
-	return prevUid
-}
-
-// 현재 게시글의 다음 게시글 번호 가져오기
-func (r *NuboBoardViewRepository) GetNextPostUid(boardUid uint, postUid uint) uint {
-	var nextUid uint
-	query := fmt.Sprintf(`SELECT %s uid FROM %s%s AS p WHERE board_uid = ? AND status != ? AND uid > ?
-											 ORDER BY uid ASC LIMIT 1`, boardListHint("p"), configs.Env.Prefix, models.TABLE_POST)
-
-	r.db.QueryRow(query, boardUid, models.CONTENT_REMOVED, postUid).Scan(&nextUid)
-	return nextUid
+// 같은 게시판의 이전 글과 다음 글 번호 가져오기. 없으면 0
+func (r *NuboBoardViewRepository) GetNeighborPostUids(boardUid uint, postUid uint) (uint, uint) {
+	var prevUid, nextUid uint
+	table := fmt.Sprintf("%s%s", configs.Env.Prefix, models.TABLE_POST)
+	query := fmt.Sprintf(`SELECT
+			COALESCE((SELECT %s uid FROM %s AS p WHERE board_uid = ? AND status != ? AND uid < ? ORDER BY uid DESC LIMIT 1), 0),
+			COALESCE((SELECT %s uid FROM %s AS p WHERE board_uid = ? AND status != ? AND uid > ? ORDER BY uid ASC LIMIT 1), 0)`,
+		boardListHint("p"), table, boardListHint("p"), table)
+	r.db.QueryRow(query, boardUid, models.CONTENT_REMOVED, postUid, boardUid, models.CONTENT_REMOVED, postUid).Scan(&prevUid, &nextUid)
+	return prevUid, nextUid
 }
 
 // 게시글 보기 시 글 내용 가져오기
 func (r *NuboBoardViewRepository) GetPostItem(postUid uint, actionUserUid uint) (models.BoardListItem, error) {
 	item := models.BoardListItem{}
-	var reactions models.ReactionCountsDTO
-	var userReactionCode uint8
 	prefix := configs.Env.Prefix
+	var hasFiles, hasTags, hasItems bool
 
-	query := fmt.Sprintf(`SELECT p.uid, p.user_uid, p.category_uid, p.title, p.content, p.submitted, p.modified, p.hit, p.status,
+	// 첨부, 태그, 물건이 있는지 함께 확인해 두면 없는 글에서는 질의 네 개를 아낀다.
+	query := fmt.Sprintf(`SELECT p.uid, p.board_uid, p.user_uid, p.category_uid, p.title, p.content, p.submitted, p.modified, p.hit, p.status,
 			u.name, u.profile,
 			c.name,
 			COALESCE((SELECT path FROM %s%s WHERE post_uid = p.uid LIMIT 1), ''),
 			(SELECT COUNT(*) FROM %s%s WHERE post_uid = p.uid AND status != ?),
-			(SELECT COUNT(*) FROM %s%s WHERE post_uid = p.uid AND liked = 1),
-			EXISTS(SELECT 1 FROM %s%s WHERE post_uid = p.uid AND user_uid = ? AND liked = 1),
-			%s,
-			COALESCE((SELECT reaction_type FROM %s%s WHERE post_uid = p.uid AND user_uid = ?), 0)
+			EXISTS(SELECT 1 FROM %s%s WHERE post_uid = p.uid),
+			EXISTS(SELECT 1 FROM %s%s WHERE post_uid = p.uid),
+			EXISTS(SELECT 1 FROM %spost_item WHERE post_uid = p.uid)
 		FROM %s%s AS p
 		LEFT JOIN %s%s AS u ON p.user_uid = u.uid
 		LEFT JOIN %s%s AS c ON p.category_uid = c.uid
 		WHERE p.uid = ? AND p.status != ?`,
 		prefix, models.TABLE_FILE_THUMB,
 		prefix, models.TABLE_COMMENT,
-		prefix, models.TABLE_POST_LIKE,
-		prefix, models.TABLE_POST_LIKE,
-		reactionCountSubselects(models.TABLE_POST_LIKE, "post_uid", "p.uid"),
-		prefix, models.TABLE_POST_LIKE,
+		prefix, models.TABLE_FILE,
+		prefix, models.TABLE_POST_HASHTAG,
+		prefix,
 		prefix, models.TABLE_POST,
 		prefix, models.TABLE_USER,
 		prefix, models.TABLE_BOARD_CAT,
 	)
-
-	err := r.db.QueryRow(query,
-		models.CONTENT_REMOVED,
-		actionUserUid,
-		actionUserUid,
-		postUid,
-		models.CONTENT_REMOVED,
-	).Scan(slices.Concat([]any{
-		&item.Uid,
-		&item.Writer.UserUid,
-		&item.Category.Uid,
-		&item.Title,
-		&item.Content,
-		&item.Submitted,
-		&item.Modified,
-		&item.Hit,
-		&item.Status,
-		&item.Writer.Name,
-		&item.Writer.Profile,
+	if err := r.db.QueryRow(query, models.CONTENT_REMOVED, postUid, models.CONTENT_REMOVED).Scan(
+		&item.Uid, &item.BoardUid, &item.Writer.UserUid, &item.Category.Uid,
+		&item.Title, &item.Content, &item.Submitted, &item.Modified, &item.Hit, &item.Status,
+		&item.Writer.Name, &item.Writer.Profile,
 		&item.Category.Name,
 		&item.Cover,
 		&item.Comment,
-		&item.Like,
-		&item.Liked,
-	}, reactions.ScanTargets(), []any{&userReactionCode})...)
-	if err != nil {
+		&hasFiles, &hasTags, &hasItems,
+	); err != nil {
 		return item, err
 	}
-	item.Reactions = reactions
-	if reaction := models.ReactionType(userReactionCode); reaction != models.REACTION_NONE {
-		value := reaction.APIValue()
-		item.MyReaction = &value
-	}
-	return item, nil
+	item.Lacks = models.PostLacks{Files: !hasFiles, Tags: !hasTags, Items: !hasItems}
+
+	items := []models.BoardListItem{item}
+	err := attachPostReactions(r.db, items, actionUserUid)
+	return items[0], err
 }
 
 // 상세와 성공 쓰기 응답에서 재사용할 종류별 리액션 상태 가져오기
@@ -486,7 +456,7 @@ func (r *NuboBoardViewRepository) GetWriterLatestComment(writerUid uint, viewer 
 	boardIn, boardArgs := boardUidArgs(boards)
 	// 댓글은 부모 게시글을 읽을 수 있는 열람자에게만 보여준다.
 	// STRAIGHT_JOIN으로 작성자의 최신 댓글부터 읽어, 댓글이 많은 회원도 limit개를 찾으면 멈춘다.
-	query := fmt.Sprintf(`SELECT c.uid, p.board_uid, c.post_uid, c.content, c.submitted,
+	query := fmt.Sprintf(`SELECT /*+ INDEX(c user_uid) INDEX(p PRIMARY) */ c.uid, p.board_uid, c.post_uid, c.content, c.submitted,
 			(SELECT COUNT(*) FROM %s%s WHERE comment_uid = c.uid AND liked = 1)
 		FROM %s%s AS c
 		STRAIGHT_JOIN %s%s AS p ON p.uid = c.post_uid
@@ -527,7 +497,7 @@ func (r *NuboBoardViewRepository) GetWriterLatestPost(writerUid uint, viewer mod
 	}
 	prefix := configs.Env.Prefix
 	boardIn, boardArgs := boardUidArgs(boards)
-	query := fmt.Sprintf(`SELECT p.uid, p.board_uid, p.title, p.submitted,
+	query := fmt.Sprintf(`SELECT /*+ INDEX(p user_uid) */ p.uid, p.board_uid, p.title, p.submitted,
 			(SELECT COUNT(*) FROM %s%s WHERE post_uid = p.uid AND status != ?),
 			(SELECT COUNT(*) FROM %s%s WHERE post_uid = p.uid AND liked = 1)
 		FROM %s%s AS p

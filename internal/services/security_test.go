@@ -26,6 +26,10 @@ func (r ownershipBoardViewRepo) GetFileOwnership(fileUid uint) (uint, uint) {
 	return r.fileBoard[fileUid], r.filePost[fileUid]
 }
 
+func (r ownershipBoardViewRepo) GetPostItem(postUid uint, _ uint) (models.BoardListItem, error) {
+	return models.BoardListItem{BoardUid: r.postBoard[postUid]}, nil
+}
+
 func (r ownershipBoardViewRepo) IsPostInBoard(postUid uint, boardUid uint) bool {
 	return r.postBoard[postUid] == boardUid
 }

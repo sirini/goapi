@@ -414,8 +414,13 @@ func (s *NuboBoardService) GetThumbnailImage(fileUid uint, userUid uint) (string
 // 게시글 가져오기
 func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.BoardViewResult, error) {
 	result := models.BoardViewResult{}
-	if !s.repos.BoardView.IsPostInBoard(param.PostUid, param.BoardUid) {
+	post, err := s.repos.BoardView.GetPostItem(param.PostUid, param.UserUid)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && post.BoardUid != param.BoardUid) {
+		// 지운 글과 다른 게시판의 글도 없는 글과 똑같이 알린다.
 		return result, fmt.Errorf("post does not belong to this board")
+	}
+	if err != nil {
+		return result, err
 	}
 	if isBanned := s.repos.BoardView.CheckBannedByWriter(param.PostUid, param.UserUid); isBanned {
 		return result, fmt.Errorf("you have been blocked by writer")
@@ -430,14 +435,6 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 		return result, fmt.Errorf("not enough point")
 	}
 
-	post, err := s.repos.BoardView.GetPostItem(param.PostUid, param.UserUid)
-	if errors.Is(err, sql.ErrNoRows) {
-		// 지운 글도 없는 글과 똑같이 알린다.
-		return result, fmt.Errorf("post does not belong to this board")
-	}
-	if err != nil {
-		return result, err
-	}
 	postItems := []models.BoardListItem{post}
 	s.attachFeaturedBadges(postItems)
 	post = postItems[0]
@@ -458,7 +455,7 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 			return result, err
 		}
 		result.Post.Deal = postItems[0].Deal
-		if s.repos.Item != nil && itemsEnabled(s.repos) {
+		if s.repos.Item != nil && !post.Lacks.Items && itemsEnabled(s.repos) {
 			if result.Items, err = s.repos.Item.GetPostItems(param.PostUid, param.UserUid); err != nil {
 				return result, err
 			}
@@ -472,20 +469,43 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 		imagesErr error
 		mediaWg   sync.WaitGroup
 	)
-	if !locked && config.Level.Download <= userLv {
+	if !locked && !post.Lacks.Files && config.Level.Download <= userLv {
 		mediaWg.Add(1)
 		go func() {
 			defer mediaWg.Done()
 			files, filesErr = s.repos.BoardView.GetAttachments(param.PostUid)
 		}()
 	}
-	if !locked {
+	if !locked && !post.Lacks.Files {
 		mediaWg.Add(1)
 		go func() {
 			defer mediaWg.Done()
 			images, imagesErr = s.repos.BoardView.GetAttachedImages(param.PostUid)
 		}()
 	}
+	viewer := contentViewer(s.repos, param.UserUid)
+	latestLimit := min(param.LatestLimit, maxPublicBunch)
+	result.Tags = make([]models.Pair, 0)
+	var metaWg sync.WaitGroup
+	metaWg.Go(func() {
+		result.PrevPostUid, result.NextPostUid = s.repos.BoardView.GetNeighborPostUids(param.BoardUid, param.PostUid)
+	})
+	metaWg.Go(func() {
+		result.WriterPosts, _ = s.repos.BoardView.GetWriterLatestPost(post.Writer.UserUid, viewer, latestLimit)
+	})
+	metaWg.Go(func() {
+		result.WriterComments, _ = s.repos.BoardView.GetWriterLatestComment(post.Writer.UserUid, viewer, latestLimit)
+	})
+	if !locked && !post.Lacks.Tags {
+		metaWg.Go(func() { result.Tags = s.repos.BoardView.GetTags(param.PostUid) })
+	}
+	if !locked && param.Comments > 0 {
+		metaWg.Go(func() {
+			// 함께 주지 못하면 비워 둔다. 화면은 댓글 목록을 따로 조회한다.
+			result.Comments, _ = s.firstComments(param, post.Comment)
+		})
+	}
+	metaWg.Wait()
 	mediaWg.Wait()
 	if filesErr != nil {
 		return result, filesErr
@@ -505,35 +525,6 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 		s.repos.BoardView.UpdatePostHit(param.PostUid)
 	}
 
-	viewer := contentViewer(s.repos, param.UserUid)
-	latestLimit := min(param.LatestLimit, maxPublicBunch)
-	result.Tags = make([]models.Pair, 0)
-	var metaWg sync.WaitGroup
-	metaWg.Add(4)
-	if !locked {
-		metaWg.Add(1)
-		go func() {
-			defer metaWg.Done()
-			result.Tags = s.repos.BoardView.GetTags(param.PostUid)
-		}()
-	}
-	go func() {
-		defer metaWg.Done()
-		result.PrevPostUid = s.repos.BoardView.GetPrevPostUid(param.BoardUid, param.PostUid)
-	}()
-	go func() {
-		defer metaWg.Done()
-		result.NextPostUid = s.repos.BoardView.GetNextPostUid(param.BoardUid, param.PostUid)
-	}()
-	go func() {
-		defer metaWg.Done()
-		result.WriterPosts, _ = s.repos.BoardView.GetWriterLatestPost(post.Writer.UserUid, viewer, latestLimit)
-	}()
-	go func() {
-		defer metaWg.Done()
-		result.WriterComments, _ = s.repos.BoardView.GetWriterLatestComment(post.Writer.UserUid, viewer, latestLimit)
-	}()
-	metaWg.Wait()
 	if locked {
 		return result, nil
 	}
@@ -545,6 +536,23 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 	}); err != nil {
 		return models.BoardViewResult{}, err
 	}
+	return result, nil
+}
+
+// 글과 함께 주는 첫 댓글들. 글을 읽을 수 있는지는 GetViewItem이 이미 확인했다.
+func (s *NuboBoardService) firstComments(param models.BoardViewParam, total uint) (*models.CommentListResult, error) {
+	result := &models.CommentListResult{BoardUid: param.BoardUid, TotalCommentCount: total, Comments: make([]models.CommentItem, 0)}
+	if total < 1 {
+		return result, nil
+	}
+	comments, err := s.repos.Comment.GetComments(models.CommentListParam{
+		BoardUid: param.BoardUid, PostUid: param.PostUid, UserUid: param.UserUid, Page: 1, Limit: min(param.Comments, maxPublicBunch),
+	})
+	if err != nil {
+		return nil, err
+	}
+	attachFeaturedBadgesToComments(s.repos.Badge, comments)
+	result.Comments = comments
 	return result, nil
 }
 

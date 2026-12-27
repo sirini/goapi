@@ -3,7 +3,6 @@ package repositories
 import (
 	"database/sql"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/sirini/goapi/internal/configs"
@@ -250,74 +249,50 @@ func (r *NuboCommentRepository) UpdateLikeComment(param models.CommentLikeParam)
 // 댓글 목록 가져오기
 func (r *NuboCommentRepository) GetComments(param models.CommentListParam) ([]models.CommentItem, error) {
 	items := make([]models.CommentItem, 0)
-	userReactionCode := uint8(0)
 	offset := (param.Page - 1) * param.Limit
 	prefix := configs.Env.Prefix
 
-	query := fmt.Sprintf(`SELECT 
+	query := fmt.Sprintf(`SELECT
 			c.uid, c.reply_uid, c.parent_uid, c.depth, c.user_uid, c.content, c.submitted, c.modified, c.status,
-			u.name, u.profile,
-			(SELECT COUNT(*) FROM %s%s WHERE comment_uid = c.uid AND liked = 1),
-			EXISTS(SELECT 1 FROM %s%s WHERE comment_uid = c.uid AND user_uid = ? AND liked = 1),
-			%s,
-			COALESCE((SELECT reaction_type FROM %s%s WHERE comment_uid = c.uid AND user_uid = ?), 0)
+			u.name, u.profile
 		FROM %s%s AS c
-		JOIN (
-			SELECT uid FROM %s%s 
-			WHERE post_uid = ? AND status IN (?, ?) 
-			ORDER BY reply_uid ASC, uid ASC 
-			LIMIT ? OFFSET ?
-		) AS p ON c.uid = p.uid
 		LEFT JOIN %s%s AS u ON c.user_uid = u.uid
-		ORDER BY c.reply_uid ASC, c.uid ASC`,
-		prefix, models.TABLE_COMMENT_LIKE,
-		prefix, models.TABLE_COMMENT_LIKE,
-		reactionCountSubselects(models.TABLE_COMMENT_LIKE, "comment_uid", "c.uid"),
-		prefix, models.TABLE_COMMENT_LIKE,
-		prefix, models.TABLE_COMMENT,
+		WHERE c.post_uid = ? AND c.status IN (?, ?)
+		ORDER BY c.reply_uid ASC, c.uid ASC
+		LIMIT ? OFFSET ?`,
 		prefix, models.TABLE_COMMENT,
 		prefix, models.TABLE_USER,
 	)
-
-	rows, err := r.db.Query(query,
-		param.UserUid,
-		param.UserUid,
-		param.PostUid,
-		models.CONTENT_NORMAL,
-		models.CONTENT_SECRET,
-		param.Limit,
-		offset,
-	)
+	rows, err := r.db.Query(query, param.PostUid, models.CONTENT_NORMAL, models.CONTENT_SECRET, param.Limit, offset)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
+	uids := make([]uint, 0)
 	for rows.Next() {
-		var reactions models.ReactionCountsDTO
-		item := models.CommentItem{}
-		err := rows.Scan(slices.Concat([]any{
+		item := models.CommentItem{PostUid: param.PostUid}
+		if err := rows.Scan(
 			&item.Uid, &item.ReplyUid, &item.ParentUid, &item.Depth, &item.Writer.UserUid, &item.Content, &item.Submitted, &item.Modified, &item.Status,
 			&item.Writer.Name, &item.Writer.Profile,
-			&item.Like,
-			&item.Liked,
-		}, reactions.ScanTargets(), []any{&userReactionCode})...)
-		if err != nil {
+		); err != nil {
 			return nil, err
 		}
-		{
-			item.Reactions = reactions
-			if reaction := models.ReactionType(userReactionCode); reaction != models.REACTION_NONE {
-				value := reaction.APIValue()
-				item.MyReaction = &value
-			}
-			item.PostUid = param.PostUid
-			items = append(items, item)
-		}
+		items = append(items, item)
+		uids = append(uids, item.Uid)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 
+	reactions, err := loadReactionSummaries(r.db, models.TABLE_COMMENT_LIKE, "comment_uid", uids, param.UserUid)
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		summary := reactions[items[i].Uid]
+		items[i].Like, items[i].Liked = summary.like, summary.liked
+		items[i].Reactions, items[i].MyReaction = summary.counts, summary.mine
+	}
 	return items, nil
 }

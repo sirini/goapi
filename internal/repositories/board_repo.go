@@ -423,11 +423,7 @@ func (r *NuboBoardRepository) GetNoticePosts(boardUid uint, actionUserUid uint) 
 			u.name, u.profile,
 			c.name,
 			COALESCE((SELECT path FROM %s%s WHERE post_uid = p.uid LIMIT 1), ''),
-			(SELECT COUNT(*) FROM %s%s WHERE post_uid = p.uid AND status != ?),
-			(SELECT COUNT(*) FROM %s%s WHERE post_uid = p.uid AND liked = 1),
-			EXISTS(SELECT 1 FROM %s%s WHERE post_uid = p.uid AND user_uid = ? AND liked = 1),
-			%s,
-			COALESCE((SELECT reaction_type FROM %s%s WHERE post_uid = p.uid AND user_uid = ?), 0)
+			(SELECT COUNT(*) FROM %s%s WHERE post_uid = p.uid AND status != ?)
 		FROM %s%s AS p
 		JOIN (
 			SELECT uid FROM %s%s WHERE board_uid = ? AND status = ?
@@ -437,47 +433,37 @@ func (r *NuboBoardRepository) GetNoticePosts(boardUid uint, actionUserUid uint) 
 		LEFT JOIN %s%s AS c ON p.category_uid = c.uid`,
 		prefix, models.TABLE_FILE_THUMB,
 		prefix, models.TABLE_COMMENT,
-		prefix, models.TABLE_POST_LIKE,
-		prefix, models.TABLE_POST_LIKE,
-		reactionCountSubselects(models.TABLE_POST_LIKE, "post_uid", "p.uid"),
-		prefix, models.TABLE_POST_LIKE,
 		prefix, models.TABLE_POST,
 		prefix, models.TABLE_POST,
 		prefix, models.TABLE_USER,
 		prefix, models.TABLE_BOARD_CAT,
 	)
 
-	rows, err := r.db.Query(query, models.CONTENT_REMOVED, actionUserUid, actionUserUid, boardUid, models.CONTENT_NOTICE)
+	rows, err := r.db.Query(query, models.CONTENT_REMOVED, boardUid, models.CONTENT_NOTICE)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
 	for rows.Next() {
-		var reactions models.ReactionCountsDTO
-		var userReactionCode uint8
 		item := models.BoardListItem{}
-		err = rows.Scan(slices.Concat([]any{
+		err = rows.Scan(
 			&item.Uid, &item.Writer.UserUid, &item.Category.Uid, &item.Title, &item.Content,
 			&item.Submitted, &item.Modified, &item.Hit, &item.Status,
 			&item.Writer.Name, &item.Writer.Profile,
 			&item.Category.Name,
 			&item.Cover,
 			&item.Comment,
-			&item.Like,
-			&item.Liked,
-		}, reactions.ScanTargets(), []any{&userReactionCode})...)
+		)
 		if err != nil {
 			return nil, err
 		}
-		item.Reactions = reactions
-		item.MyReaction = userReactionPointer(userReactionCode)
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return items, nil
+	return items, attachPostReactions(r.db, items, actionUserUid)
 }
 
 // 검색 조건에 따른 총 게시글 수 반환
@@ -727,11 +713,7 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
             u.name, u.profile,
             c.name,
 						COALESCE((SELECT path FROM %s%s WHERE post_uid = p.uid LIMIT 1), ''),
-            (SELECT COUNT(*) FROM %s%s WHERE post_uid = p.uid AND status != ?),
-            (SELECT COUNT(*) FROM %s%s WHERE post_uid = p.uid AND liked = 1),
-            EXISTS(SELECT 1 FROM %s%s WHERE post_uid = p.uid AND user_uid = ? AND liked = 1),
-            %s,
-            COALESCE((SELECT reaction_type FROM %s%s WHERE post_uid = p.uid AND user_uid = ?), 0)
+            (SELECT COUNT(*) FROM %s%s WHERE post_uid = p.uid AND status != ?)
         FROM %s%s AS p
         JOIN (%s) AS sub ON p.uid = sub.uid
         LEFT JOIN %s%s AS u ON p.user_uid = u.uid
@@ -739,10 +721,6 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
         ORDER BY %s`,
 		prefix, models.TABLE_FILE_THUMB,
 		prefix, models.TABLE_COMMENT,
-		prefix, models.TABLE_POST_LIKE,
-		prefix, models.TABLE_POST_LIKE,
-		reactionCountSubselects(models.TABLE_POST_LIKE, "post_uid", "p.uid"),
-		prefix, models.TABLE_POST_LIKE,
 		prefix, models.TABLE_POST,
 		subQuery,
 		prefix, models.TABLE_USER,
@@ -750,7 +728,7 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 		order,
 	)
 
-	finalArgs := []any{models.CONTENT_REMOVED, param.UserUid, param.UserUid}
+	finalArgs := []any{models.CONTENT_REMOVED}
 	finalArgs = append(finalArgs, args...)
 
 	rows, err := r.db.Query(finalQuery, finalArgs...)
@@ -761,30 +739,24 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 
 	for rows.Next() {
 		item := models.BoardListItem{}
-		var reactions models.ReactionCountsDTO
-		var userReactionCode uint8
-		err := rows.Scan(slices.Concat([]any{
+		err := rows.Scan(
 			&item.Uid, &item.Writer.UserUid, &item.Category.Uid, &item.Title, &item.Content,
 			&item.Submitted, &item.Modified, &item.Hit, &item.Status,
 			&item.Writer.Name, &item.Writer.Profile,
 			&item.Category.Name,
 			&item.Cover,
 			&item.Comment,
-			&item.Like,
-			&item.Liked,
-		}, reactions.ScanTargets(), []any{&userReactionCode})...)
+		)
 		if err != nil {
 			return nil, err
 		}
-		item.Reactions = reactions
-		item.MyReaction = userReactionPointer(userReactionCode)
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 
-	return items, nil
+	return items, attachPostReactions(r.db, items, param.UserUid)
 }
 func userReactionPointer(code uint8) *models.Reaction {
 	reaction := models.ReactionType(code)

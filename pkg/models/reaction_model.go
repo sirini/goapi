@@ -1,6 +1,9 @@
 package models
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // DB reaction_type 코드와 API 문자열 식별자를 고정한다.
 const (
@@ -241,6 +244,13 @@ func (dto *ReactionCountsDTO) ScanTargets() []any {
 	return []any{
 		&dto.Like, &dto.Best, &dto.Facepalm, &dto.Hmm, &dto.Laugh, &dto.Celebrate, &dto.Fire, &dto.Support, &dto.Sad, &dto.Eyes,
 		&dto.Thumbsup, &dto.Love, &dto.Clap, &dto.Wow, &dto.Thanks, &dto.Perfect, &dto.Rocket, &dto.Idea, &dto.Camera, &dto.Coffee,
+	}
+}
+
+// Add는 해당 종류의 개수를 더한다. 취소한 기록(REACTION_NONE)과 모르는 종류는 세지 않는다.
+func (dto *ReactionCountsDTO) Add(reaction ReactionType, count uint) {
+	if i := slices.Index(ReactionCodeList, reaction); i >= 0 {
+		*(dto.ScanTargets()[i].(*uint)) += count
 	}
 }
 
