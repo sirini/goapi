@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/sirini/goapi/internal/changes"
 	"github.com/sirini/goapi/internal/configs"
 	"github.com/sirini/goapi/pkg/models"
 	"github.com/sirini/goapi/pkg/utils"
@@ -237,13 +238,19 @@ func (r *NuboAuthRepository) FindUserPasswordByUid(userUid uint) string {
 
 // 지정된 게시판 UID로 그룹/게시판 관리자 반환하기
 func (r *NuboAuthRepository) GetAdminUid(boardUid uint) models.BoardAdminUid {
+	return changes.Setting(fmt.Sprintf("board-admin:%d", boardUid), func() (models.BoardAdminUid, bool) {
+		return r.loadAdminUid(boardUid)
+	})
+}
+
+func (r *NuboAuthRepository) loadAdminUid(boardUid uint) (models.BoardAdminUid, bool) {
 	var groupAdminUid, boardAdminUid uint
 	query := fmt.Sprintf(`SELECT g.admin_uid, b.admin_uid FROM %s%s AS g JOIN %s%s AS b 
 												ON g.uid = b.group_uid WHERE b.uid = ? LIMIT 1`,
 		configs.Env.Prefix, models.TABLE_GROUP, configs.Env.Prefix, models.TABLE_BOARD)
 
-	r.db.QueryRow(query, boardUid).Scan(&groupAdminUid, &boardAdminUid)
-	return models.BoardAdminUid{Group: groupAdminUid, Board: boardAdminUid}
+	err := r.db.QueryRow(query, boardUid).Scan(&groupAdminUid, &boardAdminUid)
+	return models.BoardAdminUid{Group: groupAdminUid, Board: boardAdminUid}, err == nil
 }
 
 // 사용자의 리프레시 토큰 추가하기

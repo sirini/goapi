@@ -27,6 +27,10 @@ func (s *reactionBoardService) SetPostReaction(param models.BoardReactionParam) 
 	return models.ReactionState{}, nil
 }
 
+func (s *reactionBoardService) GetBoardConfig(boardUid uint) models.BoardConfig {
+	return models.BoardConfig{Uid: boardUid, Id: "free"}
+}
+
 type reactionCommentService struct {
 	services.CommentService
 	param    models.CommentReactionParam
@@ -38,6 +42,8 @@ func (s *reactionCommentService) SetReaction(param models.CommentReactionParam) 
 	s.setCalls++
 	return models.ReactionState{}, nil
 }
+
+func (s *reactionCommentService) PostUidOf(commentUid uint) uint { return 7 }
 
 func withReactionHandlerToken(t *testing.T, uid uint) string {
 	t.Helper()

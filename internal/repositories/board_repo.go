@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sirini/goapi/internal/changes"
 	"github.com/sirini/goapi/internal/configs"
 	"github.com/sirini/goapi/pkg/models"
 )
@@ -83,6 +84,14 @@ func (r *NuboBoardRepository) CheckLikedComment(commentUid uint, userUid uint) b
 
 // 게시판 설정값 가져오기
 func (r *NuboBoardRepository) GetBoardConfig(boardUid uint) models.BoardConfig {
+	config := changes.Setting(fmt.Sprintf("board:%d", boardUid), func() (models.BoardConfig, bool) {
+		return r.loadBoardConfig(boardUid)
+	})
+	config.Category = slices.Clone(config.Category)
+	return config
+}
+
+func (r *NuboBoardRepository) loadBoardConfig(boardUid uint) (models.BoardConfig, bool) {
 	config := models.BoardConfig{}
 	query := fmt.Sprintf(`SELECT id, group_uid, admin_uid, type, skin_key, name, info, row_count, width, use_category,
 												level_list, level_view, level_write, level_comment, level_download,
@@ -90,7 +99,7 @@ func (r *NuboBoardRepository) GetBoardConfig(boardUid uint) models.BoardConfig {
 												FROM %s%s WHERE uid = ? LIMIT 1`, configs.Env.Prefix, models.TABLE_BOARD)
 
 	var useCategory uint8
-	r.db.QueryRow(query, boardUid).Scan(&config.Id, &config.GroupUid, &config.Admin.Board, &config.Type, &config.SkinKey, &config.Name, &config.Info,
+	err := r.db.QueryRow(query, boardUid).Scan(&config.Id, &config.GroupUid, &config.Admin.Board, &config.Type, &config.SkinKey, &config.Name, &config.Info,
 		&config.RowCount, &config.Width, &useCategory, &config.Level.List, &config.Level.View,
 		&config.Level.Write, &config.Level.Comment, &config.Level.Download, &config.Point.View,
 		&config.Point.Write, &config.Point.Comment, &config.Point.Download)
@@ -98,16 +107,17 @@ func (r *NuboBoardRepository) GetBoardConfig(boardUid uint) models.BoardConfig {
 	config.UseCategory = useCategory > 0
 	config.Category = r.GetBoardCategories(boardUid)
 	config.Admin.Group = r.GetGroupAdminUid(boardUid)
-	return config
+	return config, err == nil
 }
 
 // 게시판 아이디로 게시판 고유 번호 가져오기
 func (r *NuboBoardRepository) GetBoardUidById(id string) uint {
-	var uid uint
-	query := fmt.Sprintf("SELECT uid FROM %s%s WHERE id = ? LIMIT 1", configs.Env.Prefix, models.TABLE_BOARD)
-
-	r.db.QueryRow(query, id).Scan(&uid)
-	return uid
+	return changes.Setting("board-id:"+id, func() (uint, bool) {
+		var uid uint
+		query := fmt.Sprintf("SELECT uid FROM %s%s WHERE id = ? LIMIT 1", configs.Env.Prefix, models.TABLE_BOARD)
+		err := r.db.QueryRow(query, id).Scan(&uid)
+		return uid, err == nil
+	})
 }
 
 // 지정된 게시판에서 사용중인 카테고리 목록들 반환

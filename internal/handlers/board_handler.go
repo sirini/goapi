@@ -289,6 +289,7 @@ func (h *NuboBoardHandler) LikePostHandler(c fiber.Ctx) error {
 	if err := h.service.Board.LikeThisPost(param); err != nil {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
+	changedPost(c, h.service, param.BoardUid, param.PostUid)
 	return utils.Ok(c, nil)
 }
 
@@ -321,6 +322,7 @@ func (h *NuboBoardHandler) SetReactionHandler(c fiber.Ctx) error {
 	if err != nil {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
+	changedPost(c, h.service, body.BoardUid, body.PostUid)
 	return utils.Ok(c, state)
 }
 

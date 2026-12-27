@@ -17,6 +17,7 @@ import (
 	gojson "github.com/goccy/go-json"
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/compress"
+	"github.com/sirini/goapi/internal/changes"
 	"github.com/sirini/goapi/internal/configs"
 	"github.com/sirini/goapi/internal/handlers"
 	"github.com/sirini/goapi/internal/middlewares"
@@ -54,6 +55,8 @@ func main() {
 	}
 
 	repo := repositories.NewRepository(db)
+	saveHits := repositories.StartHitBuffer(db)
+	defer saveHits()
 	service := services.NewService(repo)
 	handler := handlers.NewHandler(service, db)
 
@@ -117,6 +120,8 @@ func main() {
 
 	goapi := app.Group(fmt.Sprintf("/%s", configs.Env.GoapiBase))
 	goapi.Use(middlewares.CountContentChanges)
+	// 설정을 바꾸는 요청이 모두 위 미들웨어를 거치므로 메모리에 두고 쓸 수 있다.
+	changes.EnableSettings()
 	routers.RegisterRouters(goapi, handler)
 
 	address := net.JoinHostPort(configs.Env.GoHost, configs.Env.GoPort)

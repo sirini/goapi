@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sirini/goapi/internal/changes"
 	"github.com/sirini/goapi/internal/configs"
 	"github.com/sirini/goapi/pkg/models"
 	"github.com/sirini/goapi/pkg/utils"
@@ -122,6 +123,9 @@ func NewNuboBoardViewRepository(db *sql.DB, board BoardRepository) *NuboBoardVie
 
 // 글 작성자와 열람자 사이에 어느 방향이든 차단 관계가 있는지 확인하기
 func (r *NuboBoardViewRepository) CheckBannedByWriter(postUid uint, viewerUid uint) bool {
+	if viewerUid < 1 {
+		return false // 비회원은 차단 관계가 없다.
+	}
 	var writerUid uint
 	query := fmt.Sprintf("SELECT user_uid FROM %s%s WHERE uid = ? LIMIT 1", configs.Env.Prefix, models.TABLE_POST)
 	r.db.QueryRow(query, postUid).Scan(&writerUid)
@@ -300,6 +304,14 @@ func (r *NuboBoardViewRepository) GetImageDescription(fileUid uint) string {
 
 // Action에 필요한 포인트 양 확인하기
 func (r *NuboBoardViewRepository) GetNeededLevelPoint(boardUid uint, action models.BoardAction) (int, int) {
+	need := changes.Setting(fmt.Sprintf("board-need:%d:%s", boardUid, action.String()), func() ([2]int, bool) {
+		level, point, err := r.loadNeededLevelPoint(boardUid, action)
+		return [2]int{level, point}, err == nil
+	})
+	return need[0], need[1]
+}
+
+func (r *NuboBoardViewRepository) loadNeededLevelPoint(boardUid uint, action models.BoardAction) (int, int, error) {
 	var level, point int
 	act := action.String()
 	pointColumn := "point_" + act
@@ -312,9 +324,9 @@ func (r *NuboBoardViewRepository) GetNeededLevelPoint(boardUid uint, action mode
 
 	if err := r.db.QueryRow(query, boardUid).Scan(&level, &point); err != nil {
 		// 권한 설정을 읽지 못했을 때 레벨 0(누구나 가능)으로 처리하지 않는다.
-		return math.MaxInt32, 0
+		return math.MaxInt32, 0, err
 	}
-	return level, point
+	return level, point, nil
 }
 
 // 현재 게시글의 이전 게시글 번호 가져오기
@@ -724,6 +736,10 @@ func reactionCodeFromLiked(liked bool) models.ReactionType {
 
 // 조회수 업데이트 하기
 func (r *NuboBoardViewRepository) UpdatePostHit(postUid uint) {
+	if buffer := hitBufferOf(r.db); buffer != nil {
+		buffer.add(postUid)
+		return
+	}
 	query := fmt.Sprintf("UPDATE %s%s SET hit = hit + 1 WHERE uid = ? LIMIT 1", configs.Env.Prefix, models.TABLE_POST)
 	r.db.Exec(query, postUid)
 }

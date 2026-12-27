@@ -16,6 +16,7 @@ type CommentService interface {
 	SetReaction(param models.CommentReactionParam) (models.ReactionState, error)
 	List(param models.CommentListParam) (models.CommentListResult, error)
 	Modify(param models.CommentModifyParam) error
+	PostUidOf(commentUid uint) uint
 	Remove(param models.CommentRemoveParam) error
 	Reply(param models.CommentReplyParam) (uint, error)
 	Write(param models.CommentWriteParam) (uint, error)
@@ -160,6 +161,12 @@ func (s *NuboCommentService) List(param models.CommentListParam) (models.Comment
 	attachFeaturedBadgesToComments(s.repos.Badge, comments)
 	result.Comments = comments
 	return result, nil
+}
+
+// 댓글이 달린 글 번호
+func (s *NuboCommentService) PostUidOf(commentUid uint) uint {
+	postUid, _ := s.repos.Comment.FindPostUserUidByUid(commentUid)
+	return postUid
 }
 
 // 기존 댓글 수정하기

@@ -3,10 +3,12 @@ package repositories
 import (
 	"database/sql"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/sirini/goapi/internal/changes"
 	"github.com/sirini/goapi/internal/configs"
 	"github.com/sirini/goapi/pkg/models"
 )
@@ -87,6 +89,16 @@ func (c *postCounter) get(db *sql.DB, boardUid uint) uint {
 
 // 열람자가 목록(level_list) 또는 본문(level_view)을 볼 수 있는 게시판. column은 코드에 적힌 열 이름만 받는다.
 func visibleBoards(db *sql.DB, column string, level int) (map[uint]models.BoardBasicConfig, error) {
+	var err error
+	boards := changes.Setting(fmt.Sprintf("boards:%s:%d", column, level), func() (map[uint]models.BoardBasicConfig, bool) {
+		var loaded map[uint]models.BoardBasicConfig
+		loaded, err = loadVisibleBoards(db, column, level)
+		return loaded, err == nil
+	})
+	return maps.Clone(boards), err
+}
+
+func loadVisibleBoards(db *sql.DB, column string, level int) (map[uint]models.BoardBasicConfig, error) {
 	rows, err := db.Query(fmt.Sprintf("SELECT uid, id, type, name FROM %s%s WHERE %s <= ?",
 		configs.Env.Prefix, models.TABLE_BOARD, column), level)
 	if err != nil {

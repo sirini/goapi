@@ -87,6 +87,9 @@ func (r *NuboUserRepository) GetUserBlackList(userUid uint) []uint {
 
 // 사용자의 레벨과 보유 포인트 가져오기
 func (r *NuboUserRepository) GetUserLevelPoint(userUid uint) (int, int) {
+	if userUid < 1 {
+		return 0, 0
+	}
 	var level, point int
 	query := fmt.Sprintf("SELECT level, point FROM %s%s WHERE uid = ? LIMIT 1",
 		configs.Env.Prefix, models.TABLE_USER)
@@ -400,6 +403,9 @@ func (r *NuboUserRepository) LoadUserPermission(userUid uint) models.UserPermiss
 
 // 포인트 잔액과 변경 이력을 하나의 트랜잭션에서 원자적으로 반영한다.
 func (r *NuboUserRepository) ApplyPointChange(param models.UpdatePointParam) error {
+	if param.UserUid < 1 || param.Point == 0 {
+		return nil
+	}
 	tx, err := r.db.Begin()
 	if err != nil {
 		return err

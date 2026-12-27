@@ -1,11 +1,15 @@
 package middlewares
 
 import (
-	"io"
+	"encoding/json"
+	"fmt"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/sirini/goapi/internal/changes"
+	"github.com/sirini/goapi/pkg/utils"
 )
 
 func TestContentVersionChangesOnlyAfterPublicMutations(t *testing.T) {
@@ -13,41 +17,56 @@ func TestContentVersionChangesOnlyAfterPublicMutations(t *testing.T) {
 	app.Use(CountContentChanges)
 	app.Get("/goapi/home/content-version", ContentVersionHandler)
 	app.All("/*", func(c fiber.Ctx) error {
+		if c.Query("post") != "" {
+			utils.ChangedPost(c, "free", 7)
+		}
 		if c.Query("fail") != "" {
 			return fiber.ErrInternalServerError
 		}
 		return c.SendString("ok")
 	})
-	version := func() string {
+	last := changes.Since("", 0)
+	version := func() changes.Snapshot {
 		t.Helper()
-		response, err := app.Test(httptest.NewRequest("GET", "/goapi/home/content-version", nil))
+		url := fmt.Sprintf("/goapi/home/content-version?boot=%s&since=%d", last.Boot, last.Seq)
+		response, err := app.Test(httptest.NewRequest("GET", url, nil))
 		if err != nil {
 			t.Fatal(err)
 		}
-		body, _ := io.ReadAll(response.Body)
-		return string(body)
+		last = changes.Snapshot{}
+		if err := json.NewDecoder(response.Body).Decode(&last); err != nil {
+			t.Fatal(err)
+		}
+		return last
 	}
+	all := []changes.Change{{}}
 	for _, test := range []struct {
 		method, path string
-		changes      bool
+		want         []changes.Change
 	}{
-		{"GET", "/goapi/board/list", false},
-		{"POST", "/goapi/home/page-visit", false},
-		{"POST", "/goapi/auth/signin", false},
-		{"POST", "/goapi/chat/save", false},
-		{"PATCH", "/goapi/home/noti/checked", false},
-		{"POST", "/goapi/editor/write", true},
-		{"PATCH", "/goapi/board/reaction", true},
-		{"DELETE", "/goapi/auth/account", true},
-		{"POST", "/goapi/admin/board/create", true},
-		{"POST", "/goapi/editor/write?fail=1", true},
+		{"GET", "/goapi/board/list", nil},
+		{"POST", "/goapi/home/page-visit", nil},
+		{"POST", "/goapi/auth/signin", nil},
+		{"POST", "/goapi/chat/save", nil},
+		{"PATCH", "/goapi/home/noti/checked", nil},
+		{"POST", "/goapi/editor/write", all},
+		{"PATCH", "/goapi/board/reaction", all},
+		{"DELETE", "/goapi/auth/account", all},
+		{"POST", "/goapi/admin/board/create", all},
+		{"POST", "/goapi/editor/write?fail=1", all},
+		{"POST", "/goapi/editor/write?post=1", []changes.Change{{Board: "free", Post: 7}}},
+		{"POST", "/goapi/comment/write", all},
+		{"POST", "/goapi/editor/upload/images", nil},
 	} {
-		before := version()
 		if _, err := app.Test(httptest.NewRequest(test.method, test.path, nil)); err != nil {
 			t.Fatal(err)
 		}
-		if changed := version() != before; changed != test.changes {
-			t.Errorf("%s %s: changed = %v, want %v", test.method, test.path, changed, test.changes)
+		got := version().Changes
+		for i := range got {
+			got[i].Seq = 0
+		}
+		if !slices.Equal(got, test.want) {
+			t.Errorf("%s %s: got %+v, want %+v", test.method, test.path, got, test.want)
 		}
 	}
 }

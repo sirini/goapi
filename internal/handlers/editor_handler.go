@@ -123,6 +123,7 @@ func (h *NuboEditorHandler) ModifyPostHandler(c fiber.Ctx) error {
 	if err != nil {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
+	changedPost(c, h.service, parameter.BoardUid, uint(postUid))
 	return utils.Ok(c, nil)
 }
 
@@ -238,5 +239,6 @@ func (h *NuboEditorHandler) WritePostHandler(c fiber.Ctx) error {
 	if err != nil {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
+	changedPost(c, h.service, parameter.BoardUid, postUid)
 	return utils.Ok(c, postUid)
 }

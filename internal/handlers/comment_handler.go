@@ -57,6 +57,7 @@ func (h *NuboCommentHandler) LikeCommentHandler(c fiber.Ctx) error {
 	if err := h.service.Comment.Like(param); err != nil {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
+	changedComment(c, h.service, param.BoardUid, param.CommentUid)
 	return utils.Ok(c, nil)
 }
 
@@ -89,6 +90,7 @@ func (h *NuboCommentHandler) SetReactionHandler(c fiber.Ctx) error {
 	if err != nil {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
+	changedComment(c, h.service, body.BoardUid, body.CommentUid)
 	return utils.Ok(c, state)
 }
 
@@ -110,6 +112,7 @@ func (h *NuboCommentHandler) ModifyCommentHandler(c fiber.Ctx) error {
 	if err := h.service.Comment.Modify(param); err != nil {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
+	changedPost(c, h.service, param.BoardUid, param.PostUid)
 	return utils.Ok(c, nil)
 }
 
@@ -133,6 +136,7 @@ func (h *NuboCommentHandler) RemoveCommentHandler(c fiber.Ctx) error {
 	if err := h.service.Comment.Remove(param); err != nil {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
+	changedComment(c, h.service, param.BoardUid, param.RemoveTargetUid)
 	return utils.Ok(c, nil)
 }
 
@@ -155,6 +159,7 @@ func (h *NuboCommentHandler) ReplyCommentHandler(c fiber.Ctx) error {
 	if err != nil {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
+	changedPost(c, h.service, param.BoardUid, param.PostUid)
 	return utils.Ok(c, insertId)
 }
 
@@ -177,5 +182,6 @@ func (h *NuboCommentHandler) WriteCommentHandler(c fiber.Ctx) error {
 	if err != nil {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
+	changedPost(c, h.service, param.BoardUid, param.PostUid)
 	return utils.Ok(c, insertId)
 }
