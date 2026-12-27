@@ -361,32 +361,35 @@ func (h *NuboOAuth2Handler) GoogleOAuthCallbackHandler(c fiber.Ctx) error {
 	if configs.Env.OAuthGoogleID == "" {
 		return c.Redirect().To(configs.Env.Domain)
 	}
+	if configs.Env.OAuthGoogleSecret == "" {
+		return oauthStopped(c, "google", "OAUTH_GOOGLE_SECRET is empty", nil)
+	}
 
 	googleConfig := googleOAuthConfig()
 	token, err := utils.OAuth2ExchangeToken(c, googleConfig)
 	if err != nil {
-		return c.Redirect().To(configs.Env.Domain)
+		return oauthStopped(c, "google", "could not exchange the code for a token", err)
 	}
 
 	client := googleConfig.Client(context.Background(), token)
 	resp, err := client.Get("https://www.googleapis.com/oauth2/v2/userinfo")
 	if err != nil {
-		return c.Redirect().To(configs.Env.Domain)
+		return oauthStopped(c, "google", "could not read the account", err)
 	}
 	defer resp.Body.Close()
 
 	var userInfo models.GoogleUser
 	err = json.NewDecoder(resp.Body).Decode(&userInfo)
 	if err != nil {
-		return c.Redirect().To(configs.Env.Domain)
+		return oauthStopped(c, "google", "could not read the account", err)
 	}
 	if !userInfo.VerifiedEmail {
-		return c.Redirect().To(configs.Env.Domain)
+		return oauthStopped(c, "google", "the account has no verified email", nil)
 	}
 
 	userUid := h.UtilRegisterUser(userInfo.Email, userInfo.Name, userInfo.Picture)
 	if userUid < 1 {
-		return c.Redirect().To(configs.Env.Domain)
+		return oauthStopped(c, "google", "no member could be found or created (sign-up may be closed)", nil)
 	}
 
 	return h.UtilFinishLogin(c, userUid)
@@ -406,29 +409,32 @@ func (h *NuboOAuth2Handler) KakaoOAuthCallbackHandler(c fiber.Ctx) error {
 	if configs.Env.OAuthKakaoID == "" {
 		return c.Redirect().To(configs.Env.Domain)
 	}
+	if configs.Env.OAuthKakaoSecret == "" {
+		return oauthStopped(c, "kakao", "OAUTH_KAKAO_SECRET is empty", nil)
+	}
 
 	kakaoConfig := kakaoOAuthConfig()
 	token, err := utils.OAuth2ExchangeToken(c, kakaoConfig)
 	if err != nil {
-		return c.Redirect().To(configs.Env.Domain)
+		return oauthStopped(c, "kakao", "could not exchange the code for a token", err)
 	}
 
 	client := kakaoConfig.Client(context.Background(), token)
 	resp, err := client.Get("https://kapi.kakao.com/v2/user/me")
 	if err != nil {
-		return c.Redirect().To(configs.Env.Domain)
+		return oauthStopped(c, "kakao", "could not read the account", err)
 	}
 	defer resp.Body.Close()
 
 	var userInfo models.KakaoUser
 	err = json.NewDecoder(resp.Body).Decode(&userInfo)
 	if err != nil {
-		return c.Redirect().To(configs.Env.Domain)
+		return oauthStopped(c, "kakao", "could not read the account", err)
 	}
 
 	// 이메일이 기존 계정과의 연결 고리이므로 카카오가 확인한 주소만 받아들인다.
 	if !userInfo.KakaoAccount.IsEmailValid || !userInfo.KakaoAccount.IsEmailVerified {
-		return c.Redirect().To(configs.Env.Domain)
+		return oauthStopped(c, "kakao", "the account has no verified email", nil)
 	}
 
 	id := userInfo.KakaoAccount.Email
@@ -436,9 +442,20 @@ func (h *NuboOAuth2Handler) KakaoOAuthCallbackHandler(c fiber.Ctx) error {
 	profile := userInfo.KakaoAccount.Profile.ProfileImageUrl
 	userUid := h.UtilRegisterUser(id, name, profile)
 	if userUid < 1 {
-		return c.Redirect().To(configs.Env.Domain)
+		return oauthStopped(c, "kakao", "no member could be found or created (sign-up may be closed)", nil)
 	}
 	return h.UtilFinishLogin(c, userUid)
+}
+
+// 소셜 로그인이 중간에 멈추면 첫 화면으로 돌려보내고, 운영자가 까닭을 찾을 수 있게 서버 기록에 남긴다.
+// 제공자의 오류 응답에는 코드나 비밀 값이 들어 있지 않다.
+func oauthStopped(c fiber.Ctx, provider string, reason string, err error) error {
+	if err != nil {
+		log.Printf("%s oauth: login stopped: %s: %v", provider, reason, err)
+	} else {
+		log.Printf("%s oauth: login stopped: %s", provider, reason)
+	}
+	return c.Redirect().To(configs.Env.Domain)
 }
 
 // 이미 등록된 사용자인지 확인하고 필요 시 등록 후 고유번호 반환

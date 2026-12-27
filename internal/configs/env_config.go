@@ -3,6 +3,7 @@ package configs
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"strconv"
 	"strings"
@@ -315,6 +316,13 @@ func LoadConfig() error {
 	getEnv := func(key, defaultValue string) string {
 		return getConfigValue(fileValues, key, defaultValue)
 	}
+	// 클라이언트 ID와 짝을 맞춰 OAUTH_*_CLIENT_SECRET으로 적는 일이 잦아, 그 이름도 받아들인다.
+	oauthSecret := func(provider string) string {
+		if value := strings.TrimSpace(getEnv("OAUTH_"+provider+"_SECRET", "")); value != "" {
+			return value
+		}
+		return strings.TrimSpace(getEnv("OAUTH_"+provider+"_CLIENT_SECRET", ""))
+	}
 
 	Env = Config{
 		TrustedProxyCIDRs:        getEnv("NUBO_TRUSTED_PROXY_CIDRS", ""),
@@ -353,7 +361,7 @@ func LoadConfig() error {
 		ResendReplyToEmail:       getEnv("RESEND_REPLY_TO_EMAIL", ""),
 		SignupMode:               getEnv("SIGNUP_MODE", "verified_email"),
 		OAuthGoogleID:            getEnv("OAUTH_GOOGLE_CLIENT_ID", ""),
-		OAuthGoogleSecret:        getEnv("OAUTH_GOOGLE_SECRET", ""),
+		OAuthGoogleSecret:        oauthSecret("GOOGLE"),
 		OAuthGoogleAndroidID:     getEnv("OAUTH_GOOGLE_ANDROID_CLIENT_ID", ""),
 		OAuthAppleClientIDs:      getEnv("OAUTH_APPLE_CLIENT_IDS", ""),
 		OAuthAppleTeamID:         getEnv("OAUTH_APPLE_TEAM_ID", ""),
@@ -361,9 +369,9 @@ func LoadConfig() error {
 		OAuthApplePrivateKey:     getEnv("OAUTH_APPLE_PRIVATE_KEY", ""),
 		OAuthApplePrivateKeyFile: getEnv("OAUTH_APPLE_PRIVATE_KEY_FILE", ""),
 		OAuthNaverID:             getEnv("OAUTH_NAVER_CLIENT_ID", ""),
-		OAuthNaverSecret:         getEnv("OAUTH_NAVER_SECRET", ""),
+		OAuthNaverSecret:         oauthSecret("NAVER"),
 		OAuthKakaoID:             getEnv("OAUTH_KAKAO_CLIENT_ID", ""),
-		OAuthKakaoSecret:         getEnv("OAUTH_KAKAO_SECRET", ""),
+		OAuthKakaoSecret:         oauthSecret("KAKAO"),
 		OpenaiKey:                getEnv("OPENAI_API_KEY", ""),
 		OpenaiBaseURL:            getEnv("OPENAI_BASE_URL", ""),
 		OpenaiProvider:           getEnv("OPENAI_PROVIDER", ""),
@@ -393,7 +401,25 @@ func LoadConfig() error {
 			ReactionDailyLimit:  getEnv("AI_REACTION_DAILY_LIMIT", "10"),
 		},
 	}
+	for _, missing := range MissingOAuthSecrets() {
+		log.Printf("⚠️ %s login is turned on but its secret is empty: set %s", missing[0], missing[1])
+	}
 	return nil
+}
+
+// 클라이언트 ID만 있고 비밀 값이 빈 소셜 로그인. 단추는 보이지만 로그인은 끝나지 않는다.
+func MissingOAuthSecrets() [][2]string {
+	missing := [][2]string{}
+	for _, item := range [][3]string{
+		{"google", Env.OAuthGoogleID, Env.OAuthGoogleSecret},
+		{"naver", Env.OAuthNaverID, Env.OAuthNaverSecret},
+		{"kakao", Env.OAuthKakaoID, Env.OAuthKakaoSecret},
+	} {
+		if strings.TrimSpace(item[1]) != "" && strings.TrimSpace(item[2]) == "" {
+			missing = append(missing, [2]string{item[0], "OAUTH_" + strings.ToUpper(item[0]) + "_SECRET"})
+		}
+	}
+	return missing
 }
 
 // GetGoogleAndroidClientID는 기존 환경 변수 이름을 유지하며 모바일 ID 토큰의 audience를 반환한다.

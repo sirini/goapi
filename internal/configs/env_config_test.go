@@ -133,6 +133,41 @@ func TestLoadConfigKeepsLegacyListenDefault(t *testing.T) {
 	}
 }
 
+func TestLoadConfigAcceptsClientSecretSpellingAndReportsMissingSecrets(t *testing.T) {
+	original := Env
+	t.Cleanup(func() { Env = original })
+
+	environmentPath := filepath.Join(t.TempDir(), "nubo.env")
+	content := "OAUTH_GOOGLE_CLIENT_ID=google-id\nOAUTH_GOOGLE_CLIENT_SECRET=google-secret\n" +
+		"OAUTH_NAVER_CLIENT_ID=naver-id\nOAUTH_NAVER_SECRET=naver-secret\nOAUTH_NAVER_CLIENT_SECRET=ignored\n" +
+		"OAUTH_KAKAO_CLIENT_ID=kakao-id\nOAUTH_KAKAO_SECRET=\n"
+	if err := os.WriteFile(environmentPath, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(EnvironmentFileVariable, environmentPath)
+	for _, key := range []string{
+		"OAUTH_GOOGLE_CLIENT_ID", "OAUTH_GOOGLE_SECRET", "OAUTH_GOOGLE_CLIENT_SECRET",
+		"OAUTH_NAVER_CLIENT_ID", "OAUTH_NAVER_SECRET", "OAUTH_NAVER_CLIENT_SECRET",
+		"OAUTH_KAKAO_CLIENT_ID", "OAUTH_KAKAO_SECRET", "OAUTH_KAKAO_CLIENT_SECRET",
+	} {
+		unsetEnvironmentForTest(t, key)
+	}
+
+	if err := LoadConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if Env.OAuthGoogleSecret != "google-secret" {
+		t.Fatalf("google secret = %q, want the OAUTH_GOOGLE_CLIENT_SECRET value", Env.OAuthGoogleSecret)
+	}
+	if Env.OAuthNaverSecret != "naver-secret" {
+		t.Fatalf("naver secret = %q, want OAUTH_NAVER_SECRET to win", Env.OAuthNaverSecret)
+	}
+	missing := MissingOAuthSecrets()
+	if len(missing) != 1 || missing[0] != [2]string{"kakao", "OAUTH_KAKAO_SECRET"} {
+		t.Fatalf("missing secrets = %v, want only kakao", missing)
+	}
+}
+
 func unsetEnvironmentForTest(t *testing.T, key string) {
 	t.Helper()
 	value, exists := os.LookupEnv(key)

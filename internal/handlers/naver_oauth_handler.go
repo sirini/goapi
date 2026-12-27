@@ -76,8 +76,16 @@ func (h *NuboOAuth2Handler) NaverOAuthCallbackHandler(c fiber.Ctx) error {
 	ctx, cancel := context.WithTimeout(context.Background(), naverRequestTimeout)
 	defer cancel()
 	user, err := h.fetchNaver(ctx, c.FormValue("code"), state)
-	if err != nil || !validNaverSubject(user.Response.ID) {
-		return c.Redirect().To(configs.Env.Domain)
+	if err != nil {
+		// 네이버의 토큰 주소에는 비밀 값과 인증 코드가 들어 있으므로, 주소가 붙은 오류는 까닭만 남긴다.
+		var requestError *url.Error
+		if errors.As(err, &requestError) {
+			err = requestError.Err
+		}
+		return oauthStopped(c, "naver", "could not exchange the code or read the account", err)
+	}
+	if !validNaverSubject(user.Response.ID) {
+		return oauthStopped(c, "naver", "the account came back without an id", nil)
 	}
 	if services.IsNaverLinkState(state) {
 		return h.finishNaverLink(c, state, user)
