@@ -66,7 +66,10 @@ func (h *NuboHomeHandler) LoadAllPostsHandler(c fiber.Ctx) error {
 		return utils.Err(c, "Invalid parameter", models.CODE_INVALID_PARAMETER)
 	}
 	param.Keyword = utils.Escape(param.Keyword)
-	param.SinceUid = max(param.SinceUid, h.service.Board.GetMaxUid()+1)
+	// 0이면 맨 앞부터, 아니면 이 번호보다 오래된 글을 준다.
+	if param.SinceUid < 1 {
+		param.SinceUid = h.service.Board.GetMaxUid() + 1
+	}
 
 	parameter := models.HomePostParam{
 		HomeLoadAllPostParam: models.HomeLoadAllPostParam{
@@ -79,12 +82,15 @@ func (h *NuboHomeHandler) LoadAllPostsHandler(c fiber.Ctx) error {
 		BoardUid: 0,
 	}
 
-	result, err := h.service.Home.GetLatestPosts(parameter)
+	result, searching, err := h.service.Home.SearchLatestPosts(parameter)
 	if err != nil {
 		return utils.Err(c, "Failed to get latest posts", models.CODE_FAILED_OPERATION)
 	}
 
-	return utils.Ok(c, result)
+	return c.JSON(models.HomeLatestResponse{
+		ResponseCommon: models.ResponseCommon{Success: true, Result: result, Code: models.CODE_SUCCESS},
+		Searching:      searching,
+	})
 }
 
 // 홈화면에서 지정된 게시판 ID에 해당하는 최근 게시글들 가져오기 핸들러

@@ -21,7 +21,7 @@ func TestTextSearchMatchesFullScan(t *testing.T) {
 	other := testdb.User(t, db, prefix, "other", 1, 0)
 	board, cat := testdb.Board(t, db, prefix, "open", int(models.BOARD_BOARD))
 	board2, cat2 := testdb.Board(t, db, prefix, "open2", int(models.BOARD_BOARD))
-	testdb.Exec(t, db, prefix, "UPDATE {p}board SET level_list = 0, level_view = 0")
+	testdb.Exec(t, db, prefix, "UPDATE {p}board SET level_list = 0, level_view = IF(uid = ?, 3, 0)", board2)
 	defer repositories.SetSearchCountPatience(repositories.SetSearchCountPatience(time.Minute))
 
 	random := rand.New(rand.NewSource(1))
@@ -76,19 +76,33 @@ func TestTextSearchMatchesFullScan(t *testing.T) {
 					}
 				}
 			}
-			for _, keyword := range words {
-				want := queryUids(t, db, prefix, fmt.Sprintf("SELECT uid FROM {p}post WHERE status = 0 AND uid < 9000 AND %s LIKE ? ORDER BY uid DESC LIMIT 20", option.String()), "%"+keyword+"%")
-				posts, err := repos.Home.FindLatestPostsByTitleContent(models.HomePostParam{
-					HomeLoadAllPostParam: models.HomeLoadAllPostParam{Option: option, Keyword: keyword, SinceUid: 9000, Bunch: 20}})
-				if err != nil {
-					t.Fatal(err)
-				}
-				got := []uint{}
-				for _, post := range posts {
-					got = append(got, post.Uid)
-				}
-				if !slices.Equal(got, want) {
-					t.Fatalf("%s home %s %q: got %v, want %v", name, option.String(), keyword, got, want)
+			for _, keyword := range append(words, "없는말", "%") {
+				for _, level := range []int{0, 5} {
+					hidden := board2
+					if level > 0 || option == models.SEARCH_TITLE {
+						hidden = 0
+					}
+					all := queryUids(t, db, prefix, fmt.Sprintf("SELECT uid FROM {p}post WHERE status = 0 AND board_uid <> ? AND %s LIKE ? ORDER BY uid DESC", option.String()), hidden, "%"+keyword+"%")
+					// 끝까지 '더 보기'를 눌러 가며 모두 나오는지 본다.
+					for since, step := uint(1<<31), 0; ; step++ {
+						label := fmt.Sprintf("%s home %s %q level=%d step=%d", name, option.String(), keyword, level, step)
+						posts, more, err := repos.Home.FindLatestPostsByTitleContent(models.HomePostParam{ViewerLevel: level,
+							HomeLoadAllPostParam: models.HomeLoadAllPostParam{Option: option, Keyword: keyword, SinceUid: since, Bunch: 20}})
+						if err != nil || more {
+							t.Fatal(label, more, err)
+						}
+						got := []uint{}
+						for _, post := range posts {
+							got = append(got, post.Uid)
+						}
+						if want := all[:min(20, len(all))]; !slices.Equal(got, want) {
+							t.Fatalf("%s: got %v, want %v", label, got, want)
+						}
+						if all = all[len(got):]; len(got) == 0 {
+							break
+						}
+						since = got[len(got)-1]
+					}
 				}
 			}
 		}
@@ -196,6 +210,20 @@ func TestTextSearchContinuesWhereItStopped(t *testing.T) {
 		}
 		if rounds > 200 {
 			t.Fatal("the search never finished")
+		}
+	}
+	// 통합 검색도 이어서 찾는다. 새 번호를 물어도 앞에서 찾은 것을 쓴다.
+	for rounds := 1; ; rounds++ {
+		posts, more, err := repos.Home.FindLatestPostsByTitleContent(models.HomePostParam{ViewerLevel: 9,
+			HomeLoadAllPostParam: models.HomeLoadAllPostParam{Option: models.SEARCH_CONTENT, Keyword: "드문말", SinceUid: want[0], Bunch: 20}})
+		if err != nil || rounds > 200 {
+			t.Fatal(rounds, err)
+		}
+		if !more {
+			if len(posts) != 2 || posts[0].Uid != want[1] || posts[1].Uid != want[2] || rounds < 2 {
+				t.Fatalf("%d rounds: %+v", rounds, posts)
+			}
+			break
 		}
 	}
 	// 한 쪽을 채웠으면 더 찾지 않아도 끝난 것이다.

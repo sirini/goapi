@@ -3,6 +3,8 @@ package repositories
 import (
 	"database/sql"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,7 +24,7 @@ type HomeBatchEnricher interface {
 type HomeRepository interface {
 	AppendItem(rows *sql.Rows) ([]models.HomePostItem, error)
 	FindLatestPostsByImageDescription(param models.HomePostParam) ([]models.HomePostItem, error)
-	FindLatestPostsByTitleContent(param models.HomePostParam) ([]models.HomePostItem, error)
+	FindLatestPostsByTitleContent(param models.HomePostParam) ([]models.HomePostItem, bool, error)
 	FindLatestPostsByUserUidCatUid(param models.HomePostParam) ([]models.HomePostItem, error)
 	FindLatestPostsByTag(param models.HomePostParam) ([]models.HomePostItem, error)
 	GetBoardBasicSettings(boardUid uint) models.BoardBasicSettingResult
@@ -99,29 +101,48 @@ func (r *NuboHomeRepository) FindLatestPostsByImageDescription(param models.Home
 	return r.AppendItem(rows)
 }
 
-// 홈화면에서 게시글 제목 혹은 내용 일부를 검색해서 가져오기
-func (r *NuboHomeRepository) FindLatestPostsByTitleContent(param models.HomePostParam) ([]models.HomePostItem, error) {
-	if param.Option == models.SEARCH_TITLE {
-		return r.latestPosts(param, param.Keyword)
+// 홈화면에서 게시글 제목 혹은 내용 일부를 검색해서 가져오기. 오래된 글에서 더 나올 수 있으면 true를 함께 돌려준다.
+func (r *NuboHomeRepository) FindLatestPostsByTitleContent(param models.HomePostParam) ([]models.HomePostItem, bool, error) {
+	column := "level_list"
+	if param.Option == models.SEARCH_CONTENT {
+		// 읽을 수 없는 본문을 검색 결과 유무로 추측하지 못하게 한다.
+		column = "GREATEST(level_list, level_view)"
 	}
-	whereBoard := visibleBoardClause(param, "")
-	if param.BoardUid > 0 {
-		whereBoard += fmt.Sprintf(" AND board_uid = %d", param.BoardUid)
-	}
-	option := param.Option.String()
-	keyword := "%" + param.Keyword + "%"
-	query := fmt.Sprintf(`SELECT uid, board_uid, user_uid, category_uid, title, content, submitted, modified, hit, status 
-												FROM %s%s WHERE uid < ? AND status = ? %s AND %s LIKE ? 
-												ORDER BY uid DESC LIMIT ?`,
-		configs.Env.Prefix, models.TABLE_POST, whereBoard, option)
-
-	rows, err := r.db.Query(query, param.SinceUid, models.CONTENT_NORMAL, keyword, param.Bunch)
+	boards, err := visibleBoards(r.db, column, param.ViewerLevel)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-
+	uids := slices.Sorted(maps.Keys(boards))
+	if param.BoardUid > 0 {
+		uids = slices.DeleteFunc(uids, func(uid uint) bool { return uid != param.BoardUid })
+	}
+	if len(uids) < 1 || param.Bunch < 1 {
+		return []models.HomePostItem{}, false, nil
+	}
+	search := searches.get(searchKey{db: r.db, boards: uidList(uids), option: param.Option, keyword: param.Keyword})
+	found, more, ok, err := search.findBelow(param.SinceUid, param.Bunch)
+	if err != nil {
+		return nil, false, err
+	}
+	// 찾은 뒤에 지워지거나 옮겨졌을 수 있으므로 상태와 게시판을 다시 본다.
+	condition, args := fmt.Sprintf("status = ? AND board_uid IN (%s)", uidList(uids)), []any{models.CONTENT_NORMAL}
+	if ok {
+		if len(found) == 0 {
+			return []models.HomePostItem{}, more, nil
+		}
+		condition += fmt.Sprintf(" AND uid IN (%s)", uidList(found))
+	} else {
+		condition += fmt.Sprintf(" AND uid < ? AND %s LIKE ?", param.Option.String())
+		args = append(args, param.SinceUid, "%"+param.Keyword+"%")
+	}
+	rows, err := r.db.Query(fmt.Sprintf(`SELECT uid, board_uid, user_uid, category_uid, title, content, submitted, modified, hit, status
+		FROM %s%s WHERE %s ORDER BY uid DESC LIMIT ?`, configs.Env.Prefix, models.TABLE_POST, condition), append(args, param.Bunch)...)
+	if err != nil {
+		return nil, false, err
+	}
 	defer rows.Close()
-	return r.AppendItem(rows)
+	items, err := r.AppendItem(rows)
+	return items, more, err
 }
 
 // 홈화면에서 사용자 고유 번호 혹은 게시글 카테고리 번호로 검색해서 가져오기

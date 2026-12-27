@@ -17,6 +17,13 @@ type HomeSidebarBoardResult struct {
 	Info string `json:"info"`
 }
 
+// 최근 게시글과 검색 결과 응답. Searching이면 아직 살펴보지 않은 오래된 글이 있다.
+// 같은 요청을 다시 보내면 이어서 찾은 결과를 받는다.
+type HomeLatestResponse struct {
+	ResponseCommon
+	Searching bool `json:"searching"`
+}
+
 // 최근 게시글 가져올 때 프론트엔드로부터 받는 파라미터들 정의
 type HomeLoadAllPostParam struct {
 	SinceUid uint   `json:"sinceUid"`

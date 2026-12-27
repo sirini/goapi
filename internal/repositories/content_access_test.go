@@ -36,8 +36,8 @@ func TestContentSearchExcludesUnreadableSecretPosts(t *testing.T) {
 	for _, option := range []models.Search{models.SEARCH_TITLE, models.SEARCH_CONTENT} {
 		// 여럿이 함께 쓰는 검색은 일반 글만 찾는다.
 		latest()
-		mock.ExpectQuery(`board_uid = \? AND status = \? AND \w+ LIKE \?`).
-			WithArgs(uint(7), models.CONTENT_NORMAL, "%비밀%", uint(1), uint(51)).WillReturnRows(uids())
+		mock.ExpectQuery(`board_uid IN \(7\) AND status = \? AND \w+ LIKE \?`).
+			WithArgs(models.CONTENT_NORMAL, "%비밀%", uint(1), uint(51)).WillReturnRows(uids())
 		if got := repo.GetTotalCount(models.BoardListParam{BoardUid: 7, Option: option, Keyword: "비밀"}); got != 0 {
 			t.Fatalf("guest count = %d", got)
 		}
@@ -50,8 +50,8 @@ func TestContentSearchExcludesUnreadableSecretPosts(t *testing.T) {
 		}
 	}
 	latest()
-	mock.ExpectQuery(`status IN \(\?, \?\)`).
-		WithArgs(uint(7), models.CONTENT_NORMAL, models.CONTENT_SECRET, "%비밀%", uint(1), uint(51)).
+	mock.ExpectQuery(`board_uid IN \(7\) AND status IN \(\?, \?\)`).
+		WithArgs(models.CONTENT_NORMAL, models.CONTENT_SECRET, "%비밀%", uint(1), uint(51)).
 		WillReturnRows(uids(20, 10))
 	if got := repo.GetTotalCount(models.BoardListParam{
 		BoardUid: 7, Option: models.SEARCH_TITLE, Keyword: "비밀", SearchAllSecrets: true,

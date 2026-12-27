@@ -38,6 +38,8 @@ type searchKey struct {
 	boardUid uint
 	option   models.Search
 	keyword  string
+	// 통합 검색에서 함께 찾을 게시판들. 이때 boardUid는 0이다.
+	boards string
 	// 게시판 관리자는 비밀글도 찾는다. 회원 자신의 비밀글은 따로 더한다.
 	secrets bool
 }
@@ -93,11 +95,26 @@ func (s *postSearches) reset(db *sql.DB) {
 }
 
 func (s *postSearch) condition() (string, []any) {
-	column, status, args := s.key.option.String(), "status = ?", []any{s.key.boardUid, models.CONTENT_NORMAL}
+	column, status, args := s.key.option.String(), "status = ?", []any{models.CONTENT_NORMAL}
 	if s.key.secrets {
 		status, args = "status IN (?, ?)", append(args, models.CONTENT_SECRET)
 	}
-	return fmt.Sprintf("board_uid = ? AND %s AND %s LIKE ?", status, column), append(args, "%"+s.key.keyword+"%")
+	return fmt.Sprintf("board_uid IN (%s) AND %s AND %s LIKE ?", s.boards(), status, column), append(args, "%"+s.key.keyword+"%")
+}
+
+func (s *postSearch) boards() string {
+	if s.key.boards != "" {
+		return s.key.boards
+	}
+	return fmt.Sprint(s.key.boardUid)
+}
+
+func (s *postSearch) hint() string {
+	// 게시판 하나의 본문은 그 게시판 글만, 여러 게시판의 본문은 번호순으로 읽는다.
+	if s.key.boards != "" && s.key.option != models.SEARCH_TITLE {
+		return "/*+ INDEX(p PRIMARY) */"
+	}
+	return searchHint("p", s.key.option)
 }
 
 // 제목은 색인만 읽고 찾는다. 본문은 글을 읽어야 한다.
@@ -116,12 +133,12 @@ func (s *postSearch) scan(from uint, below uint, room int) ([]uint, uint, error)
 	if room <= 0 {
 		var count uint
 		err := s.key.db.QueryRow(fmt.Sprintf("SELECT %s COUNT(*) FROM %s WHERE %s AND uid >= ? AND uid < ?",
-			searchHint("p", s.key.option), table, condition), args...).Scan(&count)
+			s.hint(), table, condition), args...).Scan(&count)
 		return nil, count, err
 	}
 	// 거꾸로 읽으면 DB가 앞으로 읽을 자리를 미리 가져오지 못해 훨씬 느리다. 읽은 뒤에 뒤집는다.
 	rows, err := s.key.db.Query(fmt.Sprintf("SELECT %s uid FROM %s WHERE %s AND uid >= ? AND uid < ?",
-		searchHint("p", s.key.option), table, condition), args...)
+		s.hint(), table, condition), args...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -143,8 +160,11 @@ func (s *postSearch) catchUp() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var top uint
-	if err := s.key.db.QueryRow(fmt.Sprintf("SELECT %s COALESCE(MAX(uid), 0) FROM %s%s AS p WHERE board_uid = ?",
-		boardListHint("p"), configs.Env.Prefix, models.TABLE_POST), s.key.boardUid).Scan(&top); err != nil {
+	query, args := "SELECT COALESCE(MAX(uid), 0) FROM %s%s", []any{}
+	if s.key.boards == "" {
+		query, args = "SELECT "+boardListHint("p")+" COALESCE(MAX(uid), 0) FROM %s%s AS p WHERE board_uid = ?", append(args, s.key.boardUid)
+	}
+	if err := s.key.db.QueryRow(fmt.Sprintf(query, configs.Env.Prefix, models.TABLE_POST), args...).Scan(&top); err != nil {
 		return err
 	}
 	if s.next == 0 {
@@ -196,32 +216,66 @@ func (s *postSearch) state() (found int, total uint, done bool) {
 	return len(s.uids), s.total, s.next == 1 || s.top == 0
 }
 
-// 앞에서부터 보여 줄 만큼 찾거나 정한 시간이 지날 때까지 살펴본다. 시간이 모자라 더 나올 수 있으면 true를 함께 돌려준다.
-func (s *postSearch) find(offset uint, limit uint) ([]uint, bool, error) {
+// enough가 될 때까지, 또는 정한 시간이 지날 때까지 살펴본다. 시간이 모자라 더 나올 수 있으면 true를 돌려준다.
+func (s *postSearch) lookUntil(enough func(uids []uint) bool) (bool, error) {
 	if err := s.catchUp(); err != nil {
-		return nil, false, err
+		return false, err
 	}
 	patience := searchFindPatience
 	if time.Since(s.started) > patience {
 		patience *= searchContinueFactor
 	}
 	for deadline := time.Now().Add(patience); ; {
-		found, _, done := s.state()
-		if done || uint(found) >= offset+limit {
-			break
+		s.mu.Lock()
+		finished := s.next == 1 || s.top == 0 || enough(s.uids)
+		s.mu.Unlock()
+		if finished {
+			return false, nil
 		}
+		// 아무리 바빠도 물을 때마다 한 구간은 나아간다.
 		if err := s.advance(); err != nil {
-			return nil, false, err
+			return false, err
 		}
 		if !time.Now().Before(deadline) {
-			break
+			_, _, done := s.state()
+			return !done, nil
 		}
+	}
+}
+
+// 앞에서 offset개를 건너뛴 limit개
+func (s *postSearch) find(offset uint, limit uint) ([]uint, bool, error) {
+	more, err := s.lookUntil(func(uids []uint) bool { return uint(len(uids)) >= offset+limit })
+	if err != nil {
+		return nil, false, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	found := uint(len(s.uids))
 	first := min(offset, found)
-	return append([]uint(nil), s.uids[first:min(first+limit, found)]...), s.next > 1 && s.top > 0 && found < offset+limit, nil
+	return slices.Clone(s.uids[first:min(first+limit, found)]), more && found < offset+limit, nil
+}
+
+// since보다 오래된 limit개. 저장한 번호로 답할 수 없을 만큼 뒤쪽이면 ok가 false다.
+func (s *postSearch) findBelow(since uint, limit uint) (uids []uint, more bool, ok bool, err error) {
+	below := func(uids []uint) []uint {
+		first, _ := slices.BinarySearchFunc(uids, since, func(uid uint, since uint) int {
+			if uid >= since {
+				return -1
+			}
+			return 1
+		})
+		return uids[first:min(first+int(limit), len(uids))]
+	}
+	full := func(uids []uint) bool { return len(uids) >= maxSearchUids || uint(len(below(uids))) >= limit }
+	if more, err = s.lookUntil(full); err != nil {
+		return nil, false, false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	uids = slices.Clone(below(s.uids))
+	enough := uint(len(uids)) >= limit
+	return uids, more && !enough, enough || len(s.uids) < maxSearchUids, nil
 }
 
 func (s *postSearch) count() uint {
@@ -278,7 +332,8 @@ func isTextSearch(param models.BoardListParam) bool {
 }
 
 func (r *NuboBoardRepository) textSearch(param models.BoardListParam) *postSearch {
-	return searches.get(searchKey{r.db, param.BoardUid, param.Option, param.Keyword, param.SearchAllSecrets})
+	return searches.get(searchKey{
+		db: r.db, boardUid: param.BoardUid, option: param.Option, keyword: param.Keyword, secrets: param.SearchAllSecrets})
 }
 
 // 회원이 자기 비밀글을 찾을 때 더하는 조건. 한 사람의 글만 보므로 따로 저장하지 않는다.

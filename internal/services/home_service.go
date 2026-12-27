@@ -10,6 +10,7 @@ import (
 type HomeService interface {
 	AddVisitorLog(userUid uint)
 	GetLatestPosts(param models.HomePostParam) ([]models.BoardHomePostItem, error)
+	SearchLatestPosts(param models.HomePostParam) ([]models.BoardHomePostItem, bool, error)
 	GetSitemap() (models.SitemapResult, error)
 	GetSidebarLinks() ([]models.HomeSidebarGroupResult, error)
 }
@@ -30,6 +31,13 @@ func (s *NuboHomeService) AddVisitorLog(userUid uint) {
 
 // 지정된 게시글 번호 이하의 최근글들 가져오기
 func (s *NuboHomeService) GetLatestPosts(param models.HomePostParam) ([]models.BoardHomePostItem, error) {
+	items, _, err := s.SearchLatestPosts(param)
+	return items, err
+}
+
+// 오래 걸리는 검색은 찾은 만큼만 돌려주고, 더 나올 수 있으면 true를 함께 돌려준다.
+func (s *NuboHomeService) SearchLatestPosts(param models.HomePostParam) ([]models.BoardHomePostItem, bool, error) {
+	searching := false
 	posts := make([]models.HomePostItem, 0)
 	var err error
 	viewer := contentViewer(s.repos, param.UserUid)
@@ -47,13 +55,13 @@ func (s *NuboHomeService) GetLatestPosts(param models.HomePostParam) ([]models.B
 		case models.SEARCH_IMAGE_DESC:
 			posts, err = s.repos.Home.FindLatestPostsByImageDescription(param)
 		case models.SEARCH_TITLE, models.SEARCH_CONTENT:
-			posts, err = s.repos.Home.FindLatestPostsByTitleContent(param)
+			posts, searching, err = s.repos.Home.FindLatestPostsByTitleContent(param)
 		}
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return s.enrichPosts(posts, viewer), nil
+	return s.enrichPosts(posts, viewer), searching, nil
 }
 
 // 글에 작성자·리액션·댓글 수와 거래·구매 정보를 붙인다.
