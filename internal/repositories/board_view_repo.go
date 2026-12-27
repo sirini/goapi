@@ -361,7 +361,7 @@ func (r *NuboBoardViewRepository) findNeighborPostUids(boardUid uint, postUid ui
 
 // 게시글 보기 시 글 내용 가져오기
 func (r *NuboBoardViewRepository) GetPostItem(postUid uint, actionUserUid uint) (models.BoardListItem, error) {
-	item, err := rememberList(r.db, "post", []any{postUid}, func() (models.BoardListItem, error) { return r.loadPostItem(postUid) },
+	item, err := rememberPost(r.db, "post", postUid, nil, func() (models.BoardListItem, error) { return r.loadPostItem(postUid) },
 		append(slices.Clone(listTables), models.TABLE_FILE, models.TABLE_POST_HASHTAG, models.TABLE_POST_ITEM)...)
 	if err != nil {
 		return item, err

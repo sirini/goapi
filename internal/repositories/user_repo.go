@@ -428,8 +428,8 @@ func applyPointChangeTx(tx *sql.Tx, param models.UpdatePointParam) error {
 	if param.Point < 0 {
 		requiredPoint = -param.Point
 	}
-	query := fmt.Sprintf(`UPDATE %s%s SET point = point + ?
-		WHERE uid = ? AND point >= ? LIMIT 1`, configs.Env.Prefix, models.TABLE_USER)
+	query := fmt.Sprintf(`UPDATE %s%s %s?
+		WHERE uid = ? AND point >= ? LIMIT 1`, configs.Env.Prefix, models.TABLE_USER, models.UserPointUpdate)
 	result, err := tx.Exec(query, param.Point, param.UserUid, requiredPoint)
 	if err != nil {
 		return err

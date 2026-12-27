@@ -118,9 +118,9 @@ func TestRememberedListsFollowEveryKindOfWrite(t *testing.T) {
 			return nil
 		}},
 		{"댓글", func() error {
-			testdb.Exec(t, db, prefix, `INSERT INTO {p}comment (reply_uid, board_uid, post_uid, user_uid, content, submitted, status)
-				VALUES (0, ?, ?, ?, '댓글', 1, 0)`, board, pick(), writer)
-			return nil
+			_, err := saved.Comment.InsertComment(models.CommentWriteParam{BoardUid: board, PostUid: pick(), UserUid: writer, Content: "댓글"}, 0, 0, 0,
+				models.UpdatePointParam{UserUid: writer, BoardUid: board, Point: 1})
+			return err
 		}},
 		{"댓글 지움", func() error {
 			testdb.Exec(t, db, prefix, "UPDATE {p}comment SET status = -1 ORDER BY uid LIMIT 1")
@@ -159,7 +159,7 @@ func TestRememberedListsFollowEveryKindOfWrite(t *testing.T) {
 		{"다시 소개", func() error { return saved.FollowUp.SaveSpotlight(pick(), writer, uint64(random.Intn(999)), 5000) }},
 		{"소개 끝", func() error { return saved.FollowUp.RemoveSpotlight(pick(), 900) }},
 	}
-	for round := range 120 {
+	for round := range 200 {
 		step := steps[random.Intn(len(steps))]
 		if round < len(steps) {
 			step = steps[round]
@@ -202,5 +202,63 @@ func TestRememberedListsAreNotShared(t *testing.T) {
 		}
 		posts[0].Content, posts[0].Title = "", ""
 		posts[0].Writer.Badges = []models.UserBadge{{}}
+	}
+}
+
+// 다른 글에 댓글이 달리거나 새 글이 올라오는 것만으로 기억한 글을 버리지 않아야 한다.
+func TestPostVersionIgnoresOtherPosts(t *testing.T) {
+	db, prefix := testdb.Open(t)
+	repos := repositories.NewRepository(db)
+	writer := testdb.User(t, db, prefix, "writer", 1, 0)
+	board, cat := testdb.Board(t, db, prefix, "open", int(models.BOARD_BOARD))
+	insert := "INSERT INTO {p}post (board_uid, user_uid, category_uid, title, content, submitted, status) VALUES (?, ?, ?, 't', 'c', 1, 0)"
+	first, second := testdb.Exec(t, db, prefix, insert, board, writer, cat), testdb.Exec(t, db, prefix, insert, board, writer, cat)
+	tables := []models.Table{models.TABLE_POST, models.TABLE_COMMENT, models.TABLE_USER}
+	version := func(post uint) uint64 {
+		t.Helper()
+		value, ok := models.PostVersion(db, post, tables...)
+		if !ok {
+			t.Fatal("writes are not tracked")
+		}
+		return value
+	}
+	comment := func(post uint) {
+		t.Helper()
+		if _, err := repos.Comment.InsertComment(models.CommentWriteParam{BoardUid: board, PostUid: post, UserUid: writer, Content: "c"}, 0, 0, 0,
+			models.UpdatePointParam{UserUid: writer, BoardUid: board, Point: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	was, all := version(first), func() uint64 { value, _ := models.TablesVersion(db, tables...); return value }
+	before := all()
+	comment(second)
+	testdb.Exec(t, db, prefix, insert, board, writer, cat)
+	if version(first) != was || all() == before {
+		t.Fatal("a write elsewhere must change the lists but not this post")
+	}
+	unchanged := all()
+	testdb.Exec(t, db, prefix, "UPDATE {p}post SET title = 'x' WHERE uid = 0")
+	if all() != unchanged {
+		t.Fatal("a write that changed nothing was counted")
+	}
+	for name, write := range map[string]func(){
+		"comment": func() { comment(first) },
+		"other edit": func() {
+			testdb.Exec(t, db, prefix, "UPDATE {p}post SET title = CONCAT(title, 'y') WHERE uid = ?", second)
+		},
+		"many writes": func() {
+			for i := range uint(10_001) {
+				if _, err := db.ExecContext(models.OnlyPost(100+i), testdb.Q(prefix, "UPDATE {p}comment SET content = CONCAT(content, 'z') WHERE uid = 1")); err != nil {
+					t.Fatal(err)
+				}
+				if i%200 == 0 {
+					_, _ = db.Exec(testdb.Q(prefix, "UPDATE {p}comment SET content = 'c' WHERE uid = 1"))
+				}
+			}
+		},
+	} {
+		if was := version(first); func() bool { write(); return version(first) <= was }() {
+			t.Fatalf("%s did not reach the post", name)
+		}
 	}
 }

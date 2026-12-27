@@ -181,7 +181,9 @@ func (r *NuboCommentRepository) InsertComment(param models.CommentWriteParam, re
 												(reply_uid, parent_uid, depth, board_uid, post_uid, user_uid, content, submitted, modified, status) 
 												VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, configs.Env.Prefix, models.TABLE_COMMENT)
 
-	result, err := tx.Exec(
+	only := models.OnlyPost(param.PostUid)
+	result, err := tx.ExecContext(
+		only,
 		query,
 		replyUid,
 		parentUid,
@@ -204,7 +206,7 @@ func (r *NuboCommentRepository) InsertComment(param models.CommentWriteParam, re
 	if replyUid == 0 {
 		query = fmt.Sprintf("UPDATE %s%s SET reply_uid = ? WHERE uid = ? LIMIT 1",
 			configs.Env.Prefix, models.TABLE_COMMENT)
-		if _, err := tx.Exec(query, insertId, insertId); err != nil {
+		if _, err := tx.ExecContext(only, query, insertId, insertId); err != nil {
 			return models.FAILED, err
 		}
 	}
@@ -249,7 +251,7 @@ func (r *NuboCommentRepository) UpdateLikeComment(param models.CommentLikeParam)
 
 // 댓글 목록 가져오기
 func (r *NuboCommentRepository) GetComments(param models.CommentListParam) ([]models.CommentItem, error) {
-	saved, err := rememberList(r.db, "post comments", []any{param.PostUid, param.Page, param.Limit}, func() ([]models.CommentItem, error) {
+	saved, err := rememberPost(r.db, "comments", param.PostUid, []any{param.Page, param.Limit}, func() ([]models.CommentItem, error) {
 		return r.loadComments(param)
 	}, models.TABLE_COMMENT, models.TABLE_USER)
 	if err != nil {

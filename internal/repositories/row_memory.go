@@ -112,6 +112,10 @@ func remember[T any](key rowKey, lifetime time.Duration, load func() (T, bool), 
 
 func rememberIn[T any](memory *rowMemory, key rowKey, lifetime time.Duration, load func() (T, bool), tables ...models.Table) T {
 	version, tracked := models.TablesVersion(key.db, tables...)
+	return rememberAt(memory, key, version, tracked, lifetime, load)
+}
+
+func rememberAt[T any](memory *rowMemory, key rowKey, version uint64, tracked bool, lifetime time.Duration, load func() (T, bool)) T {
 	if tracked {
 		if value, ok := memory.find(key, version); ok {
 			return value.(T)
@@ -133,5 +137,17 @@ func rememberList[T any](db *sql.DB, kind string, parts []any, load func() (T, e
 		failure = err
 		return loaded, err == nil
 	}, tables...)
+	return result, failure
+}
+
+// 글 하나에 딸린 결과를 기억한다. 다른 글에 댓글이 달려도 그대로 쓴다.
+func rememberPost[T any](db *sql.DB, kind string, postUid uint, parts []any, load func() (T, error), tables ...models.Table) (T, error) {
+	var failure error
+	version, tracked := models.PostVersion(db, postUid, tables...)
+	result := rememberAt(lists, rowKey{db: db, kind: kind, a: postUid, text: fmt.Sprint(parts)}, version, tracked, quietRowLifetime, func() (T, bool) {
+		loaded, err := load()
+		failure = err
+		return loaded, err == nil
+	})
 	return result, failure
 }

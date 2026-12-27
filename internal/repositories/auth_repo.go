@@ -216,7 +216,7 @@ func findUserRow(db *sql.DB, userUid uint) models.MyInfoResult {
 		// 게시판과 무관한 관리자 표시는 최고 관리자뿐이다.
 		info.Admin = err == nil && info.Uid == 1
 		return info, err == nil
-	}, models.TABLE_USER)
+	}, models.TABLE_USER, models.TABLE_USER_POINT)
 }
 
 // 아이디에 해당하는 고유번호 반환
