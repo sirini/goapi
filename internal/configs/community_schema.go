@@ -333,6 +333,8 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 		{"report", "idx_report_to_uid", "(to_uid, uid)"},
 		{"trade", "idx_trade_price", "(price, post_uid)"},
 		{"deal", "idx_deal_url_key", "(url_key, post_uid)"},
+		// 목록과 글 수를 본문을 읽지 않고 색인만으로 구한다.
+		{"post", "idx_post_board_list", "(board_uid, uid, status)"},
 	} {
 		if err := ensureIndex(db, prefix+index.table, index.name, index.columns); err != nil {
 			return err

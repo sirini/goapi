@@ -273,17 +273,28 @@ func (r *NuboHomeRepository) GetGroupBoardLinks() ([]models.HomeSidebarGroupResu
 
 // 홈화면 최근 게시글들 가져오기
 func (r *NuboHomeRepository) GetLatestPosts(param models.HomePostParam) ([]models.HomePostItem, error) {
-	whereBoard := visibleBoardClause(param, "")
-	if param.BoardUid > 0 {
-		whereBoard += fmt.Sprintf(" AND board_uid = %d", param.BoardUid)
+	boards, err := visibleBoards(r.db, "level_list", param.ViewerLevel)
+	if err != nil {
+		return nil, err
 	}
-	query := fmt.Sprintf(`SELECT uid, board_uid, user_uid, category_uid, 
-												title, content, submitted, modified, hit, status
-												FROM %s%s WHERE status = ? %s AND uid < ? 
-												ORDER BY uid DESC LIMIT ?`,
-		configs.Env.Prefix, models.TABLE_POST, whereBoard)
+	if param.BoardUid > 0 {
+		board, ok := boards[param.BoardUid]
+		if !ok {
+			return []models.HomePostItem{}, nil
+		}
+		boards = map[uint]models.BoardBasicConfig{param.BoardUid: board}
+	}
+	if len(boards) < 1 {
+		return []models.HomePostItem{}, nil
+	}
+	picked, args := latestPostUidsQuery(boards, param.SinceUid, param.Bunch)
+	query := fmt.Sprintf(`SELECT p.uid, p.board_uid, p.user_uid, p.category_uid,
+												p.title, p.content, p.submitted, p.modified, p.hit, p.status
+												FROM (%s) AS picked JOIN %s%s AS p ON p.uid = picked.uid
+												ORDER BY p.uid DESC`,
+		picked, configs.Env.Prefix, models.TABLE_POST)
 
-	rows, err := r.db.Query(query, models.CONTENT_NORMAL, param.SinceUid, param.Bunch)
+	rows, err := r.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}

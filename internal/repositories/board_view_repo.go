@@ -320,8 +320,8 @@ func (r *NuboBoardViewRepository) GetNeededLevelPoint(boardUid uint, action mode
 // 현재 게시글의 이전 게시글 번호 가져오기
 func (r *NuboBoardViewRepository) GetPrevPostUid(boardUid uint, postUid uint) uint {
 	var prevUid uint
-	query := fmt.Sprintf(`SELECT uid FROM %s%s WHERE board_uid = ? AND status != ? AND uid < ? 
-												ORDER BY uid DESC LIMIT 1`, configs.Env.Prefix, models.TABLE_POST)
+	query := fmt.Sprintf(`SELECT %s uid FROM %s%s AS p WHERE board_uid = ? AND status != ? AND uid < ? 
+												ORDER BY uid DESC LIMIT 1`, boardListHint("p"), configs.Env.Prefix, models.TABLE_POST)
 
 	r.db.QueryRow(query, boardUid, models.CONTENT_REMOVED, postUid).Scan(&prevUid)
 	return prevUid
@@ -330,8 +330,8 @@ func (r *NuboBoardViewRepository) GetPrevPostUid(boardUid uint, postUid uint) ui
 // 현재 게시글의 다음 게시글 번호 가져오기
 func (r *NuboBoardViewRepository) GetNextPostUid(boardUid uint, postUid uint) uint {
 	var nextUid uint
-	query := fmt.Sprintf(`SELECT uid FROM %s%s WHERE board_uid = ? AND status != ? AND uid > ?
-											 ORDER BY uid ASC LIMIT 1`, configs.Env.Prefix, models.TABLE_POST)
+	query := fmt.Sprintf(`SELECT %s uid FROM %s%s AS p WHERE board_uid = ? AND status != ? AND uid > ?
+											 ORDER BY uid ASC LIMIT 1`, boardListHint("p"), configs.Env.Prefix, models.TABLE_POST)
 
 	r.db.QueryRow(query, boardUid, models.CONTENT_REMOVED, postUid).Scan(&nextUid)
 	return nextUid
@@ -465,34 +465,39 @@ func (r *NuboBoardViewRepository) GetThumbnailImage(fileUid uint) models.BoardTh
 
 // 게시글 작성자의 최근 댓글들 가져오기
 func (r *NuboBoardViewRepository) GetWriterLatestComment(writerUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardWriterLatestComment, error) {
+	items := make([]models.BoardWriterLatestComment, 0)
+	boards, err := visibleBoards(r.db, "level_view", viewer.Level)
+	if err != nil || len(boards) < 1 || limit < 1 {
+		return items, err
+	}
 	prefix := configs.Env.Prefix
+	boardIn, boardArgs := boardUidArgs(boards)
 	// 댓글은 부모 게시글을 읽을 수 있는 열람자에게만 보여준다.
-	query := fmt.Sprintf(`SELECT c.uid, c.board_uid, c.post_uid, c.content, c.submitted
+	// STRAIGHT_JOIN으로 작성자의 최신 댓글부터 읽어, 댓글이 많은 회원도 limit개를 찾으면 멈춘다.
+	query := fmt.Sprintf(`SELECT c.uid, p.board_uid, c.post_uid, c.content, c.submitted,
+			(SELECT COUNT(*) FROM %s%s WHERE comment_uid = c.uid AND liked = 1)
 		FROM %s%s AS c
-		JOIN %s%s AS p ON p.uid = c.post_uid
-		JOIN %s%s AS b ON b.uid = p.board_uid
-		WHERE c.user_uid = ? AND c.status != ? AND b.level_view <= ?
+		STRAIGHT_JOIN %s%s AS p ON p.uid = c.post_uid
+		WHERE c.user_uid = ? AND c.status != ? AND p.board_uid IN (%s)
 			AND (p.status IN (?, ?) OR (p.status = ? AND p.user_uid = ?))
 		ORDER BY c.uid DESC LIMIT ?`,
-		prefix, models.TABLE_COMMENT, prefix, models.TABLE_POST, prefix, models.TABLE_BOARD)
+		prefix, models.TABLE_COMMENT_LIKE, prefix, models.TABLE_COMMENT, prefix, models.TABLE_POST, boardIn)
 
-	rows, err := r.db.Query(query, writerUid, models.CONTENT_REMOVED, viewer.Level,
-		models.CONTENT_NORMAL, models.CONTENT_NOTICE, models.CONTENT_SECRET, viewer.UserUid, limit)
+	args := append([]any{writerUid, models.CONTENT_REMOVED}, boardArgs...)
+	args = append(args, models.CONTENT_NORMAL, models.CONTENT_NOTICE, models.CONTENT_SECRET, viewer.UserUid, limit)
+	rows, err := r.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	items := make([]models.BoardWriterLatestComment, 0)
 	for rows.Next() {
 		item := models.BoardWriterLatestComment{}
 		var uid, boardUid uint
-		err = rows.Scan(&uid, &boardUid, &item.PostUid, &item.Content, &item.Submitted)
-		if err != nil {
+		if err := rows.Scan(&uid, &boardUid, &item.PostUid, &item.Content, &item.Submitted, &item.Like); err != nil {
 			return nil, err
 		}
-		item.Board = r.GetBasicBoardConfig(boardUid)
-		item.Like = r.board.GetCommentLikeCount(item.PostUid)
+		item.Board = boards[boardUid]
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
@@ -503,33 +508,37 @@ func (r *NuboBoardViewRepository) GetWriterLatestComment(writerUid uint, viewer 
 
 // 게시글 작성자의 최근 포스트들 가져오기
 func (r *NuboBoardViewRepository) GetWriterLatestPost(writerUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardWriterLatestPost, error) {
+	items := make([]models.BoardWriterLatestPost, 0)
+	boards, err := visibleBoards(r.db, "level_list", viewer.Level)
+	if err != nil || len(boards) < 1 || limit < 1 {
+		return items, err
+	}
 	prefix := configs.Env.Prefix
-	query := fmt.Sprintf(`SELECT p.uid, p.board_uid, p.title, p.submitted
+	boardIn, boardArgs := boardUidArgs(boards)
+	query := fmt.Sprintf(`SELECT p.uid, p.board_uid, p.title, p.submitted,
+			(SELECT COUNT(*) FROM %s%s WHERE post_uid = p.uid AND status != ?),
+			(SELECT COUNT(*) FROM %s%s WHERE post_uid = p.uid AND liked = 1)
 		FROM %s%s AS p
-		JOIN %s%s AS b ON b.uid = p.board_uid
-		WHERE p.user_uid = ? AND b.level_list <= ?
+		WHERE p.user_uid = ? AND p.board_uid IN (%s)
 			AND (p.status IN (?, ?) OR (p.status = ? AND p.user_uid = ?))
 		ORDER BY p.uid DESC LIMIT ?`,
-		prefix, models.TABLE_POST, prefix, models.TABLE_BOARD)
+		prefix, models.TABLE_COMMENT, prefix, models.TABLE_POST_LIKE, prefix, models.TABLE_POST, boardIn)
 
-	rows, err := r.db.Query(query, writerUid, viewer.Level,
-		models.CONTENT_NORMAL, models.CONTENT_NOTICE, models.CONTENT_SECRET, viewer.UserUid, limit)
+	args := append([]any{models.CONTENT_REMOVED, writerUid}, boardArgs...)
+	args = append(args, models.CONTENT_NORMAL, models.CONTENT_NOTICE, models.CONTENT_SECRET, viewer.UserUid, limit)
+	rows, err := r.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	items := make([]models.BoardWriterLatestPost, 0)
 	for rows.Next() {
 		item := models.BoardWriterLatestPost{}
 		var boardUid uint
-		err = rows.Scan(&item.PostUid, &boardUid, &item.Title, &item.Submitted)
-		if err != nil {
+		if err := rows.Scan(&item.PostUid, &boardUid, &item.Title, &item.Submitted, &item.Comment, &item.Like); err != nil {
 			return nil, err
 		}
-		item.Board = r.GetBasicBoardConfig(boardUid)
-		item.Comment = r.board.GetCommentCount(item.PostUid)
-		item.Like = r.board.GetLikeCount(item.PostUid)
+		item.Board = boards[boardUid]
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
@@ -627,6 +636,7 @@ func (r *NuboBoardViewRepository) RemoveImageDescription(fileUid uint) {
 func (r *NuboBoardViewRepository) RemovePost(postUid uint) error {
 	query := fmt.Sprintf("UPDATE %s%s SET status = ? WHERE uid = ? LIMIT 1", configs.Env.Prefix, models.TABLE_POST)
 	_, err := r.db.Exec(query, models.CONTENT_REMOVED, postUid)
+	postCounts.reset(r.db)
 	return err
 }
 
@@ -752,5 +762,9 @@ func (r *NuboBoardViewRepository) MovePost(targetBoardUid uint, postUid uint) er
 	if _, err := tx.Exec(query, targetBoardUid, targetCategoryUid, time.Now().UnixMilli(), postUid); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	postCounts.reset(r.db)
+	return nil
 }

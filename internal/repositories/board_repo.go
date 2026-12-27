@@ -19,7 +19,6 @@ type BoardRepository interface {
 	GetCategoryByUid(categoryUid uint) models.Pair
 	GetCoverImage(postUid uint) string
 	GetCommentCount(postUid uint) uint
-	GetCommentLikeCount(postUid uint) uint
 	GetLikeCount(postUid uint) uint
 	GetCommentReactionCounts(commentUid uint) (models.ReactionCounts, error)
 	GetCommentUserReaction(commentUid uint, userUid uint) models.ReactionType
@@ -162,15 +161,6 @@ func (r *NuboBoardRepository) GetCommentCount(postUid uint) uint {
 	query := fmt.Sprintf("SELECT COUNT(*) AS total FROM %s%s WHERE post_uid = ? AND status != ?", configs.Env.Prefix, models.TABLE_COMMENT)
 
 	r.db.QueryRow(query, postUid, models.CONTENT_REMOVED).Scan(&count)
-	return count
-}
-
-// 댓글에 대한 좋아요 개수 가져오기
-func (r *NuboBoardRepository) GetCommentLikeCount(postUid uint) uint {
-	var count uint
-	query := fmt.Sprintf("SELECT COUNT(*) AS total FROM %s%s WHERE post_uid = ? AND liked = ?", configs.Env.Prefix, models.TABLE_COMMENT_LIKE)
-
-	r.db.QueryRow(query, postUid, 1).Scan(&count)
 	return count
 }
 
@@ -482,6 +472,9 @@ func (r *NuboBoardRepository) GetNoticePosts(boardUid uint, actionUserUid uint) 
 
 // 검색 조건에 따른 총 게시글 수 반환
 func (r *NuboBoardRepository) GetTotalCount(param models.BoardListParam) uint {
+	if len(param.Keyword) == 0 && !param.Trade.Active() {
+		return postCounts.get(r.db, param.BoardUid)
+	}
 	var count uint
 	conditions, args, ok := r.listConditions(param)
 	if !ok {
@@ -597,6 +590,9 @@ func searchableStatus(param models.BoardListParam, alias string) (string, []any)
 		[]any{models.CONTENT_NORMAL, models.CONTENT_SECRET, param.UserUid}
 }
 
+// 이만큼 건너뛰어야 하는 쪽부터 뒤에서 세는 것이 나은지 따진다.
+var farPageOffset uint = 5000
+
 // 게시글 목록 가져오기
 func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.BoardListItem, error) {
 	items := make([]models.BoardListItem, 0)
@@ -695,13 +691,25 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 			return items, nil
 		}
 	} else {
+		direction, limit := "DESC", normalLimit
+		// 뒤쪽 쪽은 가장 오래된 글부터 세어 건너뛰는 양을 절반 이하로 줄인다.
+		if offset >= farPageOffset {
+			total := postCounts.get(r.db, param.BoardUid)
+			if offset >= total {
+				return items, nil
+			}
+			if offset > total/2 {
+				direction, limit = "ASC", min(normalLimit, total-offset)
+				offset = total - offset - limit
+			}
+		}
 		subQuery = fmt.Sprintf(`
-            SELECT uid FROM %s%s 
+            SELECT %s uid FROM %s%s AS b
             WHERE board_uid = ? AND %s
-            ORDER BY uid DESC LIMIT ? OFFSET ?`,
-			prefix, models.TABLE_POST, statusClause)
+            ORDER BY uid %s LIMIT ? OFFSET ?`,
+			boardListHint("b"), prefix, models.TABLE_POST, statusClause, direction)
 		args = append(args, statusArgs...)
-		args = append(args, normalLimit, offset)
+		args = append(args, limit, offset)
 	}
 
 	finalQuery := fmt.Sprintf(`SELECT 

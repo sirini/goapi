@@ -357,7 +357,12 @@ func (r *NuboBoardEditRepository) UpdatePost(param models.EditorModifyParam) err
 	if err := savePostItemsTx(tx, param.PostUid, param.UserUid, param.ItemUids); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	// 공지로 올리거나 내리면 목록에 세는 글이 달라진다.
+	postCounts.reset(r.db)
+	return nil
 }
 
 // 기존 태그 사용 횟수 올리고 태그와 게시글 번호 연결하기
