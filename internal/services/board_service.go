@@ -334,14 +334,21 @@ func (s *NuboBoardService) GetListItem(param models.BoardListParam) (models.Boar
 		findErr        error
 		wg             sync.WaitGroup
 	)
+	// 제목·본문 검색은 글을 찾으며 센 만큼 개수를 이어서 세므로 찾은 다음에 센다.
+	countAfterFind := len(param.Keyword) > 0 && (param.Option == models.SEARCH_TITLE || param.Option == models.SEARCH_CONTENT)
 	wg.Add(4)
 	go func() {
 		defer wg.Done()
-		totalPostCount = s.repos.Board.GetTotalCount(param)
+		if !countAfterFind {
+			totalPostCount = s.repos.Board.GetTotalCount(param)
+		}
 	}()
 	go func() {
 		defer wg.Done()
 		posts, findErr = s.repos.Board.FindPosts(param)
+		if countAfterFind && findErr == nil {
+			totalPostCount = s.repos.Board.GetTotalCount(param)
+		}
 	}()
 	go func() {
 		defer wg.Done()

@@ -471,6 +471,9 @@ func (r *NuboBoardRepository) GetTotalCount(param models.BoardListParam) uint {
 	if len(param.Keyword) == 0 && !param.Trade.Active() {
 		return postCounts.get(r.db, param.BoardUid)
 	}
+	if isTextSearch(param) {
+		return r.countTextSearch(param)
+	}
 	var count uint
 	conditions, args, ok := r.listConditions(param)
 	if !ok {
@@ -673,6 +676,20 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 			args = append(args, searchValue, normalLimit, offset)
 
 		case models.SEARCH_TITLE, models.SEARCH_CONTENT:
+			uids, ok, err := r.findTextSearch(param, normalLimit, offset)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				if len(uids) == 0 {
+					return items, nil
+				}
+				// 찾은 뒤에 지워지거나 비밀글이 되었을 수 있으므로 상태를 다시 본다.
+				subQuery = fmt.Sprintf("SELECT uid FROM %s%s WHERE board_uid = ? AND %s AND uid IN (%s)",
+					prefix, models.TABLE_POST, statusClause, uidList(uids))
+				args = append(args, statusArgs...)
+				break
+			}
 			whereCol := param.Option.String()
 			searchValue := "%" + param.Keyword + "%"
 			subQuery = fmt.Sprintf(`

@@ -101,6 +101,9 @@ func (r *NuboHomeRepository) FindLatestPostsByImageDescription(param models.Home
 
 // 홈화면에서 게시글 제목 혹은 내용 일부를 검색해서 가져오기
 func (r *NuboHomeRepository) FindLatestPostsByTitleContent(param models.HomePostParam) ([]models.HomePostItem, error) {
+	if param.Option == models.SEARCH_TITLE {
+		return r.latestPosts(param, param.Keyword)
+	}
 	whereBoard := visibleBoardClause(param, "")
 	if param.BoardUid > 0 {
 		whereBoard += fmt.Sprintf(" AND board_uid = %d", param.BoardUid)
@@ -273,6 +276,10 @@ func (r *NuboHomeRepository) GetGroupBoardLinks() ([]models.HomeSidebarGroupResu
 
 // 홈화면 최근 게시글들 가져오기
 func (r *NuboHomeRepository) GetLatestPosts(param models.HomePostParam) ([]models.HomePostItem, error) {
+	return r.latestPosts(param, "")
+}
+
+func (r *NuboHomeRepository) latestPosts(param models.HomePostParam, title string) ([]models.HomePostItem, error) {
 	boards, err := visibleBoards(r.db, "level_list", param.ViewerLevel)
 	if err != nil {
 		return nil, err
@@ -287,7 +294,7 @@ func (r *NuboHomeRepository) GetLatestPosts(param models.HomePostParam) ([]model
 	if len(boards) < 1 {
 		return []models.HomePostItem{}, nil
 	}
-	picked, args := latestPostUidsQuery(boards, param.SinceUid, param.Bunch)
+	picked, args := latestPostUidsQuery(boards, param.SinceUid, param.Bunch, title)
 	query := fmt.Sprintf(`SELECT p.uid, p.board_uid, p.user_uid, p.category_uid,
 												p.title, p.content, p.submitted, p.modified, p.hit, p.status
 												FROM (%s) AS picked JOIN %s%s AS p ON p.uid = picked.uid

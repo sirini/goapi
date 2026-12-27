@@ -65,6 +65,12 @@ func (c *postCounter) reset(db *sql.DB) {
 	}
 }
 
+// 이미 있던 글의 내용, 상태, 게시판이 바뀌었을 때 부른다. 새 글은 알아서 더해진다.
+func postsChanged(db *sql.DB) {
+	postCounts.reset(db)
+	searches.reset(db)
+}
+
 // 목록에 보이는 글(일반 글과 비밀글)의 개수
 func (c *postCounter) get(db *sql.DB, boardUid uint) uint {
 	entry := c.entry(db, boardUid)
@@ -118,13 +124,22 @@ func loadVisibleBoards(db *sql.DB, column string, level int) (map[uint]models.Bo
 }
 
 // 게시판마다 최신 글 번호를 limit개씩만 뽑아 합치는 하위 질의. 전체 글을 정렬하지 않는다.
-func latestPostUidsQuery(boards map[uint]models.BoardBasicConfig, sinceUid uint, limit uint) (string, []any) {
+// title이 있으면 제목에 그 말이 든 글만 고른다.
+func latestPostUidsQuery(boards map[uint]models.BoardBasicConfig, sinceUid uint, limit uint, title string) (string, []any) {
+	hint, condition := boardListHint("p"), ""
+	if title != "" {
+		hint, condition = searchHint("p", models.SEARCH_TITLE), "AND title LIKE ?"
+	}
 	parts := make([]string, 0, len(boards))
 	args := make([]any, 0, len(boards)*4+1)
 	for boardUid := range boards {
-		parts = append(parts, fmt.Sprintf(`(SELECT %s uid FROM %s%s AS p WHERE board_uid = ? AND status = ? AND uid < ?
-			ORDER BY uid DESC LIMIT ?)`, boardListHint("p"), configs.Env.Prefix, models.TABLE_POST))
-		args = append(args, boardUid, models.CONTENT_NORMAL, sinceUid, limit)
+		parts = append(parts, fmt.Sprintf(`(SELECT %s uid FROM %s%s AS p WHERE board_uid = ? AND status = ? AND uid < ? %s
+			ORDER BY uid DESC LIMIT ?)`, hint, configs.Env.Prefix, models.TABLE_POST, condition))
+		args = append(args, boardUid, models.CONTENT_NORMAL, sinceUid)
+		if title != "" {
+			args = append(args, "%"+title+"%")
+		}
+		args = append(args, limit)
 	}
 	return strings.Join(parts, " UNION ALL ") + " ORDER BY uid DESC LIMIT ?", append(args, limit)
 }

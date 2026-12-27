@@ -628,7 +628,7 @@ func (r *NuboBoardViewRepository) RemoveImageDescription(fileUid uint) {
 func (r *NuboBoardViewRepository) RemovePost(postUid uint) error {
 	query := fmt.Sprintf("UPDATE %s%s SET status = ? WHERE uid = ? LIMIT 1", configs.Env.Prefix, models.TABLE_POST)
 	_, err := r.db.Exec(query, models.CONTENT_REMOVED, postUid)
-	postCounts.reset(r.db)
+	postsChanged(r.db)
 	return err
 }
 
@@ -761,6 +761,6 @@ func (r *NuboBoardViewRepository) MovePost(targetBoardUid uint, postUid uint) er
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	postCounts.reset(r.db)
+	postsChanged(r.db)
 	return nil
 }

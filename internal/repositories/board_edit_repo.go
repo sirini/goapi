@@ -361,7 +361,7 @@ func (r *NuboBoardEditRepository) UpdatePost(param models.EditorModifyParam) err
 		return err
 	}
 	// 공지로 올리거나 내리면 목록에 세는 글이 달라진다.
-	postCounts.reset(r.db)
+	postsChanged(r.db)
 	return nil
 }
 

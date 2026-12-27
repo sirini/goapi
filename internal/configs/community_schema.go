@@ -335,6 +335,8 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 		{"deal", "idx_deal_url_key", "(url_key, post_uid)"},
 		// 목록과 글 수를 본문을 읽지 않고 색인만으로 구한다.
 		{"post", "idx_post_board_list", "(board_uid, uid, status)"},
+		// 제목 검색도 본문을 읽지 않는다.
+		{"post", "idx_post_title_search", "(board_uid, uid, status, title)"},
 	} {
 		if err := ensureIndex(db, prefix+index.table, index.name, index.columns); err != nil {
 			return err

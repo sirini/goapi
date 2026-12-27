@@ -18,18 +18,44 @@ func TestContentSearchExcludesUnreadableSecretPosts(t *testing.T) {
 	defer db.Close()
 	repo := NewNuboBoardRepository(db)
 
-	for _, option := range []models.Search{models.SEARCH_TITLE, models.SEARCH_CONTENT, models.SEARCH_IMAGE_DESC} {
-		mock.ExpectQuery(`p\.status = \? OR \(p\.status = \? AND p\.user_uid = \?\)`).
-			WithArgs(uint(7), models.CONTENT_NORMAL, models.CONTENT_SECRET, uint(0), "%비밀%").
-			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
-		repo.GetTotalCount(models.BoardListParam{BoardUid: 7, Option: option, Keyword: "비밀"})
+	mock.ExpectQuery(`p\.status = \? OR \(p\.status = \? AND p\.user_uid = \?\)`).
+		WithArgs(uint(7), models.CONTENT_NORMAL, models.CONTENT_SECRET, uint(0), "%비밀%").
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
+	repo.GetTotalCount(models.BoardListParam{BoardUid: 7, Option: models.SEARCH_IMAGE_DESC, Keyword: "비밀"})
+
+	latest := func() {
+		mock.ExpectQuery(`COALESCE\(MAX\(uid\), 0\)`).WithArgs(uint(7)).WillReturnRows(sqlmock.NewRows([]string{"uid"}).AddRow(50))
 	}
-	mock.ExpectQuery(`p\.status IN \(\?, \?\)`).
-		WithArgs(uint(7), models.CONTENT_NORMAL, models.CONTENT_SECRET, "%비밀%").
-		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+	uids := func(uids ...uint) *sqlmock.Rows {
+		rows := sqlmock.NewRows([]string{"uid"})
+		for _, uid := range uids {
+			rows.AddRow(uid)
+		}
+		return rows
+	}
+	for _, option := range []models.Search{models.SEARCH_TITLE, models.SEARCH_CONTENT} {
+		// 여럿이 함께 쓰는 검색은 일반 글만 찾는다.
+		latest()
+		mock.ExpectQuery(`board_uid = \? AND status = \? AND \w+ LIKE \?`).
+			WithArgs(uint(7), models.CONTENT_NORMAL, "%비밀%", uint(1), uint(51)).WillReturnRows(uids())
+		if got := repo.GetTotalCount(models.BoardListParam{BoardUid: 7, Option: option, Keyword: "비밀"}); got != 0 {
+			t.Fatalf("guest count = %d", got)
+		}
+		// 회원에게는 자기가 쓴 비밀글만 더한다.
+		mock.ExpectQuery(`p\.user_uid = \? AND p\.board_uid = \? AND p\.status = \?`).
+			WithArgs(uint(3), uint(7), models.CONTENT_SECRET, "%비밀%").WillReturnRows(uids(20))
+		latest()
+		if got := repo.GetTotalCount(models.BoardListParam{BoardUid: 7, UserUid: 3, Option: option, Keyword: "비밀"}); got != 1 {
+			t.Fatalf("writer count = %d", got)
+		}
+	}
+	latest()
+	mock.ExpectQuery(`status IN \(\?, \?\)`).
+		WithArgs(uint(7), models.CONTENT_NORMAL, models.CONTENT_SECRET, "%비밀%", uint(1), uint(51)).
+		WillReturnRows(uids(20, 10))
 	if got := repo.GetTotalCount(models.BoardListParam{
 		BoardUid: 7, Option: models.SEARCH_TITLE, Keyword: "비밀", SearchAllSecrets: true,
-	}); got != 1 {
+	}); got != 2 {
 		t.Fatalf("board admin count = %d", got)
 	}
 	// 지원하지 않는 검색 옵션은 SQL을 실행하지 않는다.

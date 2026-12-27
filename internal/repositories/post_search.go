@@ -1,0 +1,342 @@
+package repositories
+
+import (
+	"database/sql"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sirini/goapi/internal/configs"
+	"github.com/sirini/goapi/pkg/models"
+)
+
+// 제목·본문 검색. 최신 글부터 번호 구간을 나누어 훑으며 찾은 글 번호를 쌓아 둔다.
+//   - 목록은 보여 줄 만큼 찾으면 바로 멈춘다. 흔한 말은 앞의 몇 구간에서 끝난다.
+//   - 전체 개수는 쪽 수를 셈하는 데만 쓰이므로 잠깐만 기다리고, 다 세지 못했으면 지금까지의 비율로 어림한 뒤 나머지는 뒤에서 마저 센다.
+//   - 같은 검색을 다시 하거나 쪽을 넘기면 이어서 쓴다.
+var searchCountPatience = 20 * time.Millisecond
+
+const (
+	searchLifetime = 5 * time.Minute
+	maxSearches    = 300
+	// 이보다 뒤쪽을 보려면 저장한 번호로는 모자라므로 처음부터 SQL로 찾는다.
+	maxSearchUids = 10_000
+)
+
+type searchKey struct {
+	db       *sql.DB
+	boardUid uint
+	option   models.Search
+	keyword  string
+	// 게시판 관리자는 비밀글도 찾는다. 회원 자신의 비밀글은 따로 더한다.
+	secrets bool
+}
+
+type postSearch struct {
+	mu      sync.Mutex
+	key     searchKey
+	started time.Time
+	uids    []uint // 최신순. maxSearchUids개까지만 담는다.
+	total   uint   // 지금까지 찾은 개수
+	top     uint   // 살펴본 가장 새 번호
+	next    uint   // 이 번호보다 작은 글은 아직 보지 않았다. 1이면 끝났다.
+	step    uint
+	counted bool // 개수를 한 번 기다려 세었다. 그 뒤로는 기다리지 않고 지금까지 센 값으로 답한다.
+}
+
+type postSearches struct {
+	mu   sync.Mutex
+	all  map[searchKey]*postSearch
+	slot chan struct{} // 뒤에서 마저 세는 일은 한 번에 하나만 한다.
+}
+
+var searches = &postSearches{all: make(map[searchKey]*postSearch), slot: make(chan struct{}, 1)}
+
+func (s *postSearches) get(key searchKey) *postSearch {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if found := s.all[key]; found != nil && time.Since(found.started) < searchLifetime {
+		return found
+	}
+	if len(s.all) >= maxSearches {
+		clear(s.all)
+	}
+	s.all[key] = &postSearch{key: key, started: time.Now(), step: 2000}
+	return s.all[key]
+}
+
+func (s *postSearches) holds(search *postSearch) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.all[search.key] == search
+}
+
+// 글을 고치거나 상태, 게시판이 바뀌면 이미 지나친 글이 새로 맞을 수 있으므로 버린다.
+func (s *postSearches) reset(db *sql.DB) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key := range s.all {
+		if key.db == db {
+			delete(s.all, key)
+		}
+	}
+}
+
+func (s *postSearch) condition() (string, []any) {
+	column, status, args := s.key.option.String(), "status = ?", []any{s.key.boardUid, models.CONTENT_NORMAL}
+	if s.key.secrets {
+		status, args = "status IN (?, ?)", append(args, models.CONTENT_SECRET)
+	}
+	return fmt.Sprintf("board_uid = ? AND %s AND %s LIKE ?", status, column), append(args, "%"+s.key.keyword+"%")
+}
+
+// 제목은 색인만 읽고 찾는다. 본문은 글을 읽어야 한다.
+func searchHint(alias string, option models.Search) string {
+	if option == models.SEARCH_TITLE {
+		return fmt.Sprintf("/*+ INDEX(%s idx_post_title_search) */", alias)
+	}
+	return boardListHint(alias)
+}
+
+// from 이상 below 미만에서 맞는 글 번호. room개까지만 번호를 담고 개수는 모두 센다.
+func (s *postSearch) scan(from uint, below uint, room int) ([]uint, uint, error) {
+	condition, args := s.condition()
+	table := fmt.Sprintf("%s%s AS p", configs.Env.Prefix, models.TABLE_POST)
+	args = append(args, from, below)
+	if room <= 0 {
+		var count uint
+		err := s.key.db.QueryRow(fmt.Sprintf("SELECT %s COUNT(*) FROM %s WHERE %s AND uid >= ? AND uid < ?",
+			searchHint("p", s.key.option), table, condition), args...).Scan(&count)
+		return nil, count, err
+	}
+	rows, err := s.key.db.Query(fmt.Sprintf("SELECT %s uid FROM %s WHERE %s AND uid >= ? AND uid < ? ORDER BY uid DESC",
+		searchHint("p", s.key.option), table, condition), args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	var uids []uint
+	var count uint
+	for rows.Next() {
+		var uid uint
+		if err := rows.Scan(&uid); err != nil {
+			return nil, 0, err
+		}
+		if count++; len(uids) < room {
+			uids = append(uids, uid)
+		}
+	}
+	return uids, count, rows.Err()
+}
+
+// 지난번 이후에 올라온 글을 앞에 더한다. 처음이면 시작할 자리를 정한다.
+func (s *postSearch) catchUp() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var top uint
+	if err := s.key.db.QueryRow(fmt.Sprintf("SELECT %s COALESCE(MAX(uid), 0) FROM %s%s AS p WHERE board_uid = ?",
+		boardListHint("p"), configs.Env.Prefix, models.TABLE_POST), s.key.boardUid).Scan(&top); err != nil {
+		return err
+	}
+	if s.next == 0 {
+		s.top, s.next = top, top+1
+		return nil
+	}
+	if top <= s.top {
+		return nil
+	}
+	uids, count, err := s.scan(s.top+1, top+1, maxSearchUids)
+	if err != nil {
+		return err
+	}
+	s.uids, s.total, s.top = append(uids, s.uids...), s.total+count, top
+	if len(s.uids) > maxSearchUids {
+		s.uids = s.uids[:maxSearchUids]
+	}
+	return nil
+}
+
+// 다음 구간 하나를 살펴본다. 한 구간이 5~20ms쯤 걸리도록 크기를 맞춘다.
+func (s *postSearch) advance() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.next <= 1 {
+		return nil
+	}
+	from := uint(1)
+	if s.next > s.step {
+		from = max(from, s.next-s.step)
+	}
+	started := time.Now()
+	uids, count, err := s.scan(from, s.next, maxSearchUids-len(s.uids))
+	if err != nil {
+		return err
+	}
+	s.uids, s.total, s.next = append(s.uids, uids...), s.total+count, from
+	if took := time.Since(started); took < 5*time.Millisecond {
+		s.step *= 2
+	} else if took > 20*time.Millisecond && s.step > 500 {
+		s.step /= 2
+	}
+	return nil
+}
+
+func (s *postSearch) state() (found int, total uint, done bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.uids), s.total, s.next == 1 || s.top == 0
+}
+
+// 앞에서부터 need개를 찾을 때까지 살펴본다.
+func (s *postSearch) find(offset uint, limit uint) ([]uint, error) {
+	if err := s.catchUp(); err != nil {
+		return nil, err
+	}
+	for {
+		found, _, done := s.state()
+		if done || uint(found) >= offset+limit {
+			break
+		}
+		if err := s.advance(); err != nil {
+			return nil, err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	first := min(offset, uint(len(s.uids)))
+	return append([]uint(nil), s.uids[first:min(first+limit, uint(len(s.uids)))]...), nil
+}
+
+func (s *postSearch) count() uint {
+	if err := s.catchUp(); err != nil {
+		return 0
+	}
+	s.mu.Lock()
+	counted := s.counted
+	s.counted = true
+	s.mu.Unlock()
+	for deadline := time.Now().Add(searchCountPatience); ; {
+		if _, total, done := s.state(); done {
+			return total
+		}
+		if counted {
+			break
+		}
+		if err := s.advance(); err != nil || !time.Now().Before(deadline) {
+			break
+		}
+	}
+	go s.finish()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if seen := s.top + 1 - s.next; s.next > 1 && seen > 0 {
+		return max(s.total, uint(float64(s.total)*float64(s.top)/float64(seen)))
+	}
+	return s.total
+}
+
+// 남은 구간을 뒤에서 센다. 다른 일을 방해하지 않게 쉬어 가며 한다.
+func (s *postSearch) finish() {
+	select {
+	case searches.slot <- struct{}{}:
+		defer func() { <-searches.slot }()
+	default:
+		return
+	}
+	for {
+		if _, _, done := s.state(); done || time.Since(s.started) > searchLifetime || !searches.holds(s) {
+			return
+		}
+		started := time.Now()
+		if err := s.advance(); err != nil {
+			return
+		}
+		time.Sleep(4 * time.Since(started))
+	}
+}
+
+func isTextSearch(param models.BoardListParam) bool {
+	return len(param.Keyword) > 0 && !param.Trade.Active() &&
+		(param.Option == models.SEARCH_TITLE || param.Option == models.SEARCH_CONTENT)
+}
+
+func (r *NuboBoardRepository) textSearch(param models.BoardListParam) *postSearch {
+	return searches.get(searchKey{r.db, param.BoardUid, param.Option, param.Keyword, param.SearchAllSecrets})
+}
+
+// 회원이 자기 비밀글을 찾을 때 더하는 조건. 한 사람의 글만 보므로 따로 저장하지 않는다.
+func ownSecretCondition(param models.BoardListParam) (string, []any, bool) {
+	if param.SearchAllSecrets || param.UserUid < 1 {
+		return "", nil, false
+	}
+	return fmt.Sprintf("p.user_uid = ? AND p.board_uid = ? AND p.status = ? AND p.%s LIKE ?", param.Option.String()),
+		[]any{param.UserUid, param.BoardUid, models.CONTENT_SECRET, "%" + param.Keyword + "%"}, true
+}
+
+func (r *NuboBoardRepository) ownSecrets(param models.BoardListParam) ([]uint, error) {
+	condition, args, ok := ownSecretCondition(param)
+	if !ok {
+		return nil, nil
+	}
+	rows, err := r.db.Query(fmt.Sprintf("SELECT /*+ INDEX(p user_uid) */ p.uid FROM %s%s AS p WHERE %s ORDER BY p.uid DESC",
+		configs.Env.Prefix, models.TABLE_POST, condition), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var uids []uint
+	for rows.Next() {
+		var uid uint
+		if err := rows.Scan(&uid); err != nil {
+			return nil, err
+		}
+		uids = append(uids, uid)
+	}
+	return uids, rows.Err()
+}
+
+func (r *NuboBoardRepository) countTextSearch(param models.BoardListParam) uint {
+	own, err := r.ownSecrets(param)
+	if err != nil {
+		return 0
+	}
+	return r.textSearch(param).count() + uint(len(own))
+}
+
+// 한 쪽에 보일 글 번호. 저장한 번호로 답할 수 없을 만큼 뒤쪽이면 false를 돌려준다.
+func (r *NuboBoardRepository) findTextSearch(param models.BoardListParam, limit uint, offset uint) ([]uint, bool, error) {
+	if offset+limit > maxSearchUids {
+		return nil, false, nil
+	}
+	own, err := r.ownSecrets(param)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(own) == 0 {
+		uids, err := r.textSearch(param).find(offset, limit)
+		return uids, true, err
+	}
+	uids, err := r.textSearch(param).find(0, offset+limit)
+	if err != nil {
+		return nil, false, err
+	}
+	merged := make([]uint, 0, len(uids)+len(own))
+	for len(uids) > 0 || len(own) > 0 {
+		if len(own) == 0 || len(uids) > 0 && uids[0] > own[0] {
+			merged, uids = append(merged, uids[0]), uids[1:]
+		} else {
+			merged, own = append(merged, own[0]), own[1:]
+		}
+	}
+	first := min(offset, uint(len(merged)))
+	return merged[first:min(first+limit, uint(len(merged)))], true, nil
+}
+
+func uidList(uids []uint) string {
+	texts := make([]string, len(uids))
+	for i, uid := range uids {
+		texts[i] = fmt.Sprint(uid)
+	}
+	return strings.Join(texts, ",")
+}

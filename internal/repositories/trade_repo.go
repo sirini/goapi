@@ -138,7 +138,11 @@ func (r *NuboTradeRepository) UpdateTradePost(param models.TradeModifyParam) err
 	if err := savePostItemsTx(tx, param.PostUid, param.UserUid, param.ItemUids); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	postsChanged(r.db)
+	return nil
 }
 
 // sql.DB 포인터 주입받기
