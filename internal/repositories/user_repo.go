@@ -90,11 +90,8 @@ func (r *NuboUserRepository) GetUserLevelPoint(userUid uint) (int, int) {
 	if userUid < 1 {
 		return 0, 0
 	}
-	var level, point int
-	query := fmt.Sprintf("SELECT level, point FROM %s%s WHERE uid = ? LIMIT 1",
-		configs.Env.Prefix, models.TABLE_USER)
-	r.db.QueryRow(query, userUid).Scan(&level, &point)
-	return level, point
+	user := findUserRow(r.db, userUid)
+	return int(user.Level), int(user.Point)
 }
 
 // 다른 사용자를 내 블랙리스트에 등록하기

@@ -3,6 +3,7 @@ package repositories
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/sirini/goapi/internal/configs"
@@ -49,6 +50,16 @@ func (r *NuboNotiRepository) FindBoardUidByPostUid(postUid uint) uint {
 
 // 나에게 온 알림들 가져오기
 func (r *NuboNotiRepository) FindNotificationByUserUid(userUid uint, limit uint) ([]models.NotificationItem, error) {
+	var failure error
+	items := remember(rowKey{r.db, "notifications", userUid, limit}, userRowLifetime, func() ([]models.NotificationItem, bool) {
+		loaded, err := r.loadNotifications(userUid, limit)
+		failure = err
+		return loaded, err == nil
+	}, models.TABLE_NOTI, models.TABLE_USER)
+	return slices.Clone(items), failure
+}
+
+func (r *NuboNotiRepository) loadNotifications(userUid uint, limit uint) ([]models.NotificationItem, error) {
 	query := fmt.Sprintf(`SELECT uid, from_uid, type, post_uid, checked, timestamp 
 												FROM %s%s WHERE to_uid = ? ORDER BY uid DESC LIMIT ?`,
 		configs.Env.Prefix, models.TABLE_NOTI)

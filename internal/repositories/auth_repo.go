@@ -56,6 +56,9 @@ func (r *NuboAuthRepository) CheckPermissionByUid(userUid uint, boardUid uint) b
 	if userUid == 1 {
 		return true
 	}
+	if boardUid < 1 {
+		return false
+	}
 	adminUid := r.GetAdminUid(boardUid)
 	if userUid == adminUid.Group || userUid == adminUid.Board {
 		return true
@@ -200,16 +203,20 @@ func (r *NuboAuthRepository) FindMyInfoByIDPW(id string, pw string) models.MyInf
 
 // 사용자 고유 번호로 내정보 가져오기
 func (r *NuboAuthRepository) FindMyInfoByUid(userUid uint) models.MyInfoResult {
-	info := models.MyInfoResult{}
-	query := fmt.Sprintf(`SELECT uid, id, name, profile, level, point, signature, locale, signup, signin, blocked 
-												FROM %s%s WHERE uid = ? LIMIT 1`, configs.Env.Prefix, models.TABLE_USER)
+	return findUserRow(r.db, userUid)
+}
 
-	err := r.db.QueryRow(query, userUid).Scan(&info.Uid, &info.Id, &info.Name, &info.Profile, &info.Level, &info.Point, &info.Signature, &info.Locale, &info.Signup, &info.Signin, &info.Blocked)
-	if err == sql.ErrNoRows {
-		return info
-	}
-	info.Admin = r.CheckPermissionByUid(info.Uid, models.FAILED)
-	return info
+// 회원 한 명의 행. 로그인 확인, 권한, 레벨과 포인트가 모두 읽으므로 기억해 둔다. 없는 회원이면 빈 값이다.
+func findUserRow(db *sql.DB, userUid uint) models.MyInfoResult {
+	return remember(rowKey{db, "user", userUid, 0}, userRowLifetime, func() (models.MyInfoResult, bool) {
+		info := models.MyInfoResult{}
+		query := fmt.Sprintf(`SELECT uid, id, name, profile, level, point, signature, locale, signup, signin, blocked 
+												FROM %s%s WHERE uid = ? LIMIT 1`, configs.Env.Prefix, models.TABLE_USER)
+		err := db.QueryRow(query, userUid).Scan(&info.Uid, &info.Id, &info.Name, &info.Profile, &info.Level, &info.Point, &info.Signature, &info.Locale, &info.Signup, &info.Signin, &info.Blocked)
+		// 게시판과 무관한 관리자 표시는 최고 관리자뿐이다.
+		info.Admin = err == nil && info.Uid == 1
+		return info, err == nil
+	}, models.TABLE_USER)
 }
 
 // 아이디에 해당하는 고유번호 반환

@@ -29,6 +29,12 @@ type MyInfoResult struct {
 	Refresh string `json:"refresh"`
 }
 
+// 내 정보와 최근 알림
+type MyInfoWithNotifications struct {
+	MyInfoResult
+	Notifications []NotificationItem `json:"notifications"`
+}
+
 // 액션 타입 재정의
 type UserAction uint8
 

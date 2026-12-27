@@ -422,7 +422,7 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 	if err != nil {
 		return result, err
 	}
-	if isBanned := s.repos.BoardView.CheckBannedByWriter(param.PostUid, param.UserUid); isBanned {
+	if s.repos.BoardView.AreUsersBlocked(post.Writer.UserUid, param.UserUid) {
 		return result, fmt.Errorf("you have been blocked by writer")
 	}
 

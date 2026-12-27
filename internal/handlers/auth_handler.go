@@ -83,6 +83,12 @@ func (h *NuboAuthHandler) LoadMyInfoHandler(c fiber.Ctx) error {
 	if myinfo.Uid < 1 {
 		return utils.Err(c, "Unable to load your information", models.CODE_FAILED_OPERATION)
 	}
+	// 화면을 그리는 웹 서버는 알림 목록도 바로 읽는다. 개수를 함께 보내면 한 번에 준다.
+	if limit, err := strconv.ParseUint(c.Query("notifications"), 10, 32); err == nil && limit > 0 {
+		if items, err := h.service.Noti.GetUserNoti(myinfo.Uid, uint(min(limit, 100))); err == nil {
+			return utils.Ok(c, models.MyInfoWithNotifications{MyInfoResult: myinfo, Notifications: items})
+		}
+	}
 	return utils.Ok(c, myinfo)
 }
 

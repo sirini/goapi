@@ -78,6 +78,8 @@ type statementConn struct {
 	seen     map[string]int
 	// 이 횟수째 쓸 때 준비한다
 	prepareAt int
+	inTx      bool
+	touched   []Table
 }
 
 func newStatementConn(inner mysqlConn, prepareAt int) *statementConn {

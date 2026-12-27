@@ -45,6 +45,7 @@ func (r listAccessBoardViewRepo) GetNeededLevelPoint(_ uint, action models.Board
 }
 func (r listAccessBoardViewRepo) IsPostInBoard(uint, uint) bool       { return true }
 func (r listAccessBoardViewRepo) CheckBannedByWriter(uint, uint) bool { return false }
+func (r listAccessBoardViewRepo) AreUsersBlocked(uint, uint) bool     { return false }
 func (r listAccessBoardViewRepo) GetPostItem(uint, uint) (models.BoardListItem, error) {
 	return r.post, nil
 }

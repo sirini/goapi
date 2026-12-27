@@ -15,6 +15,7 @@ import (
 )
 
 type BoardViewRepository interface {
+	AreUsersBlocked(userUid uint, otherUid uint) bool
 	CheckBannedByWriter(postUid uint, viewerUid uint) bool
 	GetAllBoards() []models.BoardItem
 	GetAttachments(postUid uint) ([]models.BoardAttachment, error)
@@ -131,15 +132,24 @@ func (r *NuboBoardViewRepository) CheckBannedByWriter(postUid uint, viewerUid ui
 		return false
 	}
 
-	var exists bool
-	query = fmt.Sprintf(`SELECT EXISTS(
-		SELECT 1 FROM %s%s
-		WHERE (user_uid = ? AND black_uid = ?) OR (user_uid = ? AND black_uid = ?)
-	)`, configs.Env.Prefix, models.TABLE_USER_BLOCK)
-	if err := r.db.QueryRow(query, writerUid, viewerUid, viewerUid, writerUid).Scan(&exists); err != nil {
+	return r.AreUsersBlocked(writerUid, viewerUid)
+}
+
+// 두 회원 중 한쪽이라도 상대를 차단했는지 확인
+func (r *NuboBoardViewRepository) AreUsersBlocked(userUid uint, otherUid uint) bool {
+	if userUid < 1 || otherUid < 1 {
 		return false
 	}
-	return exists
+	first, second := min(userUid, otherUid), max(userUid, otherUid)
+	return remember(rowKey{r.db, "blocked", first, second}, quietRowLifetime, func() (bool, bool) {
+		var exists bool
+		query := fmt.Sprintf(`SELECT EXISTS(
+			SELECT 1 FROM %s%s
+			WHERE (user_uid = ? AND black_uid = ?) OR (user_uid = ? AND black_uid = ?)
+		)`, configs.Env.Prefix, models.TABLE_USER_BLOCK)
+		err := r.db.QueryRow(query, first, second, second, first).Scan(&exists)
+		return exists, err == nil
+	}, models.TABLE_USER_BLOCK)
 }
 
 // 게시판 목록들 가져오기 (게시글 이동 시 필요)

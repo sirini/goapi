@@ -3,6 +3,7 @@ package repositories
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -62,12 +63,11 @@ func (r *NuboBadgeRepository) MarkAnnounced(userUid uint, badgeKeys []string, an
 }
 
 type NuboBadgeRepository struct {
-	db       *sql.DB
-	featured *featuredBadges
+	db *sql.DB
 }
 
 func NewNuboBadgeRepository(db *sql.DB) *NuboBadgeRepository {
-	return &NuboBadgeRepository{db: db, featured: newFeaturedBadges()}
+	return &NuboBadgeRepository{db: db}
 }
 
 func (r *NuboBadgeRepository) Award(param models.BadgeAwardParam) (bool, error) {
@@ -83,9 +83,6 @@ func (r *NuboBadgeRepository) Award(param models.BadgeAwardParam) (bool, error) 
 		return false, err
 	}
 	rows, err := result.RowsAffected()
-	if rows > 0 || err != nil {
-		r.featured.forget(param.UserUid)
-	}
 	return rows > 0, err
 }
 
@@ -126,7 +123,6 @@ func (r *NuboBadgeRepository) UpdateDefinition(definition models.BadgeDefinition
 		configs.Env.Prefix, models.TABLE_BADGE)
 	result, err := r.db.Exec(query, definition.Name, definition.Description, definition.IconKey,
 		definition.ShowInline, definition.SortOrder, definition.Updated, definition.Key)
-	r.featured.forgetAll()
 	if err != nil {
 		return false, err
 	}
@@ -165,7 +161,19 @@ func (r *NuboBadgeRepository) FindForUser(userUid uint, inlineOnly bool) ([]mode
 
 // 이름 옆에 보이는 배지는 거의 바뀌지 않는데 모든 목록과 글, 댓글이 읽으므로 회원별로 기억해 둔다.
 func (r *NuboBadgeRepository) FindFeaturedForUsers(userUids []uint) (map[uint][]models.UserBadge, error) {
-	result, missing, version := r.featured.find(userUids)
+	version, tracked := models.TablesVersion(r.db, models.TABLE_USER_BADGE, models.TABLE_BADGE)
+	result := make(map[uint][]models.UserBadge)
+	missing := userUids
+	if tracked {
+		missing = nil
+		for _, userUid := range userUids {
+			if value, ok := rows.find(rowKey{r.db, "badges", userUid, 0}, version); !ok {
+				missing = append(missing, userUid)
+			} else if badges := value.([]models.UserBadge); len(badges) > 0 {
+				result[userUid] = slices.Clone(badges)
+			}
+		}
+	}
 	if len(missing) == 0 {
 		return result, nil
 	}
@@ -173,9 +181,15 @@ func (r *NuboBadgeRepository) FindFeaturedForUsers(userUids []uint) (map[uint][]
 	if err != nil {
 		return nil, err
 	}
-	r.featured.save(missing, loaded, version)
-	for userUid, badges := range loaded {
-		result[userUid] = badges
+	expires := time.Now().Add(quietRowLifetime)
+	for _, userUid := range missing {
+		badges := loaded[userUid]
+		if len(badges) > 0 {
+			result[userUid] = slices.Clone(badges)
+		}
+		if tracked {
+			rows.save(rowKey{r.db, "badges", userUid, 0}, rowEntry{value: badges, version: version, expires: expires})
+		}
 	}
 	return result, nil
 }
