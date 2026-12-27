@@ -44,6 +44,7 @@ type BoardService interface {
 	GetSuggestionTitles(input string, viewerUid uint, bunch uint) []string
 	GetThumbnailImage(fileUid uint, userUid uint) (string, error)
 	GetViewItem(param models.BoardViewParam) (models.BoardViewResult, error)
+	RecordView(boardUid uint, postUid uint, userUid uint) error
 	LikeThisPost(param models.BoardViewLikeParam) error
 	SetPostReaction(param models.BoardReactionParam) (models.ReactionState, error)
 	LoadPost(boardUid uint, postUid uint, userUid uint) (models.EditorLoadPostResult, error)
@@ -547,6 +548,18 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 	return result, nil
 }
 
+// 조회 수만 올린다. 글을 보여 줄 때 이미 처리한 포인트는 다시 건드리지 않는다.
+func (s *NuboBoardService) RecordView(boardUid uint, postUid uint, userUid uint) error {
+	if !s.repos.BoardView.IsPostInBoard(postUid, boardUid) {
+		return fmt.Errorf("post does not belong to this board")
+	}
+	if err := s.checkPostReadable(postUid, boardUid, userUid); err != nil {
+		return err
+	}
+	s.repos.BoardView.UpdatePostHit(postUid)
+	return nil
+}
+
 // 글 작성자에게 차단당했는지 확인
 func (s *NuboBoardService) IsBannedByWriter(postUid uint, viewerUid uint) bool {
 	return s.repos.BoardView.CheckBannedByWriter(postUid, viewerUid)
@@ -646,6 +659,20 @@ func (s *NuboBoardService) SetPostReaction(param models.BoardReactionParam) (mod
 // 리액션 쓰기는 삭제된 글, 작성자 차단 관계, 열람 권한이 없는 비밀글, 게시판 열람 자격을 거부한다.
 // 포인트는 차감하지 않고 열람 가능 여부만 확인한다.
 func (s *NuboBoardService) checkPostReactionAccess(postUid uint, boardUid uint, userUid uint) error {
+	if err := s.checkPostReadable(postUid, boardUid, userUid); err != nil {
+		return err
+	}
+	_, needPt := s.repos.BoardView.GetNeededLevelPoint(boardUid, models.BOARD_ACTION_VIEW)
+	if needPt < 0 {
+		if _, userPt := s.repos.User.GetUserLevelPoint(userUid); userPt < utils.Abs(needPt) {
+			return fmt.Errorf("not enough point")
+		}
+	}
+	return nil
+}
+
+// 삭제된 글, 작성자 차단 관계, 게시판 열람 레벨, 비밀글 권한을 확인한다. 포인트는 보지 않는다.
+func (s *NuboBoardService) checkPostReadable(postUid uint, boardUid uint, userUid uint) error {
 	status := s.repos.Comment.GetPostStatus(postUid)
 	if postUid < 1 || status == models.CONTENT_REMOVED {
 		return fmt.Errorf("post is not available")
@@ -653,19 +680,16 @@ func (s *NuboBoardService) checkPostReactionAccess(postUid uint, boardUid uint, 
 	if isBanned := s.repos.BoardView.CheckBannedByWriter(postUid, userUid); isBanned {
 		return fmt.Errorf("you have been blocked by writer")
 	}
-	userLv, userPt := s.repos.User.GetUserLevelPoint(userUid)
-	needLv, needPt := s.repos.BoardView.GetNeededLevelPoint(boardUid, models.BOARD_ACTION_VIEW)
+	userLv, _ := s.repos.User.GetUserLevelPoint(userUid)
+	needLv, _ := s.repos.BoardView.GetNeededLevelPoint(boardUid, models.BOARD_ACTION_VIEW)
 	if userLv < needLv {
 		return fmt.Errorf("level restriction")
-	}
-	if needPt < 0 && userPt < utils.Abs(needPt) {
-		return fmt.Errorf("not enough point")
 	}
 	if status == models.CONTENT_SECRET {
 		isAdmin := s.repos.Auth.CheckPermissionByUid(userUid, boardUid)
 		isWriter := s.repos.BoardView.IsWriter(models.TABLE_POST, postUid, userUid)
 		if !isAdmin && !isWriter {
-			return fmt.Errorf("you have no permission to react to this post")
+			return fmt.Errorf("you have no permission to read this post")
 		}
 	}
 	return nil

@@ -21,6 +21,7 @@ type BoardHandler interface {
 	BoardListHandler(c fiber.Ctx) error
 	BoardRecentTagListHandler(c fiber.Ctx) error
 	BoardViewHandler(c fiber.Ctx) error
+	BoardHitHandler(c fiber.Ctx) error
 	DownloadHandler(c fiber.Ctx) error
 	OriginalImageHandler(c fiber.Ctx) error
 	OriginalImageTransferHandler(c fiber.Ctx) error
@@ -205,6 +206,25 @@ func (h *NuboBoardHandler) BoardViewHandler(c fiber.Ctx) error {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
+}
+
+// 조회 수 기록 핸들러
+func (h *NuboBoardHandler) BoardHitHandler(c fiber.Ctx) error {
+	param := struct {
+		Id      string `json:"id" form:"id"`
+		PostUid uint   `json:"postUid" form:"postUid"`
+	}{}
+	if err := c.Bind().Body(&param); err != nil {
+		return utils.Err(c, "Invalid parameters", models.CODE_INVALID_PARAMETER)
+	}
+	boardUid := h.service.Board.GetBoardUid(param.Id)
+	if boardUid < 1 {
+		return utils.Err(c, "Invalid board id, cannot find a board", models.CODE_INVALID_PARAMETER)
+	}
+	if err := h.service.Board.RecordView(boardUid, param.PostUid, viewerUid(c, h.service)); err != nil {
+		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+	}
+	return utils.Ok(c, nil)
 }
 
 // 첨부파일 다운로드 핸들러

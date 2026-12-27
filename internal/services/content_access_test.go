@@ -283,3 +283,57 @@ func TestHomeBodyFollowsBoardViewPermission(t *testing.T) {
 		}
 	}
 }
+
+type hitCommentRepo struct {
+	repositories.CommentRepository
+	status models.Status
+}
+
+func (r hitCommentRepo) GetPostStatus(uint) models.Status { return r.status }
+
+type hitUserRepo struct {
+	listAccessUserRepo
+	t *testing.T
+}
+
+func (r hitUserRepo) ApplyPointChange(models.UpdatePointParam) error {
+	r.t.Fatal("recording a view must not charge points again")
+	return nil
+}
+
+type hitBoardViewRepo struct{ listAccessBoardViewRepo }
+
+func (hitBoardViewRepo) IsWriter(_ models.Table, _ uint, userUid uint) bool {
+	return userUid == accessWriter
+}
+
+func TestRecordViewCountsReadersOnly(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		viewer    uint
+		viewLevel int
+		status    models.Status
+		hits      int
+	}{
+		{"guest", 0, 0, models.CONTENT_NORMAL, 1},
+		{"member with no points left", accessMember, 0, models.CONTENT_NORMAL, 1},
+		{"guest below the level", 0, 1, models.CONTENT_NORMAL, 0},
+		{"removed post", accessMember, 0, models.CONTENT_REMOVED, 0},
+		{"secret post of another member", accessMember, 0, models.CONTENT_SECRET, 0},
+		{"secret post of the writer", accessWriter, 0, models.CONTENT_SECRET, 1},
+		{"secret post for the board admin", accessAdmin, 0, models.CONTENT_SECRET, 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newAccessFixture(listAccessBoardViewRepo{})
+			view := listAccessBoardViewRepo{viewLevel: test.viewLevel, viewPoint: -10, hits: &f.hits}
+			repos := f.service.repos
+			repos.BoardView = hitBoardViewRepo{view}
+			repos.Comment = hitCommentRepo{status: test.status}
+			repos.User = hitUserRepo{listAccessUserRepo{levels: map[uint]int{accessWriter: 1, accessMember: 1, accessAdmin: 1}}, t}
+			err := f.service.RecordView(1, 12, test.viewer)
+			if f.hits != test.hits || (err == nil) != (test.hits == 1) {
+				t.Fatalf("hits=%d err=%v, want %d", f.hits, err, test.hits)
+			}
+		})
+	}
+}
