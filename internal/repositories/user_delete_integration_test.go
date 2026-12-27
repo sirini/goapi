@@ -131,7 +131,7 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				for _, name := range []string{"mail_delivery", "user_verification", "signup_invite"} {
 					exec("INSERT INTO {p}" + name + " VALUES ('delete@example.test'), ('keep@example.test')")
 				}
-				for _, name := range []string{"point_history", "push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce", "user_sanction", "item_review", "keyword_alert", "reward_grant", "user_attendance"} {
+				for _, name := range []string{"point_history", "push_device", "user_token", "user_permission", "user_access_log", "user_oauth_identity", "oauth_nonce", "user_sanction", "item_review", "keyword_alert", "reward_grant", "user_attendance", "game_score"} {
 					exec("INSERT INTO {p}" + name + " VALUES (7), (9)")
 				}
 			}
