@@ -65,6 +65,7 @@ const (
 	TABLE_REWARD_GRANT    Table = "reward_grant"
 	TABLE_USER_ATTENDANCE Table = "user_attendance"
 	TABLE_WITHDRAWN       Table = "withdrawn_member"
+	TABLE_GAME_SCORE      Table = "game_score"
 )
 
 // 고유값과 이름 구조체 정의

@@ -16,6 +16,7 @@ type Repository struct {
 	Comment       CommentRepository
 	Deal          DealRepository
 	FollowUp      FollowUpRepository
+	Game          GameRepository
 	Home          HomeRepository
 	Item          ItemRepository
 	ItemReview    ItemReviewRepository
@@ -51,6 +52,7 @@ func NewRepository(db *sql.DB) *Repository {
 		Comment:       NewNuboCommentRepository(db, board),
 		Deal:          NewNuboDealRepository(db),
 		FollowUp:      NewNuboFollowUpRepository(db),
+		Game:          NewNuboGameRepository(db),
 		Home:          NewNuboHomeRepository(db, board),
 		Item:          NewNuboItemRepository(db),
 		ItemReview:    NewNuboItemReviewRepository(db),
