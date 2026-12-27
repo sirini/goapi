@@ -3,6 +3,7 @@ package repositories
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/sirini/goapi/internal/configs"
@@ -248,6 +249,32 @@ func (r *NuboCommentRepository) UpdateLikeComment(param models.CommentLikeParam)
 
 // 댓글 목록 가져오기
 func (r *NuboCommentRepository) GetComments(param models.CommentListParam) ([]models.CommentItem, error) {
+	saved, err := rememberList(r.db, "post comments", []any{param.PostUid, param.Page, param.Limit}, func() ([]models.CommentItem, error) {
+		return r.loadComments(param)
+	}, models.TABLE_COMMENT, models.TABLE_USER)
+	if err != nil {
+		return nil, err
+	}
+	items := slices.Clone(saved)
+	uids := make([]uint, len(items))
+	for i := range items {
+		uids[i] = items[i].Uid
+	}
+	reactions, err := rememberList(r.db, "comment reactions", []any{uids, param.UserUid}, func() (map[uint]reactionSummary, error) {
+		return loadReactionSummaries(r.db, models.TABLE_COMMENT_LIKE, "comment_uid", uids, param.UserUid)
+	}, models.TABLE_COMMENT_LIKE)
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		summary := reactions[items[i].Uid]
+		items[i].Like, items[i].Liked = summary.like, summary.liked
+		items[i].Reactions, items[i].MyReaction = summary.counts, summary.mine
+	}
+	return items, nil
+}
+
+func (r *NuboCommentRepository) loadComments(param models.CommentListParam) ([]models.CommentItem, error) {
 	items := make([]models.CommentItem, 0)
 	offset := (param.Page - 1) * param.Limit
 	prefix := configs.Env.Prefix
@@ -269,7 +296,6 @@ func (r *NuboCommentRepository) GetComments(param models.CommentListParam) ([]mo
 	}
 	defer rows.Close()
 
-	uids := make([]uint, 0)
 	for rows.Next() {
 		item := models.CommentItem{PostUid: param.PostUid}
 		if err := rows.Scan(
@@ -279,20 +305,6 @@ func (r *NuboCommentRepository) GetComments(param models.CommentListParam) ([]mo
 			return nil, err
 		}
 		items = append(items, item)
-		uids = append(uids, item.Uid)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	reactions, err := loadReactionSummaries(r.db, models.TABLE_COMMENT_LIKE, "comment_uid", uids, param.UserUid)
-	if err != nil {
-		return nil, err
-	}
-	for i := range items {
-		summary := reactions[items[i].Uid]
-		items[i].Like, items[i].Liked = summary.like, summary.liked
-		items[i].Reactions, items[i].MyReaction = summary.counts, summary.mine
-	}
-	return items, nil
+	return items, rows.Err()
 }

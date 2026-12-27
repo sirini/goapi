@@ -13,19 +13,23 @@ import (
 // 기억해 둔 행을 버릴 때를 알기 위해 바뀐 횟수를 세는 테이블.
 // 쓰는 코드마다 알리게 하면 빠뜨리기 쉬우므로, 모든 쓰기가 지나가는 DB 연결에서 센다.
 var tableVersions = map[Table]*atomic.Uint64{
-	TABLE_USER:       {},
-	TABLE_USER_BLOCK: {},
-	TABLE_USER_BADGE: {},
-	TABLE_BADGE:      {},
-	TABLE_NOTI:       {},
-	TABLE_POST:       {},
-	TABLE_POST_HIT:   {},
-	TABLE_POST_LIKE:  {},
-	TABLE_COMMENT:    {},
-	TABLE_FILE_THUMB: {},
-	TABLE_BOARD:      {},
-	TABLE_BOARD_CAT:  {},
-	TABLE_SPOTLIGHT:  {},
+	TABLE_USER:         {},
+	TABLE_USER_BLOCK:   {},
+	TABLE_USER_BADGE:   {},
+	TABLE_BADGE:        {},
+	TABLE_NOTI:         {},
+	TABLE_POST:         {},
+	TABLE_POST_HIT:     {},
+	TABLE_POST_LIKE:    {},
+	TABLE_COMMENT:      {},
+	TABLE_COMMENT_LIKE: {},
+	TABLE_FILE:         {},
+	TABLE_POST_HASHTAG: {},
+	TABLE_POST_ITEM:    {},
+	TABLE_FILE_THUMB:   {},
+	TABLE_BOARD:        {},
+	TABLE_BOARD_CAT:    {},
+	TABLE_SPOTLIGHT:    {},
 }
 
 // 실제 테이블이 아니라 글의 조회 수만 따로 세는 이름. 조회 수가 든 결과를 기억할 때 TABLE_POST와 함께 쓴다.

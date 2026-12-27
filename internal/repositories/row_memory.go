@@ -83,6 +83,12 @@ func roughSize(value any) int {
 		for i := range items {
 			size += len(items[i].Content)
 		}
+	case models.BoardListItem:
+		size += len(items.Content)
+	case []models.CommentItem:
+		for i := range items {
+			size += len(items[i].Content)
+		}
 	case []models.HomePostItem:
 		for i := range items {
 			size += len(items[i].Content)

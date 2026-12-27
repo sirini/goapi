@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -360,6 +361,17 @@ func (r *NuboBoardViewRepository) findNeighborPostUids(boardUid uint, postUid ui
 
 // 게시글 보기 시 글 내용 가져오기
 func (r *NuboBoardViewRepository) GetPostItem(postUid uint, actionUserUid uint) (models.BoardListItem, error) {
+	item, err := rememberList(r.db, "post", []any{postUid}, func() (models.BoardListItem, error) { return r.loadPostItem(postUid) },
+		append(slices.Clone(listTables), models.TABLE_FILE, models.TABLE_POST_HASHTAG, models.TABLE_POST_ITEM)...)
+	if err != nil {
+		return item, err
+	}
+	items := []models.BoardListItem{item}
+	err = attachPostReactions(r.db, items, actionUserUid)
+	return items[0], err
+}
+
+func (r *NuboBoardViewRepository) loadPostItem(postUid uint) (models.BoardListItem, error) {
 	item := models.BoardListItem{}
 	prefix := configs.Env.Prefix
 	var hasFiles, hasTags, hasItems bool
@@ -398,10 +410,7 @@ func (r *NuboBoardViewRepository) GetPostItem(postUid uint, actionUserUid uint) 
 		return item, err
 	}
 	item.Lacks = models.PostLacks{Files: !hasFiles, Tags: !hasTags, Items: !hasItems}
-
-	items := []models.BoardListItem{item}
-	err := attachPostReactions(r.db, items, actionUserUid)
-	return items[0], err
+	return item, nil
 }
 
 // 상세와 성공 쓰기 응답에서 재사용할 종류별 리액션 상태 가져오기

@@ -2,6 +2,8 @@ package repositories_test
 
 import (
 	"database/sql"
+	"errors"
+	"fmt"
 	"math/rand"
 	"os"
 	"reflect"
@@ -71,6 +73,11 @@ func TestRememberedListsFollowEveryKindOfWrite(t *testing.T) {
 		for _, post := range posts {
 			prev, next := repos.BoardView.GetNeighborPostUids(board, post)
 			got = append(got, prev, next)
+			for _, viewer := range []uint{0, other} {
+				item, err := repos.BoardView.GetPostItem(post, viewer)
+				keep(item, ignoreMissing(err))
+				keep(repos.Comment.GetComments(models.CommentListParam{PostUid: post, UserUid: viewer, Page: 1, Limit: 3}))
+			}
 		}
 		latest, err := repos.Home.GetLatestPosts(models.HomePostParam{HomeLoadAllPostParam: models.HomeLoadAllPostParam{SinceUid: 9999, Bunch: 10}})
 		keep(latest, err)
@@ -132,6 +139,11 @@ func TestRememberedListsFollowEveryKindOfWrite(t *testing.T) {
 			testdb.Exec(t, db, prefix, "INSERT INTO {p}file_thumbnail (file_uid, post_uid, path, full_path) VALUES (?, ?, '/a.webp', '/b.webp')", file, post)
 			return nil
 		}},
+		{"태그", func() error {
+			tag := testdb.Exec(t, db, prefix, "INSERT INTO {p}hashtag (name, used, timestamp) VALUES (?, 1, 1)", fmt.Sprint("태그", random.Int()))
+			testdb.Exec(t, db, prefix, "INSERT INTO {p}post_hashtag (board_uid, post_uid, hashtag_uid) VALUES (?, ?, ?)", board, pick(), tag)
+			return nil
+		}},
 		{"이름 바꿈", func() error {
 			testdb.Exec(t, db, prefix, "UPDATE {p}user SET name = CONCAT(name, 'x') WHERE uid = ?", writer)
 			return nil
@@ -165,6 +177,14 @@ func TestRememberedListsFollowEveryKindOfWrite(t *testing.T) {
 			}
 		}
 	}
+}
+
+// 지운 글은 읽을 수 없는 것이 맞다.
+func ignoreMissing(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	return err
 }
 
 // 여러 요청이 함께 쓰는 결과를 한 요청이 고쳐도 다른 요청에 보이면 안 된다.
