@@ -23,9 +23,6 @@ var searchCountPatience = 20 * time.Millisecond
 // 같은 요청을 다시 보내면 이어서 찾는다.
 var searchFindPatience = 300 * time.Millisecond
 
-// 이어서 찾는 요청은 첫 화면을 이미 받은 뒤이므로 더 오래 찾는다.
-const searchContinueFactor = 3
-
 const (
 	searchLifetime = 5 * time.Minute
 	maxSearches    = 300
@@ -221,11 +218,7 @@ func (s *postSearch) lookUntil(enough func(uids []uint) bool) (bool, error) {
 	if err := s.catchUp(); err != nil {
 		return false, err
 	}
-	patience := searchFindPatience
-	if time.Since(s.started) > patience {
-		patience *= searchContinueFactor
-	}
-	for deadline := time.Now().Add(patience); ; {
+	for deadline := time.Now().Add(searchFindPatience); ; {
 		s.mu.Lock()
 		finished := s.next == 1 || s.top == 0 || enough(s.uids)
 		s.mu.Unlock()
