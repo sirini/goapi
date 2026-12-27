@@ -59,13 +59,19 @@ func loadReactionSummaries(db *sql.DB, table models.Table, targetCol string, uid
 	return summaries, rows.Err()
 }
 
+func postReactions(db *sql.DB, postUids []uint, userUid uint) (map[uint]reactionSummary, error) {
+	return rememberList(db, "reactions", []any{postUids, userUid}, func() (map[uint]reactionSummary, error) {
+		return loadReactionSummaries(db, models.TABLE_POST_LIKE, "post_uid", postUids, userUid)
+	}, models.TABLE_POST_LIKE)
+}
+
 // 글 목록에 리액션을 채운다.
 func attachPostReactions(db *sql.DB, items []models.BoardListItem, userUid uint) error {
 	uids := make([]uint, len(items))
 	for i := range items {
 		uids[i] = items[i].Uid
 	}
-	summaries, err := loadReactionSummaries(db, models.TABLE_POST_LIKE, "post_uid", uids, userUid)
+	summaries, err := postReactions(db, uids, userUid)
 	if err != nil {
 		return err
 	}
@@ -75,13 +81,4 @@ func attachPostReactions(db *sql.DB, items []models.BoardListItem, userUid uint)
 		items[i].Reactions, items[i].MyReaction = summary.counts, summary.mine
 	}
 	return nil
-}
-
-// 대상 SQL 묶음(예: post_uid IN (...))에 쓰는 종류별 집계 SUM 목록을 만든다.
-func reactionSumColumns(table models.Table, targetCol string) string {
-	fragments := make([]string, 0, len(models.ReactionCodeList))
-	for _, code := range models.ReactionCodeList {
-		fragments = append(fragments, fmt.Sprintf("SUM(%s = %d)", targetCol, code))
-	}
-	return strings.Join(fragments, ", ")
 }

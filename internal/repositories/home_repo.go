@@ -276,7 +276,9 @@ func (r *NuboHomeRepository) GetGroupBoardLinks() ([]models.HomeSidebarGroupResu
 
 // 홈화면 최근 게시글들 가져오기
 func (r *NuboHomeRepository) GetLatestPosts(param models.HomePostParam) ([]models.HomePostItem, error) {
-	return r.latestPosts(param, "")
+	return rememberList(r.db, "latest", []any{param.ViewerLevel, param.BoardUid, param.SinceUid, param.Bunch}, func() ([]models.HomePostItem, error) {
+		return r.latestPosts(param, "")
+	}, models.TABLE_POST, models.TABLE_POST_HIT, models.TABLE_BOARD)
 }
 
 func (r *NuboHomeRepository) latestPosts(param models.HomePostParam, title string) ([]models.HomePostItem, error) {
@@ -398,6 +400,12 @@ func uniqueUintArgs(values []uint) (string, []any) {
 }
 
 func (r *NuboHomeRepository) GetBoardBasicSettingsBatch(boardUids []uint) (map[uint]models.BoardBasicSettingResult, error) {
+	return rememberList(r.db, "boards", []any{boardUids}, func() (map[uint]models.BoardBasicSettingResult, error) {
+		return r.loadBoardBasicSettingsBatch(boardUids)
+	}, models.TABLE_BOARD)
+}
+
+func (r *NuboHomeRepository) loadBoardBasicSettingsBatch(boardUids []uint) (map[uint]models.BoardBasicSettingResult, error) {
 	result := make(map[uint]models.BoardBasicSettingResult)
 	placeholders, args := uniqueUintArgs(boardUids)
 	if len(args) == 0 {
@@ -423,6 +431,12 @@ func (r *NuboHomeRepository) GetBoardBasicSettingsBatch(boardUids []uint) (map[u
 }
 
 func (r *NuboHomeRepository) GetCategoriesBatch(categoryUids []uint) (map[uint]models.Pair, error) {
+	return rememberList(r.db, "categories", []any{categoryUids}, func() (map[uint]models.Pair, error) {
+		return r.loadCategoriesBatch(categoryUids)
+	}, models.TABLE_BOARD_CAT)
+}
+
+func (r *NuboHomeRepository) loadCategoriesBatch(categoryUids []uint) (map[uint]models.Pair, error) {
 	result := make(map[uint]models.Pair)
 	placeholders, args := uniqueUintArgs(categoryUids)
 	if len(args) == 0 {
@@ -446,6 +460,12 @@ func (r *NuboHomeRepository) GetCategoriesBatch(categoryUids []uint) (map[uint]m
 }
 
 func (r *NuboHomeRepository) GetCoverImagesBatch(postUids []uint) (map[uint]string, error) {
+	return rememberList(r.db, "covers", []any{postUids}, func() (map[uint]string, error) {
+		return r.loadCoverImagesBatch(postUids)
+	}, models.TABLE_FILE_THUMB)
+}
+
+func (r *NuboHomeRepository) loadCoverImagesBatch(postUids []uint) (map[uint]string, error) {
 	result := make(map[uint]string)
 	placeholders, args := uniqueUintArgs(postUids)
 	if len(args) == 0 {
@@ -472,6 +492,12 @@ func (r *NuboHomeRepository) GetCoverImagesBatch(postUids []uint) (map[uint]stri
 }
 
 func (r *NuboHomeRepository) GetCommentCountsBatch(postUids []uint) (map[uint]uint, error) {
+	return rememberList(r.db, "comments", []any{postUids}, func() (map[uint]uint, error) {
+		return r.loadCommentCountsBatch(postUids)
+	}, models.TABLE_COMMENT)
+}
+
+func (r *NuboHomeRepository) loadCommentCountsBatch(postUids []uint) (map[uint]uint, error) {
 	result := make(map[uint]uint)
 	placeholders, args := uniqueUintArgs(postUids)
 	if len(args) == 0 {
@@ -496,6 +522,12 @@ func (r *NuboHomeRepository) GetCommentCountsBatch(postUids []uint) (map[uint]ui
 }
 
 func (r *NuboHomeRepository) GetWritersBatch(userUids []uint) (map[uint]models.BoardWriter, error) {
+	return rememberList(r.db, "writers", []any{userUids}, func() (map[uint]models.BoardWriter, error) {
+		return r.loadWritersBatch(userUids)
+	}, models.TABLE_USER)
+}
+
+func (r *NuboHomeRepository) loadWritersBatch(userUids []uint) (map[uint]models.BoardWriter, error) {
 	result := make(map[uint]models.BoardWriter)
 	placeholders, args := uniqueUintArgs(userUids)
 	if len(args) == 0 {

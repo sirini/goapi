@@ -18,7 +18,21 @@ var tableVersions = map[Table]*atomic.Uint64{
 	TABLE_USER_BADGE: {},
 	TABLE_BADGE:      {},
 	TABLE_NOTI:       {},
+	TABLE_POST:       {},
+	TABLE_POST_HIT:   {},
+	TABLE_POST_LIKE:  {},
+	TABLE_COMMENT:    {},
+	TABLE_FILE_THUMB: {},
+	TABLE_BOARD:      {},
+	TABLE_BOARD_CAT:  {},
+	TABLE_SPOTLIGHT:  {},
 }
+
+// 실제 테이블이 아니라 글의 조회 수만 따로 세는 이름. 조회 수가 든 결과를 기억할 때 TABLE_POST와 함께 쓴다.
+const TABLE_POST_HIT Table = "post.hit"
+
+// 조회 수만 바꾸는 문장의 앞부분. 다른 열을 함께 바꾸면 안 된다.
+const PostHitUpdate = "SET hit = hit + "
 
 // 이 서버를 거친 변경이 있을 때마다 값이 커진다. 여러 테이블이면 하나만 바뀌어도 커진다.
 // Open으로 연결한 DB가 아니면 변경을 알 수 없으므로 false를 돌려준다.
@@ -46,6 +60,10 @@ func (c statementConnector) Driver() driver.Driver { return trackingDriver{c.Con
 
 // 문장에 이름이 나온 테이블. 읽기만 한 테이블이 섞여도 괜찮다. 한 번 더 읽을 뿐이다.
 func touchedTables(query string) []Table {
+	// 조회 수는 몇 초마다 바뀐다. 조회 수를 보여주지 않는 결과까지 버리지 않게 따로 센다.
+	if strings.HasPrefix(query, "UPDATE "+configs.Env.Prefix+string(TABLE_POST)+" "+PostHitUpdate) {
+		return []Table{TABLE_POST_HIT}
+	}
 	var touched []Table
 	for table := range tableVersions {
 		name := configs.Env.Prefix + string(table)

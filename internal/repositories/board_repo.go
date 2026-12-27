@@ -237,58 +237,12 @@ func (r *NuboBoardRepository) GetPostReactionSummaries(postUids []uint, userUid 
 	for _, postUid := range postUids {
 		summaries[postUid] = models.ReactionState{}
 	}
-	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(postUids)), ",")
-	args := make([]any, len(postUids))
-	for i, postUid := range postUids {
-		args[i] = postUid
-	}
-
-	countRows, err := r.db.Query(fmt.Sprintf(
-		`SELECT post_uid,
-			%s
-		FROM %s%s WHERE post_uid IN (%s) GROUP BY post_uid`,
-		reactionSumColumns(models.TABLE_POST_LIKE, "reaction_type"),
-		configs.Env.Prefix, models.TABLE_POST_LIKE, placeholders), args...)
+	found, err := postReactions(r.db, postUids, userUid)
 	if err != nil {
 		return nil, err
 	}
-
-	defer countRows.Close()
-	for countRows.Next() {
-		var postUid uint
-		var counts models.ReactionCountsDTO
-		if err := countRows.Scan(append([]any{&postUid}, counts.ScanTargets()...)...); err != nil {
-			return nil, err
-		}
-		state := summaries[postUid]
-		state.Reactions = counts
-		summaries[postUid] = state
-	}
-	if err := countRows.Err(); err != nil {
-		return nil, err
-	}
-	mineRows, err := r.db.Query(fmt.Sprintf(
-		`SELECT post_uid, reaction_type FROM %s%s
-		WHERE user_uid = ? AND reaction_type > 0 AND post_uid IN (%s)`,
-		configs.Env.Prefix, models.TABLE_POST_LIKE, placeholders), append([]any{userUid}, args...)...)
-	if err != nil {
-		return nil, err
-	}
-	defer mineRows.Close()
-	for mineRows.Next() {
-		var postUid uint
-		var code uint8
-		if err := mineRows.Scan(&postUid, &code); err == nil {
-			state := summaries[postUid]
-			if reaction := models.ReactionType(code); reaction != models.REACTION_NONE {
-				value := reaction.APIValue()
-				state.MyReaction = &value
-			}
-			summaries[postUid] = state
-		}
-	}
-	if err := mineRows.Err(); err != nil {
-		return nil, err
+	for postUid, summary := range found {
+		summaries[postUid] = models.ReactionState{Reactions: summary.counts, MyReaction: summary.mine}
 	}
 	return summaries, nil
 }
@@ -358,10 +312,13 @@ func (r *NuboBoardRepository) GetRecentTags(boardUid uint, viewer models.Content
 
 // 게시판 or 댓글의 현재 uid 값 반환하기
 func (r *NuboBoardRepository) GetMaxUid(table models.Table) uint {
-	var max uint
-	query := fmt.Sprintf("SELECT IFNULL(MAX(uid), 0) FROM %s%s", configs.Env.Prefix, table)
-	r.db.QueryRow(query).Scan(&max)
-	return max
+	uid, _ := rememberList(r.db, "last "+string(table), nil, func() (uint, error) {
+		var last uint
+		query := fmt.Sprintf("SELECT IFNULL(MAX(uid), 0) FROM %s%s", configs.Env.Prefix, table)
+		err := r.db.QueryRow(query).Scan(&last)
+		return last, err
+	}, table)
+	return uid
 }
 
 // 스페이스로 구분된 태그 이름들을 가져와서 태그 고유번호 문자열로 변환
@@ -415,6 +372,20 @@ func (r *NuboBoardRepository) GetWriterInfo(userUid uint) models.BoardWriter {
 
 // 공지글 목록 가져오기
 func (r *NuboBoardRepository) GetNoticePosts(boardUid uint, actionUserUid uint) ([]models.BoardListItem, error) {
+	saved, err := rememberList(r.db, "notices", []any{boardUid}, func() ([]models.BoardListItem, error) {
+		return r.loadNoticePosts(boardUid)
+	}, listTables...)
+	if err != nil {
+		return nil, err
+	}
+	items := slices.Clone(saved)
+	return items, attachPostReactions(r.db, items, actionUserUid)
+}
+
+// 목록에 나오는 글의 제목, 작성자, 분류, 표지, 댓글 수를 읽는 테이블
+var listTables = []models.Table{models.TABLE_POST, models.TABLE_POST_HIT, models.TABLE_COMMENT, models.TABLE_FILE_THUMB, models.TABLE_USER, models.TABLE_BOARD_CAT}
+
+func (r *NuboBoardRepository) loadNoticePosts(boardUid uint) ([]models.BoardListItem, error) {
 	items := make([]models.BoardListItem, 0)
 	prefix := configs.Env.Prefix
 
@@ -463,7 +434,7 @@ func (r *NuboBoardRepository) GetNoticePosts(boardUid uint, actionUserUid uint) 
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return items, attachPostReactions(r.db, items, actionUserUid)
+	return items, nil
 }
 
 // 검색 조건에 따른 총 게시글 수 반환
@@ -748,7 +719,24 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 	finalArgs := []any{models.CONTENT_REMOVED}
 	finalArgs = append(finalArgs, args...)
 
-	rows, err := r.db.Query(finalQuery, finalArgs...)
+	load := func() ([]models.BoardListItem, error) { return r.scanListItems(finalQuery, finalArgs) }
+	var err error
+	if len(param.Keyword) == 0 && !param.Trade.Active() {
+		// 검색하지 않은 목록은 보는 사람과 관계없이 같다. 리액션만 따로 붙인다.
+		items, err = rememberList(r.db, "list "+subQuery, args, load, listTables...)
+		items = slices.Clone(items)
+	} else {
+		items, err = load()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return items, attachPostReactions(r.db, items, param.UserUid)
+}
+
+func (r *NuboBoardRepository) scanListItems(query string, args []any) ([]models.BoardListItem, error) {
+	items := make([]models.BoardListItem, 0)
+	rows, err := r.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -769,11 +757,7 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 		}
 		items = append(items, item)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return items, attachPostReactions(r.db, items, param.UserUid)
+	return items, rows.Err()
 }
 func userReactionPointer(code uint8) *models.Reaction {
 	reaction := models.ReactionType(code)

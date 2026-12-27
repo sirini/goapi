@@ -51,7 +51,7 @@ func (r *NuboNotiRepository) FindBoardUidByPostUid(postUid uint) uint {
 // 나에게 온 알림들 가져오기
 func (r *NuboNotiRepository) FindNotificationByUserUid(userUid uint, limit uint) ([]models.NotificationItem, error) {
 	var failure error
-	items := remember(rowKey{r.db, "notifications", userUid, limit}, userRowLifetime, func() ([]models.NotificationItem, bool) {
+	items := remember(rowKey{db: r.db, kind: "notifications", a: userUid, b: limit}, userRowLifetime, func() ([]models.NotificationItem, bool) {
 		loaded, err := r.loadNotifications(userUid, limit)
 		failure = err
 		return loaded, err == nil

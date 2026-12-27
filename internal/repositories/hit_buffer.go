@@ -85,8 +85,8 @@ func (b *hitBuffer) flush(db *sql.DB) {
 		for len(uids) > 0 {
 			chunk := uids[:min(len(uids), 500)]
 			uids = uids[len(chunk):]
-			query := fmt.Sprintf("UPDATE %s%s SET hit = hit + ? WHERE uid IN (?%s)",
-				configs.Env.Prefix, models.TABLE_POST, strings.Repeat(",?", len(chunk)-1))
+			query := fmt.Sprintf("UPDATE %s%s %s? WHERE uid IN (?%s)",
+				configs.Env.Prefix, models.TABLE_POST, models.PostHitUpdate, strings.Repeat(",?", len(chunk)-1))
 			if _, err := db.Exec(query, append([]any{count}, chunk...)...); err != nil {
 				log.Printf("hit: failed to save %d view counts: %v", len(chunk), err)
 			}

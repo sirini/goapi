@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/sirini/goapi/internal/configs"
@@ -61,28 +62,33 @@ func (r *NuboUserRepository) GetReportResponse(userUid uint) string {
 
 // 사용자가 지정한 블랙 리스트 목록 가져오기
 func (r *NuboUserRepository) GetUserBlackList(userUid uint) []uint {
+	if userUid < 1 {
+		return []uint{}
+	}
+	return slices.Clone(remember(rowKey{db: r.db, kind: "blacklist", a: userUid}, quietRowLifetime, func() ([]uint, bool) {
+		items, err := r.loadUserBlackList(userUid)
+		return items, err == nil
+	}, models.TABLE_USER_BLOCK))
+}
+
+func (r *NuboUserRepository) loadUserBlackList(userUid uint) ([]uint, error) {
 	items := make([]uint, 0)
 	query := fmt.Sprintf("SELECT black_uid FROM %s%s WHERE user_uid = ?",
 		configs.Env.Prefix, models.TABLE_USER_BLOCK)
 	rows, err := r.db.Query(query, userUid)
 	if err != nil {
-		return items
+		return items, err
 	}
 	defer rows.Close()
 
 	for rows.Next() {
 		var block uint
-		err := rows.Scan(&block)
-		if err != nil {
-			return items
+		if err := rows.Scan(&block); err != nil {
+			return items, err
 		}
 		items = append(items, block)
 	}
-	if err := rows.Err(); err != nil {
-		return items
-	}
-
-	return items
+	return items, rows.Err()
 }
 
 // 사용자의 레벨과 보유 포인트 가져오기

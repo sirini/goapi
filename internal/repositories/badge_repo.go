@@ -167,7 +167,7 @@ func (r *NuboBadgeRepository) FindFeaturedForUsers(userUids []uint) (map[uint][]
 	if tracked {
 		missing = nil
 		for _, userUid := range userUids {
-			if value, ok := rows.find(rowKey{r.db, "badges", userUid, 0}, version); !ok {
+			if value, ok := rows.find(rowKey{db: r.db, kind: "badges", a: userUid, b: 0}, version); !ok {
 				missing = append(missing, userUid)
 			} else if badges := value.([]models.UserBadge); len(badges) > 0 {
 				result[userUid] = slices.Clone(badges)
@@ -188,7 +188,7 @@ func (r *NuboBadgeRepository) FindFeaturedForUsers(userUids []uint) (map[uint][]
 			result[userUid] = slices.Clone(badges)
 		}
 		if tracked {
-			rows.save(rowKey{r.db, "badges", userUid, 0}, rowEntry{value: badges, version: version, expires: expires})
+			rows.save(rowKey{db: r.db, kind: "badges", a: userUid, b: 0}, rowEntry{value: badges, version: version, expires: expires})
 		}
 	}
 	return result, nil

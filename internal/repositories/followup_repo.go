@@ -139,6 +139,13 @@ func (r *NuboFollowUpRepository) RemoveSpotlight(postUid uint, now uint64) error
 
 // 열람자가 목록을 볼 수 있는 게시판의 공개 글만 최근에 소개한 순서로 가져온다.
 func (r *NuboFollowUpRepository) FindSpotlightPosts(viewerLevel int, now uint64, limit int) ([]models.HomePostItem, error) {
+	// 소개가 끝나는 때를 놓치지 않게 5초마다 다시 읽는다.
+	return rememberList(r.db, "spotlight", []any{viewerLevel, now / 5000, limit}, func() ([]models.HomePostItem, error) {
+		return r.loadSpotlightPosts(viewerLevel, now, limit)
+	}, models.TABLE_SPOTLIGHT, models.TABLE_POST, models.TABLE_POST_HIT, models.TABLE_BOARD)
+}
+
+func (r *NuboFollowUpRepository) loadSpotlightPosts(viewerLevel int, now uint64, limit int) ([]models.HomePostItem, error) {
 	items := make([]models.HomePostItem, 0)
 	param := models.HomePostParam{ViewerLevel: viewerLevel}
 	rows, err := r.db.Query(withPrefix(`SELECT p.uid, p.board_uid, p.user_uid, p.category_uid, p.title, p.content, p.submitted, p.modified, p.hit, p.status

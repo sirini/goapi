@@ -141,7 +141,7 @@ func (r *NuboBoardViewRepository) AreUsersBlocked(userUid uint, otherUid uint) b
 		return false
 	}
 	first, second := min(userUid, otherUid), max(userUid, otherUid)
-	return remember(rowKey{r.db, "blocked", first, second}, quietRowLifetime, func() (bool, bool) {
+	return remember(rowKey{db: r.db, kind: "blocked", a: first, b: second}, quietRowLifetime, func() (bool, bool) {
 		var exists bool
 		query := fmt.Sprintf(`SELECT EXISTS(
 			SELECT 1 FROM %s%s
@@ -339,14 +339,23 @@ func (r *NuboBoardViewRepository) loadNeededLevelPoint(boardUid uint, action mod
 
 // 같은 게시판의 이전 글과 다음 글 번호 가져오기. 없으면 0
 func (r *NuboBoardViewRepository) GetNeighborPostUids(boardUid uint, postUid uint) (uint, uint) {
+	type neighbors struct{ prev, next uint }
+	found := remember(rowKey{db: r.db, kind: "neighbors", a: boardUid, b: postUid}, quietRowLifetime, func() (neighbors, bool) {
+		prev, next, err := r.findNeighborPostUids(boardUid, postUid)
+		return neighbors{prev, next}, err == nil
+	}, models.TABLE_POST)
+	return found.prev, found.next
+}
+
+func (r *NuboBoardViewRepository) findNeighborPostUids(boardUid uint, postUid uint) (uint, uint, error) {
 	var prevUid, nextUid uint
 	table := fmt.Sprintf("%s%s", configs.Env.Prefix, models.TABLE_POST)
 	query := fmt.Sprintf(`SELECT
 			COALESCE((SELECT %s uid FROM %s AS p WHERE board_uid = ? AND status != ? AND uid < ? ORDER BY uid DESC LIMIT 1), 0),
 			COALESCE((SELECT %s uid FROM %s AS p WHERE board_uid = ? AND status != ? AND uid > ? ORDER BY uid ASC LIMIT 1), 0)`,
 		boardListHint("p"), table, boardListHint("p"), table)
-	r.db.QueryRow(query, boardUid, models.CONTENT_REMOVED, postUid, boardUid, models.CONTENT_REMOVED, postUid).Scan(&prevUid, &nextUid)
-	return prevUid, nextUid
+	err := r.db.QueryRow(query, boardUid, models.CONTENT_REMOVED, postUid, boardUid, models.CONTENT_REMOVED, postUid).Scan(&prevUid, &nextUid)
+	return prevUid, nextUid, err
 }
 
 // 게시글 보기 시 글 내용 가져오기
@@ -457,6 +466,14 @@ func (r *NuboBoardViewRepository) GetThumbnailImage(fileUid uint) models.BoardTh
 
 // 게시글 작성자의 최근 댓글들 가져오기
 func (r *NuboBoardViewRepository) GetWriterLatestComment(writerUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardWriterLatestComment, error) {
+	// 열람자는 등급과 작성자 본인인지만 결과에 영향을 준다.
+	own := viewer.UserUid == writerUid
+	return rememberList(r.db, "writer comments", []any{writerUid, viewer.Level, own, limit}, func() ([]models.BoardWriterLatestComment, error) {
+		return r.loadWriterLatestComment(writerUid, viewer, limit)
+	}, models.TABLE_POST, models.TABLE_COMMENT, models.TABLE_COMMENT_LIKE, models.TABLE_BOARD)
+}
+
+func (r *NuboBoardViewRepository) loadWriterLatestComment(writerUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardWriterLatestComment, error) {
 	items := make([]models.BoardWriterLatestComment, 0)
 	boards, err := visibleBoards(r.db, "level_view", viewer.Level)
 	if err != nil || len(boards) < 1 || limit < 1 {
@@ -500,6 +517,14 @@ func (r *NuboBoardViewRepository) GetWriterLatestComment(writerUid uint, viewer 
 
 // 게시글 작성자의 최근 포스트들 가져오기
 func (r *NuboBoardViewRepository) GetWriterLatestPost(writerUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardWriterLatestPost, error) {
+	// 열람자는 등급과 작성자 본인인지만 결과에 영향을 준다.
+	own := viewer.UserUid == writerUid
+	return rememberList(r.db, "writer posts", []any{writerUid, viewer.Level, own, limit}, func() ([]models.BoardWriterLatestPost, error) {
+		return r.loadWriterLatestPost(writerUid, viewer, limit)
+	}, models.TABLE_POST, models.TABLE_COMMENT, models.TABLE_POST_LIKE, models.TABLE_BOARD)
+}
+
+func (r *NuboBoardViewRepository) loadWriterLatestPost(writerUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardWriterLatestPost, error) {
 	items := make([]models.BoardWriterLatestPost, 0)
 	boards, err := visibleBoards(r.db, "level_list", viewer.Level)
 	if err != nil || len(boards) < 1 || limit < 1 {
@@ -720,7 +745,7 @@ func (r *NuboBoardViewRepository) UpdatePostHit(postUid uint) {
 		buffer.add(postUid)
 		return
 	}
-	query := fmt.Sprintf("UPDATE %s%s SET hit = hit + 1 WHERE uid = ? LIMIT 1", configs.Env.Prefix, models.TABLE_POST)
+	query := fmt.Sprintf("UPDATE %s%s %s1 WHERE uid = ? LIMIT 1", configs.Env.Prefix, models.TABLE_POST, models.PostHitUpdate)
 	r.db.Exec(query, postUid)
 }
 

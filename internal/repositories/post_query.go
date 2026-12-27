@@ -35,6 +35,8 @@ type postCount struct {
 	upTo   uint
 	total  uint
 	loaded time.Time
+	// 마지막으로 셌을 때의 글 테이블 상태. 그 뒤로 쓰기가 없었으면 새 글을 찾지 않아도 된다.
+	version uint64
 }
 
 type postCounter struct {
@@ -79,6 +81,10 @@ func (c *postCounter) get(db *sql.DB, boardUid uint) uint {
 	if time.Since(entry.loaded) > postCountLifetime {
 		entry.upTo, entry.total = 0, 0
 	}
+	version, tracked := models.TablesVersion(db, models.TABLE_POST)
+	if tracked && entry.upTo > 0 && entry.version == version {
+		return entry.total
+	}
 	var added, last uint
 	query := fmt.Sprintf(`SELECT %s COUNT(*), COALESCE(MAX(uid), 0) FROM %s%s AS p
 		WHERE board_uid = ? AND uid > ? AND status IN (?, ?)`, boardListHint("p"), configs.Env.Prefix, models.TABLE_POST)
@@ -90,6 +96,7 @@ func (c *postCounter) get(db *sql.DB, boardUid uint) uint {
 	}
 	entry.total += added
 	entry.upTo = max(entry.upTo, last)
+	entry.version = version
 	return entry.total
 }
 

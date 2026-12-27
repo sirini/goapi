@@ -208,7 +208,7 @@ func (r *NuboAuthRepository) FindMyInfoByUid(userUid uint) models.MyInfoResult {
 
 // 회원 한 명의 행. 로그인 확인, 권한, 레벨과 포인트가 모두 읽으므로 기억해 둔다. 없는 회원이면 빈 값이다.
 func findUserRow(db *sql.DB, userUid uint) models.MyInfoResult {
-	return remember(rowKey{db, "user", userUid, 0}, userRowLifetime, func() (models.MyInfoResult, bool) {
+	return remember(rowKey{db: db, kind: "user", a: userUid}, userRowLifetime, func() (models.MyInfoResult, bool) {
 		info := models.MyInfoResult{}
 		query := fmt.Sprintf(`SELECT uid, id, name, profile, level, point, signature, locale, signup, signin, blocked 
 												FROM %s%s WHERE uid = ? LIMIT 1`, configs.Env.Prefix, models.TABLE_USER)

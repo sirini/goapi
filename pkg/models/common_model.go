@@ -65,6 +65,7 @@ const (
 	TABLE_REWARD_GRANT    Table = "reward_grant"
 	TABLE_USER_ATTENDANCE Table = "user_attendance"
 	TABLE_WITHDRAWN       Table = "withdrawn_member"
+	TABLE_SPOTLIGHT       Table = "post_spotlight"
 	TABLE_GAME_SCORE      Table = "game_score"
 )
 
