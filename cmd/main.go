@@ -19,6 +19,7 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/compress"
 	"github.com/sirini/goapi/internal/configs"
 	"github.com/sirini/goapi/internal/handlers"
+	"github.com/sirini/goapi/internal/middlewares"
 	"github.com/sirini/goapi/internal/repositories"
 	"github.com/sirini/goapi/internal/routers"
 	"github.com/sirini/goapi/internal/securitylog"
@@ -115,6 +116,7 @@ func main() {
 	log.Printf("⚙️ Max body size: %d bytes", sizeLimit)
 
 	goapi := app.Group(fmt.Sprintf("/%s", configs.Env.GoapiBase))
+	goapi.Use(middlewares.CountContentChanges)
 	routers.RegisterRouters(goapi, handler)
 
 	address := net.JoinHostPort(configs.Env.GoHost, configs.Env.GoPort)

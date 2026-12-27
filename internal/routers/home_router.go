@@ -13,6 +13,7 @@ import (
 func RegisterHomeRouters(api fiber.Router, h *handlers.Handler) {
 	home := api.Group("/home")
 	home.Post("/page-visit", limiter.New(limiter.Config{Max: 120, Expiration: time.Minute, KeyGenerator: securitylog.RequestPeer}), securitylog.VisitHandler(h.CanAuthenticate))
+	home.Get("/content-version", middlewares.ContentVersionHandler)
 	home.Get("/nubo", h.Home.ShowVersionHandler)
 	home.Get("/visit", h.Home.CountingVisitorHandler)
 	home.Get("/latest", h.Home.LoadAllPostsHandler)
