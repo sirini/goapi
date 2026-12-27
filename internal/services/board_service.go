@@ -457,7 +457,7 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 			return result, err
 		}
 		result.Post.Deal = postItems[0].Deal
-		if s.repos.Item != nil {
+		if s.repos.Item != nil && itemsEnabled(s.repos) {
 			if result.Items, err = s.repos.Item.GetPostItems(param.PostUid, param.UserUid); err != nil {
 				return result, err
 			}
@@ -697,7 +697,7 @@ func (s *NuboBoardService) LoadPost(boardUid uint, postUid uint, userUid uint) (
 		return result, err
 	}
 	post = postItems[0]
-	if s.repos.Item != nil {
+	if s.repos.Item != nil && itemsEnabled(s.repos) {
 		if result.Items, err = s.repos.Item.GetPostItems(postUid, post.Writer.UserUid); err != nil {
 			return result, err
 		}

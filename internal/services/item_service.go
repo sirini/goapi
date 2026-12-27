@@ -24,6 +24,8 @@ const (
 var ErrItemRequestLimit = errors.New("too many item requests today")
 
 type ItemService interface {
+	Enabled() bool
+	SetEnabled(enabled bool) error
 	GetItem(slug string, viewerUid uint) (models.ItemViewResult, error)
 	GetItems(param models.ItemListParam) (models.ItemListResult, error)
 	GetKinds() ([]models.ItemKind, error)

@@ -82,6 +82,9 @@ func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 	if h.Item != nil {
 		item := admin.Group("/item")
 		item.Get("/list", h.Item.AdminItemListHandler)
+		item.Get("/kinds", h.Item.AdminItemKindListHandler)
+		item.Get("/setting", h.Item.ItemSettingLoadHandler)
+		item.Put("/setting", h.Item.ItemSettingSaveHandler)
 		item.Post("/save", h.Item.ItemSaveHandler)
 		item.Post("/merge", h.Item.ItemMergeHandler)
 		item.Delete("/remove", h.Item.ItemRemoveHandler)

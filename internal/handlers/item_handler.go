@@ -12,7 +12,11 @@ import (
 )
 
 type ItemHandler interface {
+	AdminItemKindListHandler(c fiber.Ctx) error
 	AdminItemListHandler(c fiber.Ctx) error
+	ItemSettingLoadHandler(c fiber.Ctx) error
+	ItemSettingSaveHandler(c fiber.Ctx) error
+	ItemSwitchGuard(c fiber.Ctx) error
 	ItemKindListHandler(c fiber.Ctx) error
 	ItemKindRemoveHandler(c fiber.Ctx) error
 	ItemKindSaveHandler(c fiber.Ctx) error

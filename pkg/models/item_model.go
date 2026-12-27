@@ -8,6 +8,11 @@ const (
 	ITEM_MERGED
 )
 
+// 사이트가 아이템 기능을 쓰는지
+type ItemSetting struct {
+	Enabled bool `json:"enabled"`
+}
+
 // 아이템 종류. 이름과 속성은 운영자가 정하므로 어떤 취미나 주제에도 쓸 수 있다.
 type ItemKind struct {
 	Uid        uint     `json:"uid"`
