@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"time"
 
-	_ "github.com/go-sql-driver/mysql"
 	"github.com/sirini/goapi/internal/configs"
 )
 
@@ -33,13 +32,15 @@ func Open(cfg *configs.Config, includeDatabase bool) (*sql.DB, error) {
 		databaseName = cfg.DBName
 	}
 	// interpolateParams=true로 파라미터 쿼리당 왕복 횟수를 3회(PREPARE/EXEC/CLOSE)에서 1회로 단축한다.
+	// 되풀이되는 SELECT는 statement_cache.go가 연결마다 준비해 두고 다시 쓴다.
 	dsn := fmt.Sprintf("%s:%s@%s/%s?charset=utf8mb4&loc=Local&interpolateParams=true",
 		cfg.DBUser, cfg.DBPass, addr, databaseName)
 
-	db, err := sql.Open("mysql", dsn)
+	connector, err := NewStatementConnector(dsn, defaultPrepareAt)
 	if err != nil {
 		return nil, err
 	}
+	db := sql.OpenDB(connector)
 
 	if err = db.Ping(); err != nil {
 		_ = db.Close()

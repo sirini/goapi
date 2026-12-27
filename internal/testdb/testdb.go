@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/sirini/goapi/internal/configs"
+	"github.com/sirini/goapi/pkg/models"
 )
 
 const databaseName = "goapi_community_test"
@@ -39,10 +40,13 @@ func Open(t *testing.T) (*sql.DB, string) {
 		t.Fatal(err)
 	}
 	parsed.DBName = name
-	db, err := sql.Open("mysql", parsed.FormatDSN())
+	// 실제 서버와 같은 연결을 쓰되, 준비한 조회문을 거치는 길이 시험되도록 처음부터 준비한다.
+	parsed.InterpolateParams = true
+	connector, err := models.NewStatementConnector(parsed.FormatDSN(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
+	db := sql.OpenDB(connector)
 	const prefix = "nubo_"
 	previous := configs.Env.Prefix
 	configs.Env.Prefix = prefix

@@ -62,11 +62,12 @@ func (r *NuboBadgeRepository) MarkAnnounced(userUid uint, badgeKeys []string, an
 }
 
 type NuboBadgeRepository struct {
-	db *sql.DB
+	db       *sql.DB
+	featured *featuredBadges
 }
 
 func NewNuboBadgeRepository(db *sql.DB) *NuboBadgeRepository {
-	return &NuboBadgeRepository{db: db}
+	return &NuboBadgeRepository{db: db, featured: newFeaturedBadges()}
 }
 
 func (r *NuboBadgeRepository) Award(param models.BadgeAwardParam) (bool, error) {
@@ -82,6 +83,9 @@ func (r *NuboBadgeRepository) Award(param models.BadgeAwardParam) (bool, error) 
 		return false, err
 	}
 	rows, err := result.RowsAffected()
+	if rows > 0 || err != nil {
+		r.featured.forget(param.UserUid)
+	}
 	return rows > 0, err
 }
 
@@ -122,6 +126,7 @@ func (r *NuboBadgeRepository) UpdateDefinition(definition models.BadgeDefinition
 		configs.Env.Prefix, models.TABLE_BADGE)
 	result, err := r.db.Exec(query, definition.Name, definition.Description, definition.IconKey,
 		definition.ShowInline, definition.SortOrder, definition.Updated, definition.Key)
+	r.featured.forgetAll()
 	if err != nil {
 		return false, err
 	}
@@ -158,11 +163,25 @@ func (r *NuboBadgeRepository) FindForUser(userUid uint, inlineOnly bool) ([]mode
 	return badges, rows.Err()
 }
 
+// 이름 옆에 보이는 배지는 거의 바뀌지 않는데 모든 목록과 글, 댓글이 읽으므로 회원별로 기억해 둔다.
 func (r *NuboBadgeRepository) FindFeaturedForUsers(userUids []uint) (map[uint][]models.UserBadge, error) {
-	result := make(map[uint][]models.UserBadge)
-	if len(userUids) == 0 {
+	result, missing, version := r.featured.find(userUids)
+	if len(missing) == 0 {
 		return result, nil
 	}
+	loaded, err := r.loadFeatured(missing)
+	if err != nil {
+		return nil, err
+	}
+	r.featured.save(missing, loaded, version)
+	for userUid, badges := range loaded {
+		result[userUid] = badges
+	}
+	return result, nil
+}
+
+func (r *NuboBadgeRepository) loadFeatured(userUids []uint) (map[uint][]models.UserBadge, error) {
+	result := make(map[uint][]models.UserBadge)
 	placeholders := strings.TrimRight(strings.Repeat("?,", len(userUids)), ",")
 	args := make([]any, len(userUids))
 	for i, uid := range userUids {
