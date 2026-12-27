@@ -331,6 +331,7 @@ func (s *NuboBoardService) GetListItem(param models.BoardListParam) (models.Boar
 		totalPostCount uint
 		boardConfig    models.BoardConfig
 		blackList      []uint
+		searching      bool
 		findErr        error
 		wg             sync.WaitGroup
 	)
@@ -345,7 +346,7 @@ func (s *NuboBoardService) GetListItem(param models.BoardListParam) (models.Boar
 	}()
 	go func() {
 		defer wg.Done()
-		posts, findErr = s.repos.Board.FindPosts(param)
+		posts, searching, findErr = s.repos.Board.FindPostsSoFar(param)
 		if countAfterFind && findErr == nil {
 			totalPostCount = s.repos.Board.GetTotalCount(param)
 		}
@@ -378,6 +379,7 @@ func (s *NuboBoardService) GetListItem(param models.BoardListParam) (models.Boar
 		Posts:          posts,
 		BlackList:      blackList,
 		IsAdmin:        isAdmin,
+		IsSearching:    searching,
 	}, nil
 }
 

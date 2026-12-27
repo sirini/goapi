@@ -95,6 +95,7 @@ func (s *NuboTradeService) GetList(param models.BoardListParam) (models.TradeLis
 	}
 	return models.TradeListResult{
 		TotalPostCount: boardResult.TotalPostCount,
+		IsSearching:    boardResult.IsSearching,
 		Config:         boardResult.Config,
 		Notices:        notices,
 		Posts:          posts,

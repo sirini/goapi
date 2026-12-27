@@ -21,9 +21,9 @@ func (r listAccessBoardRepo) GetNoticePosts(uint, uint) ([]models.BoardListItem,
 	*r.reads++
 	return append([]models.BoardListItem{}, r.notices...), nil
 }
-func (r listAccessBoardRepo) FindPosts(param models.BoardListParam) ([]models.BoardListItem, error) {
+func (r listAccessBoardRepo) FindPostsSoFar(param models.BoardListParam) ([]models.BoardListItem, bool, error) {
 	*r.received = param
-	return append([]models.BoardListItem{}, r.posts...), nil
+	return append([]models.BoardListItem{}, r.posts...), false, nil
 }
 func (r listAccessBoardRepo) GetTotalCount(models.BoardListParam) uint { return uint(len(r.posts)) }
 func (r listAccessBoardRepo) GetBoardConfig(uid uint) models.BoardConfig {

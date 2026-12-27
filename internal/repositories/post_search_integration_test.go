@@ -155,6 +155,57 @@ func TestTextSearchCountSettles(t *testing.T) {
 	}
 }
 
+// 시간이 모자라면 찾은 만큼 답하고, 다시 물으면 이어서 찾아 끝내 모두 찾는다.
+func TestTextSearchContinuesWhereItStopped(t *testing.T) {
+	db, prefix := testdb.Open(t)
+	repos := repositories.NewRepository(db)
+	writer := testdb.User(t, db, prefix, "writer", 1, 0)
+	board, cat := testdb.Board(t, db, prefix, "open", int(models.BOARD_BOARD))
+	defer repositories.SetSearchFindPatience(repositories.SetSearchFindPatience(0))
+	want := []uint{}
+	for i := 60; i > 0; i-- {
+		content := "평범한 글"
+		if i%20 == 1 {
+			content = "드문말"
+			want = append(want, uint(i*1000))
+		}
+		testdb.Exec(t, db, prefix, `INSERT INTO {p}post (uid, board_uid, user_uid, category_uid, title, content, submitted, status)
+			VALUES (?, ?, ?, ?, 't', ?, 1, 0)`, i*1000, board, writer, cat, content)
+	}
+	param := models.BoardListParam{BoardUid: board, Option: models.SEARCH_CONTENT, Keyword: "드문말", Limit: 10, Page: 1}
+	for rounds := 1; ; rounds++ {
+		posts, more, err := repos.Board.FindPostsSoFar(param)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := []uint{}
+		for _, post := range posts {
+			got = append(got, post.Uid)
+		}
+		if !slices.Equal(got, want[:len(got)]) {
+			t.Fatalf("round %d: got %v, want the first of %v", rounds, got, want)
+		}
+		if rounds == 1 && !more {
+			t.Fatal("the first answer claims to be complete")
+		}
+		if !more {
+			if len(got) != len(want) {
+				t.Fatalf("finished with %v, want %v", got, want)
+			}
+			break
+		}
+		if rounds > 200 {
+			t.Fatal("the search never finished")
+		}
+	}
+	// 한 쪽을 채웠으면 더 찾지 않아도 끝난 것이다.
+	param.Keyword, param.Limit = "평범", 1
+	repositories.SetSearchFindPatience(time.Minute)
+	if posts, more, err := repos.Board.FindPostsSoFar(param); err != nil || more || len(posts) != 1 {
+		t.Fatal(posts, more, err)
+	}
+}
+
 func queryUids(t *testing.T, db *sql.DB, prefix string, query string, args ...any) []uint {
 	t.Helper()
 	rows, err := db.Query(testdb.Q(prefix, query), args...)

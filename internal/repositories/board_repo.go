@@ -35,6 +35,7 @@ type BoardRepository interface {
 	GetWriterInfo(userUid uint) models.BoardWriter
 	GetTotalCount(param models.BoardListParam) uint
 	FindPosts(param models.BoardListParam) ([]models.BoardListItem, error)
+	FindPostsSoFar(param models.BoardListParam) ([]models.BoardListItem, bool, error)
 }
 
 type NuboBoardRepository struct {
@@ -565,6 +566,13 @@ var farPageOffset uint = 5000
 
 // 게시글 목록 가져오기
 func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.BoardListItem, error) {
+	items, _, err := r.FindPostsSoFar(param)
+	return items, err
+}
+
+// 오래 걸리는 제목·본문 검색은 찾은 만큼만 돌려주고, 더 나올 수 있으면 true를 함께 돌려준다.
+func (r *NuboBoardRepository) FindPostsSoFar(param models.BoardListParam) ([]models.BoardListItem, bool, error) {
+	searching := false
 	items := make([]models.BoardListItem, 0)
 	normalLimit := param.Limit
 	if param.NoticeCount < param.Limit {
@@ -585,7 +593,7 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 	if param.Trade.Active() {
 		conditions, conditionArgs, ok := r.listConditions(param)
 		if !ok {
-			return items, nil
+			return items, searching, nil
 		}
 		sort := ""
 		switch param.Trade.Sort {
@@ -618,7 +626,7 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 		case models.SEARCH_TAG:
 			tagUids, _ := r.GetTagUids(param.Keyword)
 			if tagUids == "" {
-				return items, nil
+				return items, searching, nil
 			}
 			subQuery = fmt.Sprintf(`
             SELECT DISTINCT ph.post_uid as uid FROM %s%s AS ph
@@ -647,13 +655,14 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 			args = append(args, searchValue, normalLimit, offset)
 
 		case models.SEARCH_TITLE, models.SEARCH_CONTENT:
-			uids, ok, err := r.findTextSearch(param, normalLimit, offset)
+			uids, more, ok, err := r.findTextSearch(param, normalLimit, offset)
 			if err != nil {
-				return nil, err
+				return nil, false, err
 			}
+			searching = more
 			if ok {
 				if len(uids) == 0 {
-					return items, nil
+					return items, searching, nil
 				}
 				// 찾은 뒤에 지워지거나 비밀글이 되었을 수 있으므로 상태를 다시 본다.
 				subQuery = fmt.Sprintf("SELECT uid FROM %s%s WHERE board_uid = ? AND %s AND uid IN (%s)",
@@ -672,7 +681,7 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 			args = append(args, searchValue, normalLimit, offset)
 
 		default:
-			return items, nil
+			return items, searching, nil
 		}
 	} else {
 		direction, limit := "DESC", normalLimit
@@ -680,7 +689,7 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 		if offset >= farPageOffset {
 			total := postCounts.get(r.db, param.BoardUid)
 			if offset >= total {
-				return items, nil
+				return items, searching, nil
 			}
 			if offset > total/2 {
 				direction, limit = "ASC", min(normalLimit, total-offset)
@@ -729,9 +738,9 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 		items, err = load()
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return items, attachPostReactions(r.db, items, param.UserUid)
+	return items, searching, attachPostReactions(r.db, items, param.UserUid)
 }
 
 func (r *NuboBoardRepository) scanListItems(query string, args []any) ([]models.BoardListItem, error) {

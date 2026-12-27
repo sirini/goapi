@@ -1,8 +1,10 @@
 package repositories
 
 import (
+	"cmp"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +18,13 @@ import (
 //   - 전체 개수는 쪽 수를 셈하는 데만 쓰이므로 잠깐만 기다리고, 다 세지 못했으면 지금까지의 비율로 어림한 뒤 나머지는 뒤에서 마저 센다.
 //   - 같은 검색을 다시 하거나 쪽을 넘기면 이어서 쓴다.
 var searchCountPatience = 20 * time.Millisecond
+
+// 드문 말은 글을 끝까지 훑어야 한다. 한 번에 이만큼만 찾고, 다 찾지 못했으면 찾은 만큼 먼저 답한다.
+// 같은 요청을 다시 보내면 이어서 찾는다.
+var searchFindPatience = 300 * time.Millisecond
+
+// 이어서 찾는 요청은 첫 화면을 이미 받은 뒤이므로 더 오래 찾는다.
+const searchContinueFactor = 3
 
 const (
 	searchLifetime = 5 * time.Minute
@@ -110,24 +119,23 @@ func (s *postSearch) scan(from uint, below uint, room int) ([]uint, uint, error)
 			searchHint("p", s.key.option), table, condition), args...).Scan(&count)
 		return nil, count, err
 	}
-	rows, err := s.key.db.Query(fmt.Sprintf("SELECT %s uid FROM %s WHERE %s AND uid >= ? AND uid < ? ORDER BY uid DESC",
+	// 거꾸로 읽으면 DB가 앞으로 읽을 자리를 미리 가져오지 못해 훨씬 느리다. 읽은 뒤에 뒤집는다.
+	rows, err := s.key.db.Query(fmt.Sprintf("SELECT %s uid FROM %s WHERE %s AND uid >= ? AND uid < ?",
 		searchHint("p", s.key.option), table, condition), args...)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer rows.Close()
 	var uids []uint
-	var count uint
 	for rows.Next() {
 		var uid uint
 		if err := rows.Scan(&uid); err != nil {
 			return nil, 0, err
 		}
-		if count++; len(uids) < room {
-			uids = append(uids, uid)
-		}
+		uids = append(uids, uid)
 	}
-	return uids, count, rows.Err()
+	slices.SortFunc(uids, func(a, b uint) int { return cmp.Compare(b, a) })
+	return uids[:min(room, len(uids))], uint(len(uids)), rows.Err()
 }
 
 // 지난번 이후에 올라온 글을 앞에 더한다. 처음이면 시작할 자리를 정한다.
@@ -188,24 +196,32 @@ func (s *postSearch) state() (found int, total uint, done bool) {
 	return len(s.uids), s.total, s.next == 1 || s.top == 0
 }
 
-// 앞에서부터 need개를 찾을 때까지 살펴본다.
-func (s *postSearch) find(offset uint, limit uint) ([]uint, error) {
+// 앞에서부터 보여 줄 만큼 찾거나 정한 시간이 지날 때까지 살펴본다. 시간이 모자라 더 나올 수 있으면 true를 함께 돌려준다.
+func (s *postSearch) find(offset uint, limit uint) ([]uint, bool, error) {
 	if err := s.catchUp(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	for {
+	patience := searchFindPatience
+	if time.Since(s.started) > patience {
+		patience *= searchContinueFactor
+	}
+	for deadline := time.Now().Add(patience); ; {
 		found, _, done := s.state()
 		if done || uint(found) >= offset+limit {
 			break
 		}
 		if err := s.advance(); err != nil {
-			return nil, err
+			return nil, false, err
+		}
+		if !time.Now().Before(deadline) {
+			break
 		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	first := min(offset, uint(len(s.uids)))
-	return append([]uint(nil), s.uids[first:min(first+limit, uint(len(s.uids)))]...), nil
+	found := uint(len(s.uids))
+	first := min(offset, found)
+	return append([]uint(nil), s.uids[first:min(first+limit, found)]...), s.next > 1 && s.top > 0 && found < offset+limit, nil
 }
 
 func (s *postSearch) count() uint {
@@ -304,22 +320,22 @@ func (r *NuboBoardRepository) countTextSearch(param models.BoardListParam) uint 
 	return r.textSearch(param).count() + uint(len(own))
 }
 
-// 한 쪽에 보일 글 번호. 저장한 번호로 답할 수 없을 만큼 뒤쪽이면 false를 돌려준다.
-func (r *NuboBoardRepository) findTextSearch(param models.BoardListParam, limit uint, offset uint) ([]uint, bool, error) {
+// 한 쪽에 보일 글 번호와, 오래된 글에서 더 나올 수 있는지. 저장한 번호로 답할 수 없을 만큼 뒤쪽이면 ok가 false다.
+func (r *NuboBoardRepository) findTextSearch(param models.BoardListParam, limit uint, offset uint) (uids []uint, more bool, ok bool, err error) {
 	if offset+limit > maxSearchUids {
-		return nil, false, nil
+		return nil, false, false, nil
 	}
 	own, err := r.ownSecrets(param)
 	if err != nil {
-		return nil, false, err
+		return nil, false, false, err
 	}
 	if len(own) == 0 {
-		uids, err := r.textSearch(param).find(offset, limit)
-		return uids, true, err
+		uids, more, err = r.textSearch(param).find(offset, limit)
+		return uids, more, true, err
 	}
-	uids, err := r.textSearch(param).find(0, offset+limit)
+	uids, more, err = r.textSearch(param).find(0, offset+limit)
 	if err != nil {
-		return nil, false, err
+		return nil, false, false, err
 	}
 	merged := make([]uint, 0, len(uids)+len(own))
 	for len(uids) > 0 || len(own) > 0 {
@@ -330,7 +346,7 @@ func (r *NuboBoardRepository) findTextSearch(param models.BoardListParam, limit 
 		}
 	}
 	first := min(offset, uint(len(merged)))
-	return merged[first:min(first+limit, uint(len(merged)))], true, nil
+	return merged[first:min(first+limit, uint(len(merged)))], more, true, nil
 }
 
 func uidList(uids []uint) string {

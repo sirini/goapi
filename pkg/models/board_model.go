@@ -268,6 +268,8 @@ type BoardListResult struct {
 	Posts          []BoardListItem `json:"posts"`
 	BlackList      []uint          `json:"blackList"`
 	IsAdmin        bool            `json:"isAdmin"`
+	// 아직 살펴보지 않은 오래된 글이 있다. 같은 요청을 다시 보내면 이어서 찾은 결과를 받는다.
+	IsSearching bool `json:"isSearching"`
 }
 
 // 사용자 작품 스튜디오 정렬 방식 정의

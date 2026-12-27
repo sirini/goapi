@@ -90,6 +90,7 @@ type TradeListResult struct {
 	Posts          []TradeListItem `json:"posts"`
 	BlackList      []uint          `json:"blackList"`
 	IsAdmin        bool            `json:"isAdmin"`
+	IsSearching    bool            `json:"isSearching"`
 }
 
 type TradeViewResult struct {
