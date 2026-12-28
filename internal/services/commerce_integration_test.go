@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -452,9 +453,23 @@ func TestSitemapListsOnlyPublicPagesMySQL(t *testing.T) {
 			t.Fatalf("private post %d is listed", uid)
 		}
 	}
+	// 새 글 몇 개만 읽어도 거기 없는 게시판의 때를 안다.
+	quiet, quietCategory := testdb.Board(t, db, prefix, "smquiet", int(models.BOARD_BOARD))
+	empty, _ := testdb.Board(t, db, prefix, "smempty", int(models.BOARD_BOARD))
+	add(quiet, quietCategory, "q", models.CONTENT_NORMAL)
+	add(open, openCategory, "z", models.CONTENT_NORMAL)
+	few, err := repositories.NewNuboHomeRepository(db, nil).GetSitemap(1)
+	if err != nil || len(few.Posts) != 1 || empty < 1 {
+		t.Fatalf("few = %+v %v", few, err)
+	}
+	for _, board := range few.Boards {
+		if want := map[string]uint64{"smopen": 200, "smquiet": 200}[board.Id]; board.Modified != want && strings.HasPrefix(board.Id, "sm") {
+			t.Fatalf("board = %+v", board)
+		}
+	}
 	for _, board := range result.Boards {
-		if board.Id == "smopen" && board.Name == "" {
-			t.Fatal("the board name is missing")
+		if board.Id == "smopen" && (board.Name == "" || board.Modified != 200) {
+			t.Fatalf("board = %+v", board)
 		}
 		if board.Id == "smclosed" || board.Id == "smpaid" {
 			t.Fatalf("private board %s is listed", board.Id)

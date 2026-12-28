@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -337,28 +338,29 @@ func (r *NuboHomeRepository) GetSitemap(limit uint) (models.SitemapResult, error
 	result := models.SitemapResult{Boards: []models.SitemapBoard{}, Posts: []models.SitemapPost{}, Items: []models.SitemapItem{}}
 	public := "b.level_list = 0 AND b.level_view = 0 AND b.point_view >= 0"
 
-	rows, err := r.db.Query(fmt.Sprintf(`SELECT b.id, b.name, b.info, COALESCE(MAX(GREATEST(p.submitted, p.modified)), 0)
-		FROM %s%s b LEFT JOIN %s%s p ON p.board_uid = b.uid AND p.status IN (?, ?)
-		WHERE %s GROUP BY b.uid, b.id, b.name, b.info ORDER BY b.uid`,
-		configs.Env.Prefix, models.TABLE_BOARD, configs.Env.Prefix, models.TABLE_POST, public),
-		models.CONTENT_NORMAL, models.CONTENT_NOTICE)
+	rows, err := r.db.Query(fmt.Sprintf(`SELECT b.uid, b.id, b.name, b.info FROM %s%s b WHERE %s ORDER BY b.uid`,
+		configs.Env.Prefix, models.TABLE_BOARD, public))
 	if err != nil {
 		return result, err
 	}
 	defer rows.Close()
+	boardUids := []uint{}
 	for rows.Next() {
+		var boardUid uint
 		board := models.SitemapBoard{}
-		if err := rows.Scan(&board.Id, &board.Name, &board.Info, &board.Modified); err != nil {
+		if err := rows.Scan(&boardUid, &board.Id, &board.Name, &board.Info); err != nil {
 			return result, err
 		}
+		boardUids = append(boardUids, boardUid)
 		result.Boards = append(result.Boards, board)
 	}
 	if err := rows.Err(); err != nil {
 		return result, err
 	}
 
-	posts, err := r.db.Query(fmt.Sprintf(`SELECT b.id, p.uid, p.title, GREATEST(p.submitted, p.modified)
-		FROM %s%s p JOIN %s%s b ON b.uid = p.board_uid
+	// 게시판부터 읽으면 모든 글을 모아 정렬하므로, 글을 새것부터 읽다가 정한 수에서 멈추게 순서를 정해 준다.
+	posts, err := r.db.Query(fmt.Sprintf(`SELECT STRAIGHT_JOIN b.id, p.uid, p.title, GREATEST(p.submitted, p.modified)
+		FROM %s%s p FORCE INDEX (PRIMARY) JOIN %s%s b ON b.uid = p.board_uid
 		WHERE p.status IN (?, ?) AND %s ORDER BY p.uid DESC LIMIT ?`,
 		configs.Env.Prefix, models.TABLE_POST, configs.Env.Prefix, models.TABLE_BOARD, public),
 		models.CONTENT_NORMAL, models.CONTENT_NOTICE, limit)
@@ -366,15 +368,31 @@ func (r *NuboHomeRepository) GetSitemap(limit uint) (models.SitemapResult, error
 		return result, err
 	}
 	defer posts.Close()
+	changed := map[string]uint64{}
 	for posts.Next() {
 		post := models.SitemapPost{}
 		if err := posts.Scan(&post.BoardId, &post.Uid, &post.Title, &post.Modified); err != nil {
 			return result, err
 		}
+		changed[post.BoardId] = max(changed[post.BoardId], post.Modified)
 		result.Posts = append(result.Posts, post)
 	}
 	if err := posts.Err(); err != nil {
 		return result, err
+	}
+
+	// 게시판이 바뀐 때는 위에서 읽은 글로 정한다. 새 글이 뜸해 거기 없는 게시판만 마지막 글을 따로 본다.
+	for i := range result.Boards {
+		board := &result.Boards[i]
+		if board.Modified = changed[board.Id]; board.Modified > 0 || uint(len(result.Posts)) < limit {
+			continue
+		}
+		err := r.db.QueryRow(fmt.Sprintf(`SELECT GREATEST(submitted, modified) FROM %s%s
+			WHERE board_uid = ? AND status IN (?, ?) ORDER BY uid DESC LIMIT 1`, configs.Env.Prefix, models.TABLE_POST),
+			boardUids[i], models.CONTENT_NORMAL, models.CONTENT_NOTICE).Scan(&board.Modified)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return result, err
+		}
 	}
 
 	items, err := r.db.Query(fmt.Sprintf(`SELECT slug, name, GREATEST(created, modified) FROM %s%s
