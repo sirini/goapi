@@ -33,7 +33,9 @@ func startGovips() {
 		}
 	}()
 	vips.LoggingSettings(nil, vips.LogLevelWarning)
-	govipsStartupErr = vips.Startup(nil)
+	limitNativeMemory()
+	// 같은 사진을 다시 줄이는 일은 없으므로 처리 결과를 기억하지 않는다.
+	govipsStartupErr = vips.Startup(&vips.Config{ConcurrencyLevel: 1})
 }
 
 func (p *GovipsProcessor) ProcessFile(inputPath string, variants []Variant) error {
@@ -48,6 +50,7 @@ func (p *GovipsProcessor) ProcessFile(inputPath string, variants []Variant) erro
 	if err != nil {
 		return fmt.Errorf("load image file: %w", err)
 	}
+	defer releaseNativeMemory()
 	defer image.Close()
 
 	return p.process(image, variants)
@@ -65,6 +68,7 @@ func (p *GovipsProcessor) ProcessBuffer(input []byte, variants []Variant) error 
 	if err != nil {
 		return fmt.Errorf("load image buffer: %w", err)
 	}
+	defer releaseNativeMemory()
 	defer image.Close()
 
 	return p.process(image, variants)
