@@ -39,6 +39,7 @@ type AuthService interface {
 	GetUserAndHash(id string) (models.MyInfoResult, string)
 	Logout(userUid uint)
 	ResetPassword(param models.ResetPasswordParam) error
+	FindImportedId(loginId string) string
 	Signin(id string, pw string) models.MyInfoResult
 	SignupStatus() models.SignupStatus
 	Signup(param models.SignupParam) (models.SignupResult, error)
@@ -129,6 +130,7 @@ func (s *NuboAuthService) SignupStatus() models.SignupStatus {
 		Mode:                     mode,
 		MailConfigured:           s.mailer.Configured(),
 		OAuthRegistrationAllowed: mode == "verified_email",
+		ImportedLogin:            s.repos.Auth.HasImportedLogin(),
 	}
 }
 
@@ -162,6 +164,11 @@ func (s *NuboAuthService) GetUserAndHash(id string) (models.MyInfoResult, string
 	userInfo := s.repos.Auth.FindMyInfoByUid(userUid)
 	storedHash := s.repos.Auth.FindUserPasswordByUid(userUid)
 	return userInfo, storedHash
+}
+
+// 다른 게시판 프로그램에서 쓰던 아이디를 로그인 메일로 바꾸기
+func (s *NuboAuthService) FindImportedId(loginId string) string {
+	return s.repos.Auth.FindIdByImportedLogin(loginId)
 }
 
 // 로그아웃하기

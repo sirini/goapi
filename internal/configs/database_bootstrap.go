@@ -25,6 +25,7 @@ var baseTableNames = []string{
 	"user_sanction", "item_kind", "item", "post_item", "item_review", "item_review_answer", "deal",
 	"trade_watch", "trade_contract", "trade_review", "user_memo",
 	"deal_report", "keyword_alert", "reward_grant", "user_attendance", "withdrawn_member",
+	"imported_member", "imported_post",
 }
 
 // 지정한 이름의 DB가 없으면 utf8mb4 기본값으로 생성한다.

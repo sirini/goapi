@@ -17,6 +17,7 @@ type HomeHandler interface {
 	LoadAllPostsHandler(c fiber.Ctx) error
 	LoadPostsByIdHandler(c fiber.Ctx) error
 	LoadSitemapHandler(c fiber.Ctx) error
+	ImportedPostHandler(c fiber.Ctx) error
 }
 
 type NuboHomeHandler struct {
@@ -134,6 +135,20 @@ func (h *NuboHomeHandler) LoadSitemapHandler(c fiber.Ctx) error {
 	result, err := h.service.Home.GetSitemap()
 	if err != nil {
 		return utils.Err(c, "Failed to get public pages", models.CODE_FAILED_OPERATION)
+	}
+	return utils.Ok(c, result)
+}
+
+// 다른 게시판 프로그램에서 쓰던 글 주소를 지금 주소로 바꿔 주는 핸들러. 글 번호만 알려 주므로 권한은 글 화면이 확인한다.
+func (h *NuboHomeHandler) ImportedPostHandler(c fiber.Ctx) error {
+	board, slug := c.Query("board"), c.Query("slug")
+	oldId, _ := strconv.ParseUint(c.Query("id", "0"), 10, 32)
+	if board == "" || len(board) > 30 || len(slug) > 1000 || (oldId < 1 && slug == "") {
+		return utils.Err(c, "Invalid old address", models.CODE_INVALID_PARAMETER)
+	}
+	result, found := h.service.Home.FindImportedPost(board, uint(oldId), slug)
+	if !found {
+		return utils.Err(c, "Not found", models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }

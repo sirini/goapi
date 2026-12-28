@@ -381,6 +381,8 @@ type BoardAttachedImage struct {
 	Thumbnail   BoardThumbnail `json:"thumbnail"`
 	Exif        BoardExif      `json:"exif"`
 	Description string         `json:"description"`
+	// AI가 아니라 사람이 쓴 설명인지
+	Written bool `json:"written,omitempty"`
 }
 
 // 게시글 작성자의 최근 글/댓글에 전달할 게시판 기본 설정값 정의

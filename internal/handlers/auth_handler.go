@@ -181,6 +181,10 @@ func (h *NuboAuthHandler) SigninHandler(c fiber.Ctx) error {
 	id := form.ID
 	pw := form.Password // 일반 문자열이어야 함
 
+	// 다른 게시판 프로그램에서 옮겨 온 회원은 메일 대신 예전 아이디를 적어도 된다.
+	if id != "" && len(id) <= 100 && !utils.IsValidEmail(id) {
+		id = h.service.Auth.FindImportedId(id)
+	}
 	if len(pw) < 1 || !utils.IsValidEmail(id) {
 		return utils.Err(c, "Failed to sign in, invalid ID or password", models.CODE_INVALID_PARAMETER)
 	}
@@ -200,10 +204,12 @@ func (h *NuboAuthHandler) SigninHandler(c fiber.Ctx) error {
 	if !matched {
 		return utils.Err(c, "Failed to sign in, invalid ID or password", models.CODE_INVALID_PARAMETER)
 	}
-	var migratedHash string
+	// 예전 방식의 비밀번호는 맞는 것을 확인한 지금 bcrypt로 바꾼다. 바꾸지 못하면 원래 값으로 로그인한다.
 	if legacy {
 		if newBcryptHash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost); err == nil {
-			migratedHash = string(newBcryptHash)
+			if h.service.Auth.ChangeHashForPassword(user.Uid, string(newBcryptHash)) == nil {
+				storedHash = string(newBcryptHash)
+			}
 		}
 	}
 
@@ -212,9 +218,6 @@ func (h *NuboAuthHandler) SigninHandler(c fiber.Ctx) error {
 		return utils.Err(c, "Failed to sign in", models.CODE_FAILED_OPERATION)
 	}
 	signinAttempts.Reset(attemptKey)
-	if migratedHash != "" {
-		_ = h.service.Auth.ChangeHashForPassword(user.Uid, migratedHash)
-	}
 	accessHours, refreshDays := configs.GetJWTAccessRefresh()
 
 	utils.SaveCookie(c, models.AUTH_TOKEN, user.Token, accessHours)

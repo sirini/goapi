@@ -102,7 +102,7 @@ func (r *NuboMailCampaignRepository) ListCampaigns(limit uint) (models.MailCampa
 
 func (r *NuboMailCampaignRepository) GetActiveMailRecipients() ([]models.MailRecipient, error) {
 	result := make([]models.MailRecipient, 0)
-	query := fmt.Sprintf(`SELECT id, name FROM %s%s WHERE id != '' AND blocked = 0 ORDER BY uid`,
+	query := fmt.Sprintf(`SELECT id, name FROM %s%s WHERE id != '' AND id NOT LIKE '%%.invalid' AND blocked = 0 ORDER BY uid`,
 		configs.Env.Prefix, models.TABLE_USER)
 	rows, err := r.db.Query(query)
 	if err != nil {

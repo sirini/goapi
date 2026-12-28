@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -19,6 +20,7 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/compress"
 	"github.com/sirini/goapi/internal/changes"
 	"github.com/sirini/goapi/internal/configs"
+	"github.com/sirini/goapi/internal/gnuboard"
 	"github.com/sirini/goapi/internal/handlers"
 	"github.com/sirini/goapi/internal/middlewares"
 	"github.com/sirini/goapi/internal/repositories"
@@ -31,6 +33,10 @@ import (
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "install" {
 		installDatabase()
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "import-gnuboard5" {
+		importGnuboard(os.Args[2:])
 		return
 	}
 
@@ -163,6 +169,19 @@ func installDatabase() {
 		log.Printf("⚠️ Built-in stickers were not added: %v", err)
 	}
 	log.Println("✅ Database installation completed")
+}
+
+// 그누보드5 사이트를 새로 설치한 NUBO로 옮긴다(베타).
+func importGnuboard(args []string) {
+	if err := configs.LoadConfig(); err != nil {
+		log.Fatal(err)
+	}
+	if err := gnuboard.Run(args, func() (*sql.DB, error) { return models.Open(&configs.Env, true) }, configs.Env.Prefix); err != nil {
+		if !errors.Is(err, gnuboard.ErrReported) {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		os.Exit(1)
+	}
 }
 
 // 기존 DB에는 그대로 연결하고, 없을 때만 서버 연결로 생성한 뒤 다시 연다.

@@ -124,6 +124,9 @@ var inertExtensions = map[string]struct{}{
 	".zip": {}, ".7z": {}, ".rar": {}, ".tar": {}, ".gz": {}, ".tgz": {}, ".bz2": {}, ".xz": {},
 }
 
+// StoredExtension은 업로드 폴더에 저장할 때 쓸 확장자다. 실행될 수 있는 것은 .bin이 된다.
+func StoredExtension(fileName string) string { return storedExtension(fileName) }
+
 func storedExtension(fileName string) string {
 	ext := strings.ToLower(filepath.Ext(fileName))
 	if _, ok := inertExtensions[ext]; ok {

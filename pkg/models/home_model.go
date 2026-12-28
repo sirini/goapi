@@ -98,3 +98,9 @@ type SitemapResult struct {
 	Posts  []SitemapPost  `json:"posts"`
 	Items  []SitemapItem  `json:"items"`
 }
+
+// 옮겨 온 글의 지금 위치
+type ImportedPostResult struct {
+	BoardId string `json:"boardId"`
+	PostUid uint   `json:"postUid"`
+}

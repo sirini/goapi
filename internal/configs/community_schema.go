@@ -278,6 +278,23 @@ var communityTables = []struct {
 	KEY idx_withdrawn_member_user (user_uid),
 	KEY idx_withdrawn_member_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 다른 게시판 프로그램에서 옮겨 온 회원의 예전 아이디와 비밀번호. 비밀번호는 첫 로그인 때 bcrypt로 바뀌고 여기서는 지워진다.
+	{"imported_member", `CREATE TABLE IF NOT EXISTS {p}imported_member (
+	user_uid INT UNSIGNED NOT NULL,
+	login_id VARCHAR(100) NOT NULL,
+	password VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '',
+	PRIMARY KEY (user_uid),
+	KEY idx_imported_member_login (login_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 옮겨 온 글의 예전 주소. 검색 결과와 즐겨찾기로 들어온 방문자를 새 주소로 보낸다.
+	{"imported_post", `CREATE TABLE IF NOT EXISTS {p}imported_post (
+	board VARCHAR(30) CHARACTER SET ascii NOT NULL,
+	old_id INT UNSIGNED NOT NULL,
+	post_uid INT UNSIGNED NOT NULL,
+	slug_key CHAR(40) CHARACTER SET ascii NOT NULL DEFAULT '',
+	PRIMARY KEY (board, old_id),
+	KEY idx_imported_post_slug (board, slug_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
 	// 스킨 화면의 작은 게임이 남기는 기록. 회원마다 게임·모드별로 전체 기간(week 0)과 주마다(그 주 월요일의 날짜) 최고 기록 하나씩을 둔다.
 	{"game_score", `CREATE TABLE IF NOT EXISTS {p}game_score (
 	game VARCHAR(40) CHARACTER SET ascii NOT NULL,
@@ -322,6 +339,8 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 		{"sticker_pack", "built_in", "VARCHAR(50) NOT NULL DEFAULT ''"},
 		// 후기를 쓸 때 고르는 질문과 선택지
 		{"item_kind", "questions", "TEXT"},
+		// 사람이 쓴 사진 설명(옮겨 온 글)이면 1, AI가 만들었으면 0
+		{"image_description", "written", "TINYINT UNSIGNED NOT NULL DEFAULT 0"},
 		{"deal", "url_key", "CHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''"},
 	} {
 		if err := ensureColumn(db, prefix+column.table, column.name, column.ddl); err != nil {

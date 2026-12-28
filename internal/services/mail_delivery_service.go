@@ -28,6 +28,10 @@ func (m *trackedMailer) Status() models.MailStatus {
 }
 
 func (m *trackedMailer) Send(message models.MailMessage) (models.MailDelivery, error) {
+	// 메일 없이 옮겨 온 회원의 주소는 실제로 없다. 되돌아오는 메일이 쌓이면 다른 메일까지 막힌다.
+	if strings.HasSuffix(strings.ToLower(strings.TrimSpace(message.To)), ".invalid") {
+		return models.MailDelivery{}, nil
+	}
 	delivery, err := m.mailer.Send(message)
 	record := models.MailDeliveryRecord{
 		Type:              mailDeliveryType(message.Tags),

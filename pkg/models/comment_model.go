@@ -26,6 +26,8 @@ type CommentItem struct {
 	Modified   uint64            `json:"modified"`
 	Status     Status            `json:"status"`
 	Content    string            `json:"content"`
+	// 비밀 댓글이라 내용을 가렸다.
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // 댓글 목록 가져오기 결과 정의

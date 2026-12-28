@@ -27,6 +27,7 @@ type HomeRepository interface {
 	FindLatestPostsByImageDescription(param models.HomePostParam) ([]models.HomePostItem, error)
 	FindLatestPostsByTitleContent(param models.HomePostParam) ([]models.HomePostItem, bool, error)
 	FindLatestPostsByUserUidCatUid(param models.HomePostParam) ([]models.HomePostItem, error)
+	FindImportedPost(board string, oldId uint, slugKey string) (models.ImportedPostResult, bool)
 	FindLatestPostsByTag(param models.HomePostParam) ([]models.HomePostItem, error)
 	GetBoardBasicSettings(boardUid uint) models.BoardBasicSettingResult
 	GetBoardIDs() []string
@@ -587,4 +588,21 @@ func (r *NuboHomeRepository) loadWritersBatch(userUids []uint) (map[uint]models.
 		result[w.UserUid] = w
 	}
 	return result, rows.Err()
+}
+
+// 옮겨 오기 전의 주소로 지금 글을 찾는다. 번호가 없으면 제목으로 된 주소를 찾는다.
+func (r *NuboHomeRepository) FindImportedPost(board string, oldId uint, slugKey string) (models.ImportedPostResult, bool) {
+	result := models.ImportedPostResult{}
+	condition, value := "i.old_id = ?", any(oldId)
+	if oldId < 1 {
+		if slugKey == "" {
+			return result, false
+		}
+		condition, value = "i.slug_key = ?", slugKey
+	}
+	query := fmt.Sprintf(`SELECT b.id, p.uid FROM %simported_post i JOIN %s%s p ON p.uid = i.post_uid JOIN %s%s b ON b.uid = p.board_uid
+		WHERE i.board = ? AND %s AND p.status <> ? LIMIT 1`,
+		configs.Env.Prefix, configs.Env.Prefix, models.TABLE_POST, configs.Env.Prefix, models.TABLE_BOARD, condition)
+	err := r.db.QueryRow(query, board, value, models.CONTENT_REMOVED).Scan(&result.BoardId, &result.PostUid)
+	return result, err == nil
 }

@@ -5,9 +5,11 @@ import (
 
 	"github.com/sirini/goapi/internal/repositories"
 	"github.com/sirini/goapi/pkg/models"
+	"github.com/sirini/goapi/pkg/utils"
 )
 
 type HomeService interface {
+	FindImportedPost(board string, oldId uint, slug string) (models.ImportedPostResult, bool)
 	AddVisitorLog(userUid uint)
 	GetLatestPosts(param models.HomePostParam) ([]models.BoardHomePostItem, error)
 	SearchLatestPosts(param models.HomePostParam) ([]models.BoardHomePostItem, bool, error)
@@ -242,4 +244,13 @@ func (s *NuboHomeService) GetSitemap() (models.SitemapResult, error) {
 // 사이드바 그룹/게시판들 목록 가져오기
 func (s *NuboHomeService) GetSidebarLinks() ([]models.HomeSidebarGroupResult, error) {
 	return s.repos.Home.GetGroupBoardLinks()
+}
+
+// 옮겨 오기 전의 주소로 지금 글 찾기
+func (s *NuboHomeService) FindImportedPost(board string, oldId uint, slug string) (models.ImportedPostResult, bool) {
+	slugKey := ""
+	if oldId < 1 && slug != "" {
+		slugKey = utils.ImportedSlugKey(slug)
+	}
+	return s.repos.Home.FindImportedPost(board, oldId, slugKey)
 }

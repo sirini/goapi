@@ -560,6 +560,7 @@ func (s *NuboBoardService) firstComments(param models.BoardViewParam, total uint
 	if err != nil {
 		return nil, err
 	}
+	hideSecretComments(s.repos, comments, param.BoardUid, param.PostUid, param.UserUid)
 	attachFeaturedBadgesToComments(s.repos.Badge, comments)
 	result.Comments = comments
 	return result, nil

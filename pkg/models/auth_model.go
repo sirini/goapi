@@ -118,7 +118,12 @@ type SignupResult struct {
 	Completed            bool `json:"completed"`
 }
 
+// ImportedPassword는 예전 비밀번호가 imported_member에 있다는 표시다. 어떤 비밀번호와도 맞지 않는다.
+const ImportedPassword = "imported"
+
 type SignupStatus struct {
+	// 예전 아이디로도 로그인할 수 있는 사이트인지
+	ImportedLogin            bool   `json:"importedLogin,omitempty"`
 	Mode                     string `json:"mode"`
 	MailConfigured           bool   `json:"mailConfigured"`
 	OAuthRegistrationAllowed bool   `json:"oauthRegistrationAllowed"`

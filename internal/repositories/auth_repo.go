@@ -17,12 +17,14 @@ type AuthRepository interface {
 	CheckRefreshToken(userUid uint, refreshToken string) bool
 	ConsumeVerificationCode(verifyUid uint, code string, expectedEmail string) (string, bool)
 	ClearRefreshToken(userUid uint)
+	FindIdByImportedLogin(loginId string) string
 	FindMyInfoByIDPW(id string, pw string) models.MyInfoResult
 	FindMyInfoByUid(userUid uint) models.MyInfoResult
 	FindUserInfoByUid(userUid uint) (models.UserInfoResult, error)
 	FindUserPasswordByUid(userUid uint) string
 	FindUserUidById(id string) uint
 	GetAdminUid(boardUid uint) models.BoardAdminUid
+	HasImportedLogin() bool
 	InsertRefreshToken(userUid uint, token string)
 	InsertVerificationCode(id string, code string) uint
 	SaveRefreshToken(userUid uint, refreshToken string)
@@ -240,7 +242,31 @@ func (r *NuboAuthRepository) FindUserPasswordByUid(userUid uint) string {
 	if err != nil {
 		return ""
 	}
+	if hash == models.ImportedPassword {
+		query = fmt.Sprintf("SELECT password FROM %simported_member WHERE user_uid = ? LIMIT 1", configs.Env.Prefix)
+		if err := r.db.QueryRow(query, userUid).Scan(&hash); err != nil {
+			return ""
+		}
+	}
 	return hash
+}
+
+// 다른 게시판 프로그램에서 쓰던 아이디로 지금의 로그인 메일을 찾는다. 옮겨 온 회원이 없으면 빈 값이다.
+func (r *NuboAuthRepository) FindIdByImportedLogin(loginId string) string {
+	var id string
+	query := fmt.Sprintf(`SELECT u.id FROM %simported_member m JOIN %s%s u ON u.uid = m.user_uid WHERE m.login_id = ? LIMIT 1`,
+		configs.Env.Prefix, configs.Env.Prefix, models.TABLE_USER)
+	if err := r.db.QueryRow(query, loginId).Scan(&id); err != nil {
+		return ""
+	}
+	return id
+}
+
+// 예전 아이디로 로그인할 수 있는 사이트인지 확인
+func (r *NuboAuthRepository) HasImportedLogin() bool {
+	var found bool
+	err := r.db.QueryRow(fmt.Sprintf("SELECT EXISTS(SELECT 1 FROM %simported_member)", configs.Env.Prefix)).Scan(&found)
+	return err == nil && found
 }
 
 // 지정된 게시판 UID로 그룹/게시판 관리자 반환하기
@@ -384,6 +410,10 @@ func (r *NuboAuthRepository) UpdateUserSignin(userUid uint) {
 // 사용자의 비밀번호를 SHA256 해시값에서 Bcrypt 해시값으로 업데이트
 func (r *NuboAuthRepository) UpdateUserPasswordHash(userUid uint, newBcryptHash string) error {
 	query := fmt.Sprintf("UPDATE %s%s SET password = ? WHERE uid = ? LIMIT 1", configs.Env.Prefix, models.TABLE_USER)
-	_, err := r.db.Exec(query, newBcryptHash, userUid)
+	if _, err := r.db.Exec(query, newBcryptHash, userUid); err != nil {
+		return err
+	}
+	// 옮겨 온 예전 비밀번호는 더 쓰지 않으므로 남겨 두지 않는다.
+	_, err := r.db.Exec(fmt.Sprintf("UPDATE %simported_member SET password = '' WHERE user_uid = ? AND password <> ''", configs.Env.Prefix), userUid)
 	return err
 }

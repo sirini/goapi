@@ -223,7 +223,7 @@ func (r *NuboBoardViewRepository) GetAttachedImages(postUid uint) ([]models.Boar
 		COALESCE(e.make, ''), COALESCE(e.model, ''), COALESCE(e.aperture, 0),
 		COALESCE(e.iso, 0), COALESCE(e.focal_length, 0), COALESCE(e.exposure, 0),
 		COALESCE(e.width, 0), COALESCE(e.height, 0), COALESCE(e.date, 0),
-		COALESCE(d.description, '')
+		COALESCE(d.description, ''), COALESCE(d.written, 0)
 		FROM %s%s AS f
 		LEFT JOIN %s%s AS ft ON ft.file_uid = f.uid
 		LEFT JOIN %s%s AS e ON e.file_uid = f.uid
@@ -249,7 +249,7 @@ func (r *NuboBoardViewRepository) GetAttachedImages(postUid uint) ([]models.Boar
 			&item.Exif.Make, &item.Exif.Model, &item.Exif.Aperture,
 			&item.Exif.ISO, &item.Exif.FocalLength, &item.Exif.Exposure,
 			&item.Exif.Width, &item.Exif.Height, &item.Exif.Date,
-			&item.Description,
+			&item.Description, &item.Written,
 		)
 		if err != nil {
 			return nil, err
@@ -496,12 +496,12 @@ func (r *NuboBoardViewRepository) loadWriterLatestComment(writerUid uint, viewer
 			(SELECT COUNT(*) FROM %s%s WHERE comment_uid = c.uid AND liked = 1)
 		FROM %s%s AS c
 		STRAIGHT_JOIN %s%s AS p ON p.uid = c.post_uid
-		WHERE c.user_uid = ? AND c.status != ? AND p.board_uid IN (%s)
+		WHERE c.user_uid = ? AND c.status = ? AND p.board_uid IN (%s)
 			AND (p.status IN (?, ?) OR (p.status = ? AND p.user_uid = ?))
 		ORDER BY c.uid DESC LIMIT ?`,
 		prefix, models.TABLE_COMMENT_LIKE, prefix, models.TABLE_COMMENT, prefix, models.TABLE_POST, boardIn)
 
-	args := append([]any{writerUid, models.CONTENT_REMOVED}, boardArgs...)
+	args := append([]any{writerUid, models.CONTENT_NORMAL}, boardArgs...)
 	args = append(args, models.CONTENT_NORMAL, models.CONTENT_NOTICE, models.CONTENT_SECRET, viewer.UserUid, limit)
 	rows, err := r.db.Query(query, args...)
 	if err != nil {

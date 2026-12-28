@@ -158,9 +158,31 @@ func (s *NuboCommentService) List(param models.CommentListParam) (models.Comment
 	if err != nil {
 		return result, err
 	}
+	hideSecretComments(s.repos, comments, param.BoardUid, param.PostUid, param.UserUid)
 	attachFeaturedBadgesToComments(s.repos.Badge, comments)
 	result.Comments = comments
 	return result, nil
+}
+
+const secretCommentContent = "A secret comment"
+
+// 비밀 댓글은 댓글쓴이와 글쓴이, 게시판 관리자만 읽을 수 있다. 댓글을 내보내는 곳은 모두 이 함수를 거쳐야 한다.
+func hideSecretComments(repos *repositories.Repository, comments []models.CommentItem, boardUid uint, postUid uint, userUid uint) {
+	asked, allowed := false, false
+	for i := range comments {
+		comment := &comments[i]
+		if comment.Status != models.CONTENT_SECRET || (userUid > 0 && comment.Writer.UserUid == userUid) {
+			continue
+		}
+		if !asked {
+			asked = true
+			allowed = userUid > 0 && (repos.Auth.CheckPermissionByUid(userUid, boardUid) ||
+				repos.BoardView.IsWriter(models.TABLE_POST, postUid, userUid))
+		}
+		if !allowed {
+			comment.Content, comment.Hidden = secretCommentContent, true
+		}
+	}
 }
 
 // 댓글이 달린 글 번호
