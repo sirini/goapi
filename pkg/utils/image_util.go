@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -310,6 +311,32 @@ func SaveProfileImage(inputPath string) (string, error) {
 	return result, nil
 }
 
+// 목록 사진의 가운데 크기. 화면이 촘촘한 휴대폰에서 작은 사진은 흐리고 큰 사진은 너무 무겁다.
+const (
+	mediumPhotoWidth   = 1024
+	mediumPhotoQuality = 80
+)
+
+var smallPhotoName = regexp.MustCompile(`^(.*/)t([0-9a-f]{8}\.webp)$`)
+
+// MediumPhotoPath는 작은 사진 t<8자리>.webp와 짝인 가운데 크기 m<8자리>.webp의 경로를 돌려준다.
+// 이름의 짝을 알 수 없는 예전 파일이면 빈 값이다.
+func MediumPhotoPath(small string) string {
+	if parts := smallPhotoName.FindStringSubmatch(small); parts != nil {
+		return parts[1] + "m" + parts[2]
+	}
+	return ""
+}
+
+// SaveMediumPhoto는 이미 저장된 사진으로 가운데 크기를 만든다.
+func SaveMediumPhoto(inputPath string, outputPath string) error {
+	return defaultImageProcessor.ProcessFile(inputPath, []imageprocessor.Variant{mediumPhoto(outputPath)})
+}
+
+func mediumPhoto(path string) imageprocessor.Variant {
+	return imageprocessor.Variant{Path: path, Width: mediumPhotoWidth, Quality: mediumPhotoQuality, Format: imageprocessor.FormatWebP}
+}
+
 // 썸네일 이미지 저장하고 경로 반환
 func SaveThumbnailImage(inputPath string) (models.BoardThumbnail, error) {
 	result := models.BoardThumbnail{}
@@ -335,9 +362,11 @@ func SaveThumbnailImage(inputPath string) (models.BoardThumbnail, error) {
 			Quality: 90,
 			Format:  imageprocessor.FormatWebP,
 		},
+		mediumPhoto(MediumPhotoPath(result.Small)),
 	})
 	if err != nil {
 		_ = os.Remove(result.Small)
+		_ = os.Remove(MediumPhotoPath(result.Small))
 		_ = os.Remove(result.Large)
 		return result, err
 	}

@@ -110,6 +110,7 @@ func main() {
 		}
 	}()
 	go services.RunReminders(service.FollowUp)
+	go services.PrepareMediumPhotos(db)
 	app.Use(securitylog.Middleware)
 
 	log.Printf("⚙️ Goapi base: %s\n", configs.Env.GoapiBase)

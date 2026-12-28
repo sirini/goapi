@@ -58,10 +58,14 @@ func PublicUploadPath(filePath string) (string, error) {
 	return publicUploadRoot + "/" + filepath.ToSlash(relativePath), nil
 }
 
+// RemoveUploadFile은 파일을 지운다. 작은 사진이면 짝인 가운데 크기도 함께 지운다.
 func RemoveUploadFile(publicPath string) error {
 	filePath, err := UploadFilePath(publicPath)
 	if err != nil {
 		return err
+	}
+	if medium := MediumPhotoPath(filePath); medium != "" {
+		_ = os.Remove(medium)
 	}
 	return os.Remove(filePath)
 }

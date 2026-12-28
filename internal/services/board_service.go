@@ -900,7 +900,7 @@ func (s *NuboBoardService) SaveAttachments(param models.EditorSaveAttachedParam)
 			for _, path := range s.repos.BoardView.RemoveAttachedFile(attachment.fileUid, attachment.publicPath) {
 				_ = utils.RemoveUploadFile(path)
 			}
-			for _, path := range []string{attachment.thumb.Small, attachment.thumb.Large} {
+			for _, path := range []string{attachment.thumb.Small, utils.MediumPhotoPath(attachment.thumb.Small), attachment.thumb.Large} {
 				if path != "" {
 					_ = os.Remove(path)
 				}

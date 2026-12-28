@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"strconv"
 	"strings"
@@ -202,6 +203,11 @@ func (h *NuboAdminHandler) SkinSettingsLoadHandler(c fiber.Ctx) error {
 	setting, err := h.service.Admin.GetSkinSettings()
 	if err != nil {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+	}
+	if services.MediumPhotosReady() {
+		// 받은 맵은 여러 요청이 함께 쓰므로 고치지 않고 복사한다.
+		setting = maps.Clone(setting)
+		setting["mediumPhotos"] = "1"
 	}
 	return utils.Ok(c, setting)
 }
