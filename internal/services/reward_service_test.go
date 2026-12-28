@@ -29,8 +29,8 @@ func (r *fakeRewardRepo) UpdateUserLevel(_ uint, level int) (bool, error) {
 func (r *fakeRewardRepo) GetPointHistory(uint, int) ([]models.PointHistoryItem, error) {
 	return r.history, nil
 }
-func (r *fakeRewardRepo) CountUserPosts(uint) int    { return r.postCount }
-func (r *fakeRewardRepo) CountUserComments(uint) int { return r.commentCount }
+func (r *fakeRewardRepo) CountUserPosts(uint, int) int    { return r.postCount }
+func (r *fakeRewardRepo) CountUserComments(uint, int) int { return r.commentCount }
 func (r *fakeRewardRepo) CountPostReactions(uint) int {
 	return r.reactionCount
 }

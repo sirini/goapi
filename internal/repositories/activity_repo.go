@@ -13,7 +13,7 @@ import (
 // 출석·활동 보상·관심 키워드를 저장한다.
 type ActivityRepository interface {
 	CheckIn(userUid uint, day uint, point int, bonus int) (models.Attendance, int, error)
-	CountActivities(userUid uint, since uint64) (map[string]int, error)
+	CountActivities(userUid uint, since uint64, keys []string) (map[string]int, error)
 	CountDealFans(postUid uint, writerUid uint, signedUpBefore uint64) (uint, int, error)
 	FindGranted(userUid uint, ref uint) (map[string]bool, error)
 	FindKeywordTargets(postUid uint, writerUid uint, since uint64) (uint, []models.KeywordTarget, error)
@@ -152,18 +152,33 @@ func (r *NuboActivityRepository) FindGranted(userUid uint, ref uint) (map[string
 	return granted, rows.Err()
 }
 
-// 오늘 한 활동을 센다. 내 글에 단 댓글과 반응은 세지 않고, 같은 글에 여러 번 쓴 댓글은 한 번으로 본다.
-func (r *NuboActivityRepository) CountActivities(userUid uint, since uint64) (map[string]int, error) {
-	var comments, reactions, posts int
-	err := r.db.QueryRow(withPrefix(`SELECT
-		(SELECT COUNT(DISTINCT c.post_uid) FROM {p}comment c JOIN {p}post p ON p.uid = c.post_uid
-			WHERE c.user_uid = ? AND c.submitted >= ? AND c.status <> ? AND p.user_uid <> ?),
-		(SELECT COUNT(*) FROM {p}post_like l JOIN {p}post p ON p.uid = l.post_uid
-			WHERE l.user_uid = ? AND l.timestamp >= ? AND l.reaction_type > 0 AND p.user_uid <> ?),
-		(SELECT COUNT(*) FROM {p}post WHERE user_uid = ? AND submitted >= ? AND status <> ?)`),
-		userUid, since, models.CONTENT_REMOVED, userUid, userUid, since, userUid, userUid, since, models.CONTENT_REMOVED).
-		Scan(&comments, &reactions, &posts)
-	return map[string]int{models.MISSION_COMMENT: comments, models.MISSION_REACTION: reactions, models.MISSION_POST: posts}, err
+// 오늘 한 활동을 keys에 적은 것만 센다. 내 글에 단 댓글과 반응은 세지 않고, 같은 글에 여러 번 쓴 댓글은 한 번으로 본다.
+func (r *NuboActivityRepository) CountActivities(userUid uint, since uint64, keys []string) (map[string]int, error) {
+	counts := make(map[string]int, len(keys))
+	for _, key := range keys {
+		var query string
+		args := []any{userUid, since, userUid}
+		switch key {
+		case models.MISSION_COMMENT:
+			query = `SELECT COUNT(DISTINCT c.post_uid) FROM {p}comment c JOIN {p}post p ON p.uid = c.post_uid
+				WHERE c.user_uid = ? AND c.submitted >= ? AND p.user_uid <> ? AND c.status <> ?`
+			args = append(args, models.CONTENT_REMOVED)
+		case models.MISSION_REACTION:
+			query = `SELECT COUNT(*) FROM {p}post_like l JOIN {p}post p ON p.uid = l.post_uid
+				WHERE l.user_uid = ? AND l.timestamp >= ? AND p.user_uid <> ? AND l.reaction_type > 0`
+		case models.MISSION_POST:
+			query = "SELECT COUNT(*) FROM {p}post WHERE user_uid = ? AND submitted >= ? AND status <> ?"
+			args[2] = models.CONTENT_REMOVED
+		default:
+			continue
+		}
+		var count int
+		if err := r.db.QueryRow(withPrefix(query), args...).Scan(&count); err != nil {
+			return counts, err
+		}
+		counts[key] = count
+	}
+	return counts, nil
 }
 
 // 지금까지 쓴 포인트. 보유 포인트와 더하면 모은 포인트가 된다.

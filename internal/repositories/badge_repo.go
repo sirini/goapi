@@ -70,7 +70,20 @@ func NewNuboBadgeRepository(db *sql.DB) *NuboBadgeRepository {
 	return &NuboBadgeRepository{db: db}
 }
 
+// 이미 받은 배지인지. 받은 것만 기억한다.
+func (r *NuboBadgeRepository) hasBadge(userUid uint, badgeKey string) bool {
+	return remember(rowKey{db: r.db, kind: "badge", a: userUid, text: badgeKey}, quietRowLifetime, func() (bool, bool) {
+		var found bool
+		err := r.db.QueryRow(fmt.Sprintf("SELECT EXISTS(SELECT 1 FROM %s%s WHERE user_uid = ? AND badge_key = ?)",
+			configs.Env.Prefix, models.TABLE_USER_BADGE), userUid, badgeKey).Scan(&found)
+		return found, err == nil && found
+	}, models.TABLE_USER_BADGE)
+}
+
 func (r *NuboBadgeRepository) Award(param models.BadgeAwardParam) (bool, error) {
+	if r.hasBadge(param.UserUid, param.BadgeKey) {
+		return false, nil
+	}
 	query := fmt.Sprintf(`INSERT IGNORE INTO %s%s
 		(user_uid, badge_key, qualified_at, awarded_at, grant_source, granted_by, evidence_type, evidence_uid)
 		SELECT ?, badge_key, ?, ?, ?, ?, ?, ? FROM %s%s WHERE badge_key = ? AND active = 1`,

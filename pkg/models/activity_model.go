@@ -79,6 +79,8 @@ type MissionProgress struct {
 	Target int    `json:"target"`
 	Point  int    `json:"point"`
 	Done   bool   `json:"done"`
+	// 오늘 보상까지 받았다
+	Rewarded bool `json:"-"`
 }
 
 type LevelPerk struct {

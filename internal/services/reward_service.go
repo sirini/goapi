@@ -217,7 +217,7 @@ func (s *NuboRewardService) OnPostCreated(userUid, postUid uint, hasImage bool) 
 	if hasImage {
 		grantAchievement(s.repos.Badge, userUid, models.BADGE_FIRST_PHOTO, "post", postUid)
 	}
-	if s.repos.Reward != nil && s.repos.Reward.CountUserPosts(userUid) >= 10 {
+	if s.repos.Reward != nil && s.repos.Reward.CountUserPosts(userUid, 10) >= 10 {
 		grantAchievement(s.repos.Badge, userUid, models.BADGE_ACTIVE_WRITER_10, "post", postUid)
 	}
 }
@@ -254,7 +254,7 @@ func (s *NuboRewardService) OnCommentCreated(userUid, postUid, commentUid uint, 
 	}
 	s.rewardMissions(userUid)
 	s.EvaluateAutoLevelUp(userUid)
-	if s.repos.Reward != nil && s.repos.Reward.CountUserComments(userUid) >= 10 {
+	if s.repos.Reward != nil && s.repos.Reward.CountUserComments(userUid, 10) >= 10 {
 		grantAchievement(s.repos.Badge, userUid, models.BADGE_KIND_COMMENTER_10, "comment", commentUid)
 	}
 

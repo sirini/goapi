@@ -106,11 +106,18 @@ func (s *NuboRewardService) GetDailyStatus(userUid uint) (models.DailyStatus, er
 
 func (s *NuboRewardService) loadMissions(userUid uint, point int, day uint, since uint64) ([]models.MissionProgress, error) {
 	missions := make([]models.MissionProgress, 0, len(dailyMissions))
-	counts, err := s.repos.Activity.CountActivities(userUid, since)
+	granted, err := s.repos.Activity.FindGranted(userUid, day)
 	if err != nil {
 		return missions, err
 	}
-	granted, err := s.repos.Activity.FindGranted(userUid, day)
+	// 이미 보상을 받은 활동은 셀 필요가 없다.
+	remaining := make([]string, 0, len(dailyMissions))
+	for _, mission := range dailyMissions {
+		if !granted[models.REWARD_MISSION_PREFIX+mission.key] {
+			remaining = append(remaining, mission.key)
+		}
+	}
+	counts, err := s.repos.Activity.CountActivities(userUid, since, remaining)
 	if err != nil {
 		return missions, err
 	}
@@ -122,7 +129,7 @@ func (s *NuboRewardService) loadMissions(userUid uint, point int, day uint, sinc
 			count = mission.target
 		}
 		missions = append(missions, models.MissionProgress{Key: mission.key, Count: count, Target: mission.target, Point: point,
-			Done: done || count >= mission.target})
+			Done: done || count >= mission.target, Rewarded: done})
 	}
 	return missions, nil
 }
@@ -143,7 +150,7 @@ func (s *NuboRewardService) rewardMissions(userUid uint) {
 		return
 	}
 	for _, mission := range missions {
-		if !mission.Done {
+		if !mission.Done || mission.Rewarded {
 			continue
 		}
 		if _, err := s.repos.Activity.Grant(models.RewardGrant{UserUid: userUid, Key: models.REWARD_MISSION_PREFIX + mission.Key, Ref: day,

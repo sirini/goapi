@@ -13,8 +13,9 @@ import (
 type RewardRepository interface {
 	UpdateUserLevel(userUid uint, level int) (bool, error)
 	GetPointHistory(userUid uint, limit int) ([]models.PointHistoryItem, error)
-	CountUserPosts(userUid uint) int
-	CountUserComments(userUid uint) int
+	// limit에 이르면 더 세지 않는다. 글을 많이 쓴 회원도 금방 끝난다.
+	CountUserPosts(userUid uint, limit int) int
+	CountUserComments(userUid uint, limit int) int
 	CountPostReactions(postUid uint) int
 	FindUserUidsByNames(names []string) ([]uint, error)
 	InsertCommentHelpful(commentUid uint, userUid uint) (bool, error)
@@ -87,25 +88,25 @@ func (r *NuboRewardRepository) GetPointHistory(userUid uint, limit int) ([]model
 	return items, rows.Err()
 }
 
-func (r *NuboRewardRepository) CountUserPosts(userUid uint) int {
+func (r *NuboRewardRepository) CountUserPosts(userUid uint, limit int) int {
 	if r == nil || r.db == nil || userUid < 1 {
 		return 0
 	}
 	var count int
-	query := fmt.Sprintf(`SELECT COUNT(*) FROM %s%s WHERE user_uid = ? AND status != ?`,
+	query := fmt.Sprintf(`SELECT COUNT(*) FROM (SELECT 1 FROM %s%s WHERE user_uid = ? AND status != ? LIMIT ?) AS found`,
 		configs.Env.Prefix, models.TABLE_POST)
-	_ = r.db.QueryRow(query, userUid, models.CONTENT_REMOVED).Scan(&count)
+	_ = r.db.QueryRow(query, userUid, models.CONTENT_REMOVED, limit).Scan(&count)
 	return count
 }
 
-func (r *NuboRewardRepository) CountUserComments(userUid uint) int {
+func (r *NuboRewardRepository) CountUserComments(userUid uint, limit int) int {
 	if r == nil || r.db == nil || userUid < 1 {
 		return 0
 	}
 	var count int
-	query := fmt.Sprintf(`SELECT COUNT(*) FROM %s%s WHERE user_uid = ? AND status != ?`,
+	query := fmt.Sprintf(`SELECT COUNT(*) FROM (SELECT 1 FROM %s%s WHERE user_uid = ? AND status != ? LIMIT ?) AS found`,
 		configs.Env.Prefix, models.TABLE_COMMENT)
-	_ = r.db.QueryRow(query, userUid, models.CONTENT_REMOVED).Scan(&count)
+	_ = r.db.QueryRow(query, userUid, models.CONTENT_REMOVED, limit).Scan(&count)
 	return count
 }
 
