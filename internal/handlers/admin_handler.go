@@ -204,10 +204,13 @@ func (h *NuboAdminHandler) SkinSettingsLoadHandler(c fiber.Ctx) error {
 	if err != nil {
 		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 	}
+	// 받은 맵은 여러 요청이 함께 쓰므로 고치지 않고 복사한다.
+	setting = maps.Clone(setting)
 	if services.MediumPhotosReady() {
-		// 받은 맵은 여러 요청이 함께 쓰므로 고치지 않고 복사한다.
-		setting = maps.Clone(setting)
 		setting["mediumPhotos"] = "1"
+	}
+	if h.service.Consent != nil {
+		maps.Copy(setting, h.service.Consent.PublicSettings())
 	}
 	return utils.Ok(c, setting)
 }

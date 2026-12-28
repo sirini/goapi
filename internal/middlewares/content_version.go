@@ -13,6 +13,7 @@ import (
 var privateMutations = []string{
 	"/home/page-visit", "/board/hit", "/home/noti/", "/chat/", "/push/",
 	"/auth/refresh", "/auth/android/refresh", "/auth/signin", "/auth/logout", "/auth/checkemail", "/auth/checkname",
+	"/auth/user/consent", "/auth/user/contact", "/auth/newsletter",
 	"/editor/upload/images", "/editor/link/preview", "/editor/ai/assist",
 }
 

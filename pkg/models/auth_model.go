@@ -61,11 +61,12 @@ type OAuthLinkResult struct {
 
 // 인증 완료하기 파라미터
 type VerifyParam struct {
-	Target   uint   `json:"target"`
-	Code     string `json:"code"`
-	ID       string `json:"id"`
-	Password string `json:"password"`
-	Name     string `json:"name"`
+	Target   uint          `json:"target"`
+	Code     string        `json:"code"`
+	ID       string        `json:"id"`
+	Password string        `json:"password"`
+	Name     string        `json:"name"`
+	Consent  SignupConsent `json:"consent"`
 }
 
 // 구글 OAuth 응답
@@ -109,6 +110,8 @@ type SignupParam struct {
 	Password string `json:"password"`
 	Name     string `json:"name"`
 	Invite   string `json:"invite"`
+	// 초대로 가입하면 바로 회원이 되므로 여기서 동의를 받는다.
+	Consent SignupConsent `json:"consent"`
 }
 
 // 회원가입 시 리턴 타입

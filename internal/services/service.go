@@ -37,6 +37,7 @@ type Service struct {
 	User       UserService
 	UserMemo   UserMemoService
 	Withdrawn  WithdrawnService
+	Consent    ConsentService
 }
 
 func applyPointChange(repo repositories.UserRepository, param models.UpdatePointParam) error {
@@ -57,6 +58,10 @@ func NewService(repos *repositories.Repository) *Service {
 	mailer := utils.NewResendMailer()
 	transactionalMailer := newTrackedMailer(mailer, repos.MailDelivery)
 	comment := newNuboCommentService(repos, transactionalMailer)
+	consent := newNuboConsentService(repos, transactionalMailer, mailer)
+	comment.consent = consent
+	auth := newNuboAuthService(repos, transactionalMailer)
+	auth.consent = consent
 	pushSender, err := newFirebasePushSender(
 		context.Background(),
 		configs.Env.FirebaseProjectID,
@@ -92,7 +97,7 @@ func NewService(repos *repositories.Repository) *Service {
 	return &Service{
 		Admin:      newNuboAdminService(repos, user, mailer, mailer),
 		Ai:         ai,
-		Auth:       newNuboAuthService(repos, transactionalMailer),
+		Auth:       auth,
 		Board:      board,
 		Blog:       NewNuboBlogService(repos),
 		Chat:       chat,
@@ -113,5 +118,6 @@ func NewService(repos *repositories.Repository) *Service {
 		User:       user,
 		UserMemo:   NewNuboUserMemoService(repos),
 		Withdrawn:  NewNuboWithdrawnService(repos),
+		Consent:    consent,
 	}
 }

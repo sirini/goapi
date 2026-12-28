@@ -34,6 +34,7 @@ type Handler struct {
 	User            UserHandler
 	UserMemo        UserMemoHandler
 	Withdrawn       WithdrawnHandler
+	Consent         ConsentHandler
 }
 
 // 모든 핸들러들을 생성
@@ -65,5 +66,6 @@ func NewHandler(s *services.Service, db *sql.DB) *Handler {
 		User:            NewNuboUserHandler(s),
 		UserMemo:        NewNuboUserMemoHandler(s),
 		Withdrawn:       NewNuboWithdrawnHandler(s),
+		Consent:         NewNuboConsentHandler(s),
 	}
 }

@@ -19,6 +19,9 @@ type MailContent struct {
 	ActionLabel string
 	ActionURL   string
 	Notice      string
+	// 본문과 구분해 맨 아래에 작게 넣는 안내 한 줄
+	FooterLabel string
+	FooterURL   string
 }
 
 var transactionalMailTemplate = template.Must(template.New("transactional-mail").Parse(`<!doctype html>
@@ -60,7 +63,8 @@ var transactionalMailTemplate = template.Must(template.New("transactional-mail")
           </tr>
           <tr>
             <td style="padding:22px 8px 0;font-size:12px;line-height:1.7;color:#877d72;">
-              이 메일은 <a href="{{.SiteURL}}" style="color:#9a4f2e;text-decoration:none;">{{.SiteName}}</a>에서 발송되었습니다.
+              이 메일은 <a href="{{.SiteURL}}" style="color:#9a4f2e;text-decoration:none;">{{.SiteName}}</a>에서 발송되었습니다.{{if .FooterURL}}<br>
+              <a href="{{.FooterURL}}" style="color:#9a4f2e;">{{.FooterLabel}}</a>{{end}}
             </td>
           </tr>
         </table>
@@ -89,6 +93,9 @@ func RenderTransactionalMail(content MailContent) (string, string, error) {
 	}
 	if content.Notice != "" {
 		plainParts = append(plainParts, content.Notice)
+	}
+	if content.FooterURL != "" {
+		plainParts = append(plainParts, fmt.Sprintf("%s: %s", content.FooterLabel, content.FooterURL))
 	}
 	return html.String(), strings.Join(plainParts, "\n\n"), nil
 }

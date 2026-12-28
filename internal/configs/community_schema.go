@@ -3,7 +3,9 @@ package configs
 import (
 	"database/sql"
 	"fmt"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sirini/goapi/pkg/linkurl"
 )
@@ -295,6 +297,39 @@ var communityTables = []struct {
 	PRIMARY KEY (board, old_id),
 	KEY idx_imported_post_slug (board, slug_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 약관·개인정보처리방침·소식 받기에 언제 무엇을 동의하고 거절했는지. 고치지 않고 쌓기만 한다.
+	{"user_consent", `CREATE TABLE IF NOT EXISTS {p}user_consent (
+	uid BIGINT UNSIGNED NOT NULL auto_increment,
+	user_uid INT UNSIGNED NOT NULL,
+	kind VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	version VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '',
+	granted TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	source VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '',
+	wording VARCHAR(300) NOT NULL DEFAULT '',
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (uid),
+	KEY idx_user_consent_latest (user_uid, kind, uid),
+	KEY idx_user_consent_kind (kind, user_uid, uid),
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 로그인 메일과 따로 정한 연락받을 메일. 코드로 확인한 주소만 email에 들어간다.
+	{"user_contact", `CREATE TABLE IF NOT EXISTS {p}user_contact (
+	user_uid INT UNSIGNED NOT NULL,
+	email VARCHAR(100) NOT NULL DEFAULT '',
+	verified BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	pending VARCHAR(100) NOT NULL DEFAULT '',
+	code CHAR(64) CHARACTER SET ascii NOT NULL DEFAULT '',
+	code_expires BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (user_uid),
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 되돌아오거나 스팸으로 신고된 주소. 인증 메일이 아닌 메일은 보내지 않는다.
+	{"mail_suppression", `CREATE TABLE IF NOT EXISTS {p}mail_suppression (
+	email VARCHAR(100) NOT NULL,
+	reason VARCHAR(20) CHARACTER SET ascii NOT NULL DEFAULT '',
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
 	// 스킨 화면의 작은 게임이 남기는 기록. 회원마다 게임·모드별로 전체 기간(week 0)과 주마다(그 주 월요일의 날짜) 최고 기록 하나씩을 둔다.
 	{"game_score", `CREATE TABLE IF NOT EXISTS {p}game_score (
 	game VARCHAR(40) CHARACTER SET ascii NOT NULL,
@@ -321,6 +356,27 @@ func createCommunityTables(db *sql.DB, prefix string) error {
 		}
 	}
 	return nil
+}
+
+const (
+	settingConsentSince   = "consent.since"
+	settingLegalInstalled = "legal.installed"
+)
+
+// 동의를 기록하기 시작한 때를 한 번만 남긴다. 그 뒤에 가입한 회원에게만 첫 화면에서 약관 동의를 받는다.
+func seedConsentSince(db *sql.DB, prefix string) error {
+	now := time.Now().UnixMilli()
+	_, err := db.Exec(fmt.Sprintf("INSERT IGNORE INTO %ssite_setting (setting_key, setting_value, updated) VALUES (?, ?, ?)", prefix),
+		settingConsentSince, strconv.FormatInt(now, 10), now)
+	return err
+}
+
+// 새로 설치한 날을 남긴다. 그날까지 나온 약관과 개인정보처리방침은 알림 없이 바로 시행한다.
+func seedLegalInstalled(db *sql.DB, prefix string) error {
+	now := time.Now()
+	_, err := db.Exec(fmt.Sprintf("INSERT IGNORE INTO %ssite_setting (setting_key, setting_value, updated) VALUES (?, ?, ?)", prefix),
+		settingLegalInstalled, now.In(time.FixedZone("KST", 9*60*60)).Format(time.DateOnly), now.UnixMilli())
+	return err
 }
 
 func ensureCommunitySchema(db *sql.DB, prefix string) error {
@@ -360,6 +416,9 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 		if err := ensureIndex(db, prefix+index.table, index.name, index.columns); err != nil {
 			return err
 		}
+	}
+	if err := seedConsentSince(db, prefix); err != nil {
+		return err
 	}
 	return backfillDealUrlKeys(db, prefix)
 }

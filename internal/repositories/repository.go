@@ -34,6 +34,7 @@ type Repository struct {
 	User          UserRepository
 	UserMemo      UserMemoRepository
 	Withdrawn     WithdrawnRepository
+	Consent       ConsentRepository
 }
 
 // 모든 리포지토리를 생성
@@ -70,5 +71,6 @@ func NewRepository(db *sql.DB) *Repository {
 		User:          NewNuboUserRepository(db),
 		UserMemo:      NewNuboUserMemoRepository(db),
 		Withdrawn:     NewNuboWithdrawnRepository(db),
+		Consent:       NewNuboConsentRepository(db),
 	}
 }

@@ -14,7 +14,6 @@ type MailCampaignRepository interface {
 	UpdateCampaign(param models.MailCampaignSaveParam) error
 	GetCampaign(uid uint) (models.MailCampaign, error)
 	ListCampaigns(limit uint) (models.MailCampaignListResult, error)
-	GetActiveMailRecipients() ([]models.MailRecipient, error)
 	SetCampaignImport(uid uint, segmentId, importId string, recipientCount uint) error
 	SetCampaignStatus(uid uint, status, lastError string) error
 	BeginCampaignSend(uid uint) error
@@ -96,25 +95,6 @@ func (r *NuboMailCampaignRepository) ListCampaigns(limit uint) (models.MailCampa
 			return result, err
 		}
 		result.Items = append(result.Items, item)
-	}
-	return result, rows.Err()
-}
-
-func (r *NuboMailCampaignRepository) GetActiveMailRecipients() ([]models.MailRecipient, error) {
-	result := make([]models.MailRecipient, 0)
-	query := fmt.Sprintf(`SELECT id, name FROM %s%s WHERE id != '' AND id NOT LIKE '%%.invalid' AND blocked = 0 ORDER BY uid`,
-		configs.Env.Prefix, models.TABLE_USER)
-	rows, err := r.db.Query(query)
-	if err != nil {
-		return result, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		item := models.MailRecipient{}
-		if err := rows.Scan(&item.Email, &item.Name); err != nil {
-			return result, err
-		}
-		result = append(result, item)
 	}
 	return result, rows.Err()
 }

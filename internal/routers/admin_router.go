@@ -38,6 +38,12 @@ func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 		system.Get("/policy", h.Policy.LoadPolicyHandler)
 		system.Put("/policy", h.Policy.UpdatePolicyHandler)
 	}
+	if h.Consent != nil {
+		system.Get("/notice", h.Consent.LoadNoticeSettingsHandler)
+		system.Put("/notice", h.Consent.SaveNoticeSettingsHandler)
+		system.Put("/legal", h.Consent.SaveLegalScheduleHandler)
+		user.Get("/consent/:uid", h.Consent.AdminConsentHandler)
+	}
 	mail.Get("/deliveries", h.Admin.MailDeliveryListHandler)
 	mail.Get("/campaigns", h.Admin.MailCampaignListHandler)
 	mail.Get("/campaign/:uid", h.Admin.MailCampaignLoadHandler)

@@ -36,6 +36,7 @@ func archiveAccountTx(tx *sql.Tx, userUid uint) error {
 		args  []any
 	}{
 		{"oauth", "SELECT * FROM {p}user_oauth_identity WHERE user_uid = ?", []any{userUid}},
+		{"consents", "SELECT kind, version, granted, source, wording, created FROM {p}user_consent WHERE user_uid = ? ORDER BY uid", []any{userUid}},
 		{"signins", "SELECT * FROM {p}user_access_log WHERE user_uid = ?", []any{userUid}},
 		{"posts", "SELECT uid, board_uid, title, submitted, status FROM {p}post WHERE user_uid = ? ORDER BY uid DESC LIMIT 5000", []any{userUid}},
 		{"comments", "SELECT uid, post_uid, submitted, status FROM {p}comment WHERE user_uid = ? ORDER BY uid DESC LIMIT 5000", []any{userUid}},

@@ -25,7 +25,7 @@ var baseTableNames = []string{
 	"user_sanction", "item_kind", "item", "post_item", "item_review", "item_review_answer", "deal",
 	"trade_watch", "trade_contract", "trade_review", "user_memo",
 	"deal_report", "keyword_alert", "reward_grant", "user_attendance", "withdrawn_member",
-	"imported_member", "imported_post",
+	"imported_member", "imported_post", "user_consent", "user_contact", "mail_suppression",
 }
 
 // 지정한 이름의 DB가 없으면 utf8mb4 기본값으로 생성한다.
@@ -125,7 +125,10 @@ func ensureInitialRows(db *sql.DB, prefix string, admin AdminInfo) error {
 	if err := ensureCategoryRows(tx, prefix, photoUID, []string{"daily", "landscape", "portrait"}); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return seedLegalInstalled(db, prefix)
 }
 
 // 같은 ID의 사용자가 없을 때만 최초 관리자 계정을 추가한다.

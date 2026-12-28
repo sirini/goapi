@@ -159,3 +159,31 @@ func (m *ResendMailer) GetBroadcastStatus(broadcastId string) (string, error) {
 	}
 	return response.Status, nil
 }
+
+// ListSuppressions는 되돌아오거나 스팸으로 신고되어 메일 회사가 막은 주소를 모두 읽는다.
+// 발송 전용 API 키로는 읽을 수 없다.
+func (m *ResendMailer) ListSuppressions() ([]models.MailSuppression, error) {
+	result := make([]models.MailSuppression, 0)
+	if !m.Configured() {
+		return result, fmt.Errorf("mail delivery is not configured")
+	}
+	limit := 100
+	options := &resend.ListSuppressionsOptions{Limit: &limit}
+	for range 200 {
+		ctx, cancel := context.WithTimeout(context.Background(), marketingRequestTimeout)
+		page, err := m.client.Suppressions.ListWithContext(ctx, options)
+		cancel()
+		if err != nil {
+			return result, err
+		}
+		for _, item := range page.Data {
+			result = append(result, models.MailSuppression{Email: strings.ToLower(strings.TrimSpace(item.Email)), Reason: item.Origin})
+		}
+		if !page.HasMore || len(page.Data) == 0 {
+			break
+		}
+		last := page.Data[len(page.Data)-1].Id
+		options.After = &last
+	}
+	return result, nil
+}

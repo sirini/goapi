@@ -60,6 +60,16 @@ func RegisterAuthRouters(api fiber.Router, h *handlers.Handler) {
 	user.Post("/manage", middlewares.JWTMiddleware(h.CanAuthenticate), h.User.ManageUserPermissionHandler)
 	user.Put("/block", middlewares.JWTMiddleware(h.CanAuthenticate), h.User.BlockUserHandler)
 	user.Delete("/block", middlewares.JWTMiddleware(h.CanAuthenticate), h.User.UnblockUserHandler)
+	if h.Consent != nil {
+		user.Get("/consent", middlewares.JWTMiddleware(h.CanAuthenticate), h.Consent.LoadConsentHandler)
+		user.Post("/consent", middlewares.JWTMiddleware(h.CanAuthenticate), h.Consent.SaveConsentHandler)
+		user.Post("/contact", middlewares.JWTMiddleware(h.CanAuthenticate), h.Consent.RequestContactHandler)
+		user.Post("/contact/verify", middlewares.JWTMiddleware(h.CanAuthenticate), h.Consent.VerifyContactHandler)
+		user.Delete("/contact", middlewares.JWTMiddleware(h.CanAuthenticate), h.Consent.RemoveContactHandler)
+		// 메일 속 링크로 들어온 사람은 로그인하지 않았을 수 있다. 서명한 값으로만 회원을 알아본다.
+		auth.Get("/newsletter", h.Consent.LoadNewsletterTokenHandler)
+		auth.Post("/newsletter", h.Consent.SaveNewsletterTokenHandler)
+	}
 	user.Get("/memos", middlewares.JWTMiddleware(h.CanAuthenticate), h.UserMemo.MemoListHandler)
 	user.Put("/memo", middlewares.JWTMiddleware(h.CanAuthenticate), h.UserMemo.SaveMemoHandler)
 	if h.Reward != nil {

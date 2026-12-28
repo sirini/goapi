@@ -1103,6 +1103,8 @@ func insertRows(db *sql.DB, dbInfo DBInfo, adminInfo AdminInfo) {
 	insertDefaultCategory(db, dbInfo.Prefix)
 	insertDefaultGallery(db, dbInfo.Prefix)
 	insertDefaultGalleryCategory(db, dbInfo.Prefix)
+	_ = seedLegalInstalled(db, dbInfo.Prefix)
+	_ = seedConsentSince(db, dbInfo.Prefix)
 }
 
 // user 테이블 생성

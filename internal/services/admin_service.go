@@ -228,7 +228,12 @@ func (s *NuboAdminService) PrepareMailCampaign(uid uint) (models.MailCampaign, e
 	if campaign.Status != models.MailCampaignDraft && campaign.Status != models.MailCampaignFailed {
 		return campaign, fmt.Errorf("campaign cannot be prepared in its current state")
 	}
-	recipients, err := s.repos.MailCampaign.GetActiveMailRecipients()
+	// 소식 받기에 동의한 회원에게만 보낸다. 되돌아온 주소와 애플 숨김 메일은 빠진다.
+	settings, err := s.repos.SiteSetting.GetAll()
+	if err != nil {
+		return campaign, err
+	}
+	recipients, err := s.repos.Consent.NewsletterRecipients(settings[settingAppleRelayReady] == "1")
 	if err != nil {
 		return campaign, err
 	}
@@ -241,7 +246,7 @@ func (s *NuboAdminService) PrepareMailCampaign(uid uint) (models.MailCampaign, e
 		}
 	}
 	if len(valid) == 0 {
-		return campaign, fmt.Errorf("there are no active members with valid email addresses")
+		return campaign, fmt.Errorf("no members have agreed to receive the newsletter")
 	}
 	if len(valid) > 1000 {
 		return campaign, fmt.Errorf("the Resend free marketing tier supports up to 1,000 contacts")

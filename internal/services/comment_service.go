@@ -28,6 +28,7 @@ type NuboCommentService struct {
 	notifications *notificationPublisher
 	reward        RewardService
 	policy        PolicyService
+	consent       *NuboConsentService
 }
 
 // 리포지토리 묶음 주입받기
@@ -327,6 +328,7 @@ func (s *NuboCommentService) writeThread(param models.CommentWriteParam, replyUi
 
 		if s.mailer.Configured() {
 			writerInfo := s.repos.Auth.FindMyInfoByUid(targetUserUid)
+			address, invite := s.consent.CommentMail(targetUserUid, writerInfo.Id)
 			commenterInfo := s.repos.Admin.FindWriterByUid(param.UserUid)
 			config := s.repos.Board.GetBoardConfig(param.BoardUid)
 			commentURL := fmt.Sprintf("%s/board/%s/%d", siteURL(), config.Id, param.PostUid)
@@ -346,13 +348,15 @@ func (s *NuboCommentService) writeThread(param models.CommentWriteParam, replyUi
 				ActionLabel: "댓글 확인하기",
 				ActionURL:   commentURL,
 				Notice:      "이 알림은 내 글에 새 댓글이 등록되어 발송되었습니다.",
+				FooterLabel: invite.Label,
+				FooterURL:   invite.URL,
 			})
 			if renderErr != nil {
 				log.Printf("mail: failed to render comment notification %d: %v", insertId, renderErr)
-			} else {
+			} else if address != "" {
 				go func() {
 					delivery, err := s.mailer.Send(models.MailMessage{
-						To:             writerInfo.Id,
+						To:             address,
 						Subject:        fmt.Sprintf("[%s] 내 글에 새 댓글이 달렸습니다", configs.Env.Title),
 						HTML:           html,
 						Text:           text,

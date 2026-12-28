@@ -92,8 +92,9 @@ func (s *NuboAuthService) RotateTokens(userUid uint, oldRefreshToken string) (mo
 }
 
 type NuboAuthService struct {
-	repos  *repositories.Repository
-	mailer utils.Mailer
+	repos   *repositories.Repository
+	mailer  utils.Mailer
+	consent ConsentService
 }
 
 // 리포지토리 묶음 주입받기
@@ -282,7 +283,7 @@ func (s *NuboAuthService) Signup(param models.SignupParam) (models.SignupResult,
 
 	if mode == "invite_only" {
 		digest := sha256.Sum256([]byte(strings.TrimSpace(param.Invite)))
-		_, err := s.repos.SignupInvite.ConsumeInviteAndCreateUser(
+		userUid, err := s.repos.SignupInvite.ConsumeInviteAndCreateUser(
 			hex.EncodeToString(digest[:]), param.ID, param.Password, name, time.Now().UnixMilli(),
 		)
 		if err != nil {
@@ -291,6 +292,7 @@ func (s *NuboAuthService) Signup(param models.SignupParam) (models.SignupResult,
 			}
 			return signupResult, err
 		}
+		s.recordSignupConsent(userUid, param.Consent)
 		return models.SignupResult{Completed: true}, nil
 	}
 
@@ -444,5 +446,23 @@ func (s *NuboAuthService) VerifyEmail(param models.VerifyParam) (bool, error) {
 	if !ok {
 		return false, nil
 	}
-	return s.repos.User.InsertNewUser(param.ID, param.Password, utils.Escape(param.Name)) > 0, nil
+	userUid := s.repos.User.InsertNewUser(param.ID, param.Password, utils.Escape(param.Name))
+	s.recordSignupConsent(userUid, param.Consent)
+	return userUid > 0, nil
+}
+
+// 동의 기록을 남기지 못해도 이미 끝난 가입은 되돌리지 않는다. 기록이 없으면 첫 화면에서 다시 묻는다.
+func (s *NuboAuthService) recordSignupConsent(userUid uint, consent models.SignupConsent) {
+	if s.consent == nil || userUid < 1 {
+		return
+	}
+	err := s.consent.Record(userUid, models.ConsentParam{Items: consent.Items(), Source: "signup"})
+	if errors.Is(err, ErrNewsletterDisabled) {
+		// 가입하는 사이에 소식 메일을 껐더라도 약관 동의는 남긴다.
+		consent.Newsletter = nil
+		err = s.consent.Record(userUid, models.ConsentParam{Items: consent.Items(), Source: "signup"})
+	}
+	if err != nil {
+		log.Printf("consent: failed to record signup consent for user %d: %v", userUid, err)
+	}
 }

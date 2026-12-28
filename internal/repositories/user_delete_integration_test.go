@@ -80,6 +80,9 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				{"sticker_owner", "user_uid INT UNSIGNED, pack_uid INT UNSIGNED"},
 				{"post_reminder", "user_uid INT UNSIGNED, post_uid INT UNSIGNED, FOREIGN KEY (post_uid) REFERENCES {p}post(uid)"},
 				{"post_spotlight", "post_uid INT UNSIGNED, user_uid INT UNSIGNED, FOREIGN KEY (post_uid) REFERENCES {p}post(uid)"},
+				{"user_consent", "user_uid INT UNSIGNED, uid INT UNSIGNED, kind VARCHAR(20), version VARCHAR(20), granted TINYINT, source VARCHAR(20), wording VARCHAR(300), created BIGINT"},
+				{"user_contact", "user_uid INT UNSIGNED"},
+				{"imported_member", "user_uid INT UNSIGNED"},
 				{"mail_delivery", "recipient VARCHAR(100)"},
 				{"user_verification", "email VARCHAR(100)"},
 				{"signup_invite", "email VARCHAR(100)"},
@@ -128,6 +131,9 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				exec("INSERT INTO {p}sticker VALUES (51, 5, 'sticker.webp'), (61, 6, 'keep-sticker.webp')")
 				exec("INSERT INTO {p}sticker_owner VALUES (7, 6), (9, 6)")
 				exec("INSERT INTO {p}item VALUES (1, 7), (2, 9)")
+				exec("INSERT INTO {p}user_consent VALUES (7, 1, 'terms', '2026-12-28', 1, 'signup', '', 10), (9, 2, 'terms', '2026-12-28', 1, 'signup', '', 10)")
+				exec("INSERT INTO {p}user_contact VALUES (7), (9)")
+				exec("INSERT INTO {p}imported_member VALUES (7), (9)")
 				for _, name := range []string{"mail_delivery", "user_verification", "signup_invite"} {
 					exec("INSERT INTO {p}" + name + " VALUES ('delete@example.test'), ('keep@example.test')")
 				}
@@ -207,7 +213,7 @@ func TestDeleteAccountMySQL(t *testing.T) {
 				t.Fatal("the archive kept a password")
 			}
 			if scenario == "populated_account" {
-				for section, want := range map[string]int{"account": 1, "oauth": 1, "signins": 1, "posts": 1, "comments": 1, "trades": 1, "contracts": 2, "reviews": 2, "sanctions": 1, "reports": 2} {
+				for section, want := range map[string]int{"account": 1, "oauth": 1, "signins": 1, "posts": 1, "comments": 1, "trades": 1, "contracts": 2, "reviews": 2, "sanctions": 1, "reports": 2, "consents": 1} {
 					if len(records[section]) != want {
 						t.Errorf("archived %s = %d rows, want %d", section, len(records[section]), want)
 					}
