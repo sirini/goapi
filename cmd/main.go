@@ -25,6 +25,7 @@ import (
 	"github.com/sirini/goapi/internal/importer"
 	"github.com/sirini/goapi/internal/middlewares"
 	"github.com/sirini/goapi/internal/repositories"
+	"github.com/sirini/goapi/internal/rhymix"
 	"github.com/sirini/goapi/internal/routers"
 	"github.com/sirini/goapi/internal/securitylog"
 	"github.com/sirini/goapi/internal/services"
@@ -37,7 +38,11 @@ func main() {
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "import-gnuboard5" {
-		importGnuboard(os.Args[2:])
+		importSite(gnuboard.Run, os.Args[2:])
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "import-rhymix" {
+		importSite(rhymix.Run, os.Args[2:])
 		return
 	}
 
@@ -174,12 +179,12 @@ func installDatabase() {
 	log.Println("✅ Database installation completed")
 }
 
-// 그누보드5 사이트를 새로 설치한 NUBO로 옮긴다(베타).
-func importGnuboard(args []string) {
+// 다른 프로그램으로 만든 사이트를 새로 설치한 NUBO로 옮긴다(베타).
+func importSite(run func([]string, func() (*sql.DB, error), string) error, args []string) {
 	if err := configs.LoadConfig(); err != nil {
 		log.Fatal(err)
 	}
-	if err := gnuboard.Run(args, func() (*sql.DB, error) { return models.Open(&configs.Env, true) }, configs.Env.Prefix); err != nil {
+	if err := run(args, func() (*sql.DB, error) { return models.Open(&configs.Env, true) }, configs.Env.Prefix); err != nil {
 		if !errors.Is(err, importer.ErrReported) {
 			fmt.Fprintln(os.Stderr, err)
 		}

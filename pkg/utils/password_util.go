@@ -23,6 +23,6 @@ func MatchPassword(storedHash string, password string) (matched bool, legacy boo
 		same := subtle.ConstantTimeCompare([]byte(hex.EncodeToString(digest[:])), []byte(storedHash)) == 1
 		return same, same
 	}
-	same := matchGnuboardPassword(storedHash, password)
+	same := matchGnuboardPassword(storedHash, password) || matchRhymixPassword(storedHash, password)
 	return same, same
 }

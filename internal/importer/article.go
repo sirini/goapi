@@ -106,12 +106,19 @@ func (w *Writer) ConvertArticle(a Article, convert func(b *Body, token func(numb
 				job.Kind = FileInline
 			}
 			target := job.Target()
-			if at, found := listed[source]; found && a.Shared && job.Kind == FileInline && files[at] != nil {
-				if a.Gallery && !a.Inline {
+			if at, found := listed[source]; found && a.Shared && files[at] != nil {
+				if job.Kind == FileLink {
+					// 첨부 목록에도 있는 파일이면 그것을 가리킨다. 댓글의 첨부는 본문 끝에 붙으므로 따로 둔다.
+					if !a.Inline {
+						return files[at].Job.Target(), true
+					}
+					files[at] = nil
+				} else if a.Gallery && !a.Inline {
 					attached[target] = true
 					return target, true
+				} else {
+					files[at] = nil
 				}
-				files[at] = nil
 			}
 			if _, found := inside[target]; !found {
 				inside[target] = job

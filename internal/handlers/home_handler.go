@@ -143,7 +143,7 @@ func (h *NuboHomeHandler) LoadSitemapHandler(c fiber.Ctx) error {
 func (h *NuboHomeHandler) ImportedPostHandler(c fiber.Ctx) error {
 	board, slug := c.Query("board"), c.Query("slug")
 	oldId, _ := strconv.ParseUint(c.Query("id", "0"), 10, 32)
-	if board == "" || len(board) > 30 || len(slug) > 1000 || (oldId < 1 && slug == "") {
+	if len(board) > 40 || len(slug) > 1000 || (board == "" && oldId < 1) {
 		return utils.Err(c, "Invalid old address", models.CODE_INVALID_PARAMETER)
 	}
 	result, found := h.service.Home.FindImportedPost(board, uint(oldId), slug)

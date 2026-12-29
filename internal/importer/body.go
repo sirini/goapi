@@ -17,6 +17,8 @@ type Body struct {
 	Asset func(address string, image bool) (moved string, ok bool)
 	// TakeImage가 참을 돌려주면 그 사진은 본문에서 빼고 첨부 사진으로 옮긴다.
 	TakeImage func(moved string) bool
+	// Component는 그 프로그램만 쓰는 태그를 먼저 고친다. keep이 거짓이면 본문에서 뺀다. 할 일이 없으면 언제나 참이다.
+	Component func(node *htmlnode.Node) (keep bool)
 }
 
 var (
@@ -103,13 +105,16 @@ func (b *Body) walk(parent *htmlnode.Node) {
 
 // change는 요소 하나를 고친다. 거짓이면 본문에서 뺀다.
 func (b *Body) change(node *htmlnode.Node) bool {
+	if b.Component != nil && !b.Component(node) {
+		return false
+	}
 	rename := func(tag atom.Atom, style string) {
 		node.DataAtom, node.Data = tag, tag.String()
 		addStyle(node, style)
 	}
 	switch node.Data {
 	case "font":
-		color, size := attribute(node, "color"), fontSizes[attribute(node, "size")]
+		color, size := Attribute(node, "color"), fontSizes[Attribute(node, "size")]
 		if colorPattern.MatchString(color) {
 			color = "color:" + color
 		} else {
@@ -134,22 +139,22 @@ func (b *Body) change(node *htmlnode.Node) bool {
 	case "img":
 		return b.changeImage(node)
 	case "a":
-		if address := attribute(node, "href"); address != "" {
+		if address := Attribute(node, "href"); address != "" {
 			if moved, ok := b.moveAsset(address, false); ok {
-				setAttribute(node, "href", moved)
+				SetAttribute(node, "href", moved)
 			}
 		}
 	case "iframe":
-		address := attribute(node, "src")
+		address := Attribute(node, "src")
 		if strings.HasPrefix(strings.ToLower(address), "http://") {
-			setAttribute(node, "src", "https://"+address[len("http://"):])
+			SetAttribute(node, "src", "https://"+address[len("http://"):])
 		}
 	case "object", "embed":
 		return changeFlash(node)
 	case "video", "audio":
 		return b.changeMedia(node)
 	}
-	if align := strings.ToLower(attribute(node, "align")); align == "center" || align == "right" || align == "left" {
+	if align := strings.ToLower(Attribute(node, "align")); align == "center" || align == "right" || align == "left" {
 		if node.DataAtom != atom.Img && node.DataAtom != atom.Table {
 			addStyle(node, "text-align:"+align)
 		}
@@ -165,16 +170,16 @@ func (b *Body) moveAsset(address string, image bool) (string, bool) {
 }
 
 func (b *Body) changeImage(node *htmlnode.Node) bool {
-	address := strings.TrimSpace(attribute(node, "src"))
+	address := strings.TrimSpace(Attribute(node, "src"))
 	if moved, ok := b.moveAsset(address, true); ok {
-		setAttribute(node, "src", moved)
+		SetAttribute(node, "src", moved)
 		address = moved
 	}
 	if b.TakeImage != nil && b.TakeImage(address) {
 		return false
 	}
 	// 너비를 정해 둔 사진은 그 크기를 지키되 좁은 화면을 넘지 않게 한다.
-	if width := attribute(node, "width"); !strings.Contains(strings.ToLower(attribute(node, "style")), "width") {
+	if width := Attribute(node, "width"); !strings.Contains(strings.ToLower(Attribute(node, "style")), "width") {
 		if pixelPattern.MatchString(width) {
 			addStyle(node, "width:"+strings.TrimSuffix(width, "px")+"px;max-width:100%")
 		} else if percentPattern.MatchString(width) {
@@ -202,17 +207,17 @@ func changeFlash(node *htmlnode.Node) bool {
 	if video == "" {
 		return false
 	}
-	replaceWith(node, atom.Iframe, htmlnode.Attribute{Key: "src", Val: "https://www.youtube.com/embed/" + video},
+	ReplaceWith(node, atom.Iframe, htmlnode.Attribute{Key: "src", Val: "https://www.youtube.com/embed/" + video},
 		htmlnode.Attribute{Key: "width", Val: "640"}, htmlnode.Attribute{Key: "height", Val: "360"}, htmlnode.Attribute{Key: "allowfullscreen"})
 	return true
 }
 
 // changeMedia는 NUBO 본문에 넣을 수 없는 동영상과 소리를 링크로 바꾼다.
 func (b *Body) changeMedia(node *htmlnode.Node) bool {
-	address := attribute(node, "src")
+	address := Attribute(node, "src")
 	for child := node.FirstChild; child != nil && address == ""; child = child.NextSibling {
 		if child.Data == "source" {
-			address = attribute(child, "src")
+			address = Attribute(child, "src")
 		}
 	}
 	if address == "" {
@@ -225,19 +230,21 @@ func (b *Body) changeMedia(node *htmlnode.Node) bool {
 	if node.Data == "audio" {
 		label = "소리 듣기"
 	}
-	replaceWith(node, atom.A, htmlnode.Attribute{Key: "href", Val: address}, htmlnode.Attribute{Key: "target", Val: "_blank"})
+	ReplaceWith(node, atom.A, htmlnode.Attribute{Key: "href", Val: address}, htmlnode.Attribute{Key: "target", Val: "_blank"})
 	node.AppendChild(&htmlnode.Node{Type: htmlnode.TextNode, Data: label})
 	return true
 }
 
-func replaceWith(node *htmlnode.Node, tag atom.Atom, attributes ...htmlnode.Attribute) {
+// ReplaceWith는 요소를 다른 태그로 바꾸고 안을 비운다.
+func ReplaceWith(node *htmlnode.Node, tag atom.Atom, attributes ...htmlnode.Attribute) {
 	for node.FirstChild != nil {
 		node.RemoveChild(node.FirstChild)
 	}
 	node.DataAtom, node.Data, node.Attr = tag, tag.String(), attributes
 }
 
-func attribute(node *htmlnode.Node, key string) string {
+// Attribute는 요소에 적힌 값이다. 없으면 빈 값이다.
+func Attribute(node *htmlnode.Node, key string) string {
 	for _, a := range node.Attr {
 		if a.Key == key {
 			return a.Val
@@ -246,7 +253,8 @@ func attribute(node *htmlnode.Node, key string) string {
 	return ""
 }
 
-func setAttribute(node *htmlnode.Node, key, value string) {
+// SetAttribute는 요소의 값을 바꾸거나 더한다.
+func SetAttribute(node *htmlnode.Node, key, value string) {
 	for i := range node.Attr {
 		if node.Attr[i].Key == key {
 			node.Attr[i].Val = value
@@ -268,7 +276,7 @@ func joinStyle(parts ...string) string {
 
 func addStyle(node *htmlnode.Node, style string) {
 	if style != "" {
-		setAttribute(node, "style", joinStyle(attribute(node, "style"), style))
+		SetAttribute(node, "style", joinStyle(Attribute(node, "style"), style))
 	}
 }
 

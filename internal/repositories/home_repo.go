@@ -11,6 +11,7 @@ import (
 
 	"github.com/sirini/goapi/internal/configs"
 	"github.com/sirini/goapi/pkg/models"
+	"github.com/sirini/goapi/pkg/utils"
 )
 
 // HomeBatchEnricher는 홈 피드 목록의 N+1 쿼리를 배치 IN 조회로 묶어 성능을 높인다.
@@ -590,18 +591,22 @@ func (r *NuboHomeRepository) loadWritersBatch(userUids []uint) (map[uint]models.
 	return result, rows.Err()
 }
 
-// 옮겨 오기 전의 주소로 지금 글을 찾는다. 번호가 없으면 제목으로 된 주소를 찾는다.
+// 옮겨 오기 전의 주소로 지금 글을 찾는다. 번호가 없으면 제목으로 된 주소를, 둘 다 없으면 게시판을 찾는다.
+// 라이믹스의 글 번호는 사이트 전체에서 하나뿐이라 게시판 이름 없이 저장했다.
 func (r *NuboHomeRepository) FindImportedPost(board string, oldId uint, slugKey string) (models.ImportedPostResult, bool) {
 	result := models.ImportedPostResult{}
 	condition, value := "i.old_id = ?", any(oldId)
 	if oldId < 1 {
 		if slugKey == "" {
-			return result, false
+			// 라이믹스에서 옮긴 사이트만 해당한다. NUBO에서 쓸 수 없는 글자는 밑줄로 바꾸어 두었다.
+			err := r.db.QueryRow(withPrefix("SELECT id FROM {p}board WHERE id = ? AND EXISTS(SELECT 1 FROM {p}imported_post WHERE board = '')"),
+				utils.ImportedBoardID(board)).Scan(&result.BoardId)
+			return result, err == nil && board != ""
 		}
 		condition, value = "i.slug_key = ?", slugKey
 	}
 	query := fmt.Sprintf(`SELECT b.id, p.uid FROM %simported_post i JOIN %s%s p ON p.uid = i.post_uid JOIN %s%s b ON b.uid = p.board_uid
-		WHERE i.board = ? AND %s AND p.status <> ? LIMIT 1`,
+		WHERE i.board IN (?, '') AND %s AND p.status <> ? LIMIT 1`,
 		configs.Env.Prefix, configs.Env.Prefix, models.TABLE_POST, configs.Env.Prefix, models.TABLE_BOARD, condition)
 	err := r.db.QueryRow(query, board, value, models.CONTENT_REMOVED).Scan(&result.BoardId, &result.PostUid)
 	return result, err == nil
