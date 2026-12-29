@@ -1,4 +1,4 @@
-package gnuboard
+package importer
 
 import (
 	"database/sql"
@@ -20,16 +20,17 @@ import (
 )
 
 const (
-	fileAttach  = 1 // 첨부. 사진이면 작은 사진과 촬영 정보도 만든다.
-	fileInline  = 2 // 본문 사진. NUBO 편집기처럼 webp로 줄인다.
-	fileLink    = 3 // 본문에서 링크한 파일
-	fileProfile = 4 // 회원 사진
+	// 파일의 종류
+	FileAttach  = 1 // 첨부. 사진이면 작은 사진과 촬영 정보도 만든다.
+	FileInline  = 2 // 본문 사진. NUBO 편집기처럼 webp로 줄인다.
+	FileLink    = 3 // 본문에서 링크한 파일
+	FileProfile = 4 // 회원 사진
 
-	// 본문 사진은 편집기 설정이 이보다 작아도 이 너비까지는 지킨다. 그누보드에서 보던 것보다 작아지지 않게 한다.
+	// 본문 사진은 편집기 설정이 이보다 작아도 이 너비까지는 지킨다. 예전 사이트에서 보던 것보다 작아지지 않게 한다.
 	inlineWidth = 1200
 )
 
-// 옮기는 동안만 쓰는 할 일 목록. 사진 처리는 오래 걸리므로 중단해도 남은 것부터 이어서 한다.
+// filesTable은 옮기는 동안만 쓰는 할 일 목록. 사진 처리는 오래 걸리므로 중단해도 남은 것부터 이어서 한다.
 const filesTable = "CREATE TABLE IF NOT EXISTS {p}import_file (" + `
 	target VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
 	source VARCHAR(700) NOT NULL,
@@ -44,49 +45,52 @@ const filesTable = "CREATE TABLE IF NOT EXISTS {p}import_file (" + `
 	KEY idx_import_file_done (done, target)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`
 
-var filesColumns = []string{"target", "source", "kind", "board_uid", "user_uid", "post_uid", "file_uid", "timestamp"}
+// FilesColumns는 할 일 목록의 칸이다.
+var FilesColumns = []string{"target", "source", "kind", "board_uid", "user_uid", "post_uid", "file_uid", "timestamp"}
 
-type fileJob struct {
-	kind                    int
-	source                  string // data 폴더 아래의 경로
-	name                    string // 확장자를 정하는 이름
-	board, user, post, file uint32
-	second                  int64
+// FileJob은 옮길 파일 하나다.
+type FileJob struct {
+	Kind                    int
+	Source                  string // 원본 폴더 아래의 경로
+	Name                    string // 확장자를 정하는 이름
+	Board, User, Post, File uint32
+	Second                  int64
 	saved                   string // 할 일 목록에서 다시 읽은 새 주소
 }
 
-// target은 새 주소다. 같은 파일은 언제나 같은 주소가 되므로 이어서 할 때도 겹치지 않는다.
-func (j fileJob) target() string {
+// Target은 새 주소다. 같은 파일은 언제나 같은 주소가 되므로 이어서 할 때도 겹치지 않는다.
+func (j FileJob) Target() string {
 	if j.saved != "" {
 		return j.saved
 	}
-	category, ext := models.UPLOAD_ATTACH, utils.StoredExtension(j.name)
-	key := j.source
-	switch j.kind {
-	case fileInline:
+	category, ext := models.UPLOAD_ATTACH, utils.StoredExtension(j.Name)
+	key := j.Source
+	switch j.Kind {
+	case FileInline:
 		category = models.UPLOAD_IMAGE
 		if ext != ".gif" {
 			ext = ".webp"
 		}
-	case fileProfile:
+	case FileProfile:
 		category, ext = models.UPLOAD_PROFILE, ".webp"
-	case fileAttach:
+	case FileAttach:
 		// 같은 파일을 여러 글에 첨부했더라도 글을 지울 때 함께 지워지지 않게 따로 둔다.
-		key = fmt.Sprintf("%s|%d", j.source, j.post)
+		key = fmt.Sprintf("%s|%d", j.Source, j.Post)
 	}
-	day := time.Unix(j.second, 0).In(seoul).Format("2006/01/02")
+	day := time.Unix(j.Second, 0).In(Seoul).Format("2006/01/02")
 	return "/upload/" + string(category) + "/" + day + "/" + hashName(key) + ext
 }
 
-func (w *writer) queue(list *bulk, job fileJob) {
-	list.add(job.target(), job.source, job.kind, job.board, job.user, job.post, job.file, milli(job.second))
+// Queue는 파일을 할 일 목록에 더한다.
+func (w *Writer) Queue(list *Bulk, job FileJob) {
+	list.Add(job.Target(), job.Source, job.Kind, job.Board, job.User, job.Post, job.File, Milli(job.Second))
 }
 
 type photoWorker struct {
 	db      *sql.DB
 	prefix  string
 	dataDir string
-	report  *report
+	report  *Report
 }
 
 func (w *photoWorker) q(query string) string { return strings.ReplaceAll(query, "{p}", w.prefix) }
@@ -101,7 +105,7 @@ func (w *photoWorker) run(workers int) error {
 		return nil
 	}
 	workers = min(workers, photoWorkers(availableMemory()))
-	w.report.say("파일 %s개를 옮깁니다. 멈춰도 같은 명령을 다시 실행하면 이어서 합니다.", comma(total))
+	w.report.Say("파일 %s개를 옮깁니다. 멈춰도 같은 명령을 다시 실행하면 이어서 합니다.", Comma(total))
 	var finished atomic.Int64
 	started, shown := time.Now(), time.Now()
 	last := ""
@@ -114,7 +118,7 @@ func (w *photoWorker) run(workers int) error {
 			break
 		}
 		last = jobs[len(jobs)-1].saved
-		channel := make(chan fileJob)
+		channel := make(chan FileJob)
 		var wg sync.WaitGroup
 		var failed atomic.Pointer[error]
 		for range workers {
@@ -142,10 +146,10 @@ func (w *photoWorker) run(workers int) error {
 			shown = time.Now()
 			done := int(finished.Load())
 			left := time.Duration(float64(time.Since(started)) / float64(done) * float64(total-done))
-			w.report.say("  %s / %s개 (남은 시간 약 %s)", comma(done), comma(total), left.Round(time.Second))
+			w.report.Say("  %s / %s개 (남은 시간 약 %s)", Comma(done), Comma(total), left.Round(time.Second))
 		}
 	}
-	w.report.say("  파일 %s개 (%s)", comma(int(finished.Load())), time.Since(started).Round(100*time.Millisecond))
+	w.report.Say("  파일 %s개 (%s)", Comma(int(finished.Load())), time.Since(started).Round(100*time.Millisecond))
 	return nil
 }
 
@@ -174,28 +178,28 @@ func availableMemory() uint64 {
 	return 0
 }
 
-func (w *photoWorker) next(after string) ([]fileJob, error) {
+func (w *photoWorker) next(after string) ([]FileJob, error) {
 	rows, err := w.db.Query(w.q(`SELECT target, source, kind, board_uid, user_uid, post_uid, file_uid, timestamp FROM {p}import_file
 		WHERE done = 0 AND target > ? ORDER BY target LIMIT 200`), after)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	jobs := make([]fileJob, 0, 200)
+	jobs := make([]FileJob, 0, 200)
 	for rows.Next() {
-		var job fileJob
+		var job FileJob
 		var stamp int64
-		if err := rows.Scan(&job.saved, &job.source, &job.kind, &job.board, &job.user, &job.post, &job.file, &stamp); err != nil {
+		if err := rows.Scan(&job.saved, &job.Source, &job.Kind, &job.Board, &job.User, &job.Post, &job.File, &stamp); err != nil {
 			return nil, err
 		}
-		job.second = stamp / 1000
+		job.Second = stamp / 1000
 		jobs = append(jobs, job)
 	}
 	return jobs, rows.Err()
 }
 
-func (w *photoWorker) move(job fileJob) error {
-	source := filepath.Join(w.dataDir, filepath.FromSlash(job.source))
+func (w *photoWorker) move(job FileJob) error {
+	source := filepath.Join(w.dataDir, filepath.FromSlash(job.Source))
 	target, err := utils.UploadFilePath(job.saved)
 	if err != nil {
 		return err
@@ -205,10 +209,10 @@ func (w *photoWorker) move(job fileJob) error {
 	}
 	var thumb models.BoardThumbnail
 	var exif models.BoardExif
-	switch job.kind {
-	case fileInline, fileProfile:
+	switch job.Kind {
+	case FileInline, FileProfile:
 		width := configs.SIZE_PROFILE.Number()
-		if job.kind == fileInline {
+		if job.Kind == FileInline {
 			width = max(inlineWidth, configs.SIZE_CONTENT_INSERT.Number())
 		}
 		// 움직이는 사진은 그대로 두고, 읽지 못하는 사진은 원본을 복사한다.
@@ -217,11 +221,11 @@ func (w *photoWorker) move(job fileJob) error {
 		}
 	default:
 		err = copyFile(source, target)
-		if err == nil && job.kind == fileAttach && utils.IsImage(job.saved) {
+		if err == nil && job.Kind == FileAttach && utils.IsImage(job.saved) {
 			var broken error
 			if thumb, broken = utils.SaveThumbnailImage(target); broken != nil {
-				w.report.brokenPhotos.Add(1)
-				w.report.warn("작은 사진을 만들지 못했습니다: %s (%v)", job.source, broken)
+				w.report.BrokenPhotos.Add(1)
+				w.report.Warn("작은 사진을 만들지 못했습니다: %s (%v)", job.Source, broken)
 				thumb = models.BoardThumbnail{}
 			} else {
 				exif = utils.ExtractExif(target)
@@ -230,28 +234,28 @@ func (w *photoWorker) move(job fileJob) error {
 	}
 	if errors.Is(err, os.ErrNotExist) {
 		// 옮기는 사이에 사라진 파일
-		w.report.missingFiles.Add(1)
-		w.report.warn("파일이 없어졌습니다: %s", job.source)
+		w.report.MissingFiles.Add(1)
+		w.report.Warn("파일이 없어졌습니다: %s", job.Source)
 		err = nil
 	}
 	if err != nil {
-		return fmt.Errorf("%s: %w", job.source, err)
+		return fmt.Errorf("%s: %w", job.Source, err)
 	}
 	return w.finish(job, thumb, exif)
 }
 
-func (w *photoWorker) finish(job fileJob, thumb models.BoardThumbnail, exif models.BoardExif) error {
+func (w *photoWorker) finish(job FileJob, thumb models.BoardThumbnail, exif models.BoardExif) error {
 	tx, err := w.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	switch job.kind {
-	case fileInline:
-		_, err = tx.Exec(w.q("INSERT INTO {p}image (board_uid, user_uid, path, timestamp) VALUES (?, ?, ?, ?)"), job.board, job.user, job.saved, milli(job.second))
-	case fileProfile:
-		_, err = tx.Exec(w.q("UPDATE {p}user SET profile = ? WHERE uid = ?"), job.saved, job.user)
-	case fileAttach:
+	switch job.Kind {
+	case FileInline:
+		_, err = tx.Exec(w.q("INSERT INTO {p}image (board_uid, user_uid, path, timestamp) VALUES (?, ?, ?, ?)"), job.Board, job.User, job.saved, Milli(job.Second))
+	case FileProfile:
+		_, err = tx.Exec(w.q("UPDATE {p}user SET profile = ? WHERE uid = ?"), job.saved, job.User)
+	case FileAttach:
 		if thumb.Small == "" {
 			break
 		}
@@ -262,11 +266,11 @@ func (w *photoWorker) finish(job fileJob, thumb models.BoardThumbnail, exif mode
 		if large, err = utils.PublicUploadPath(thumb.Large); err != nil {
 			return err
 		}
-		if _, err = tx.Exec(w.q("INSERT INTO {p}file_thumbnail (file_uid, post_uid, path, full_path) VALUES (?, ?, ?, ?)"), job.file, job.post, small, large); err != nil {
+		if _, err = tx.Exec(w.q("INSERT INTO {p}file_thumbnail (file_uid, post_uid, path, full_path) VALUES (?, ?, ?, ?)"), job.File, job.Post, small, large); err != nil {
 			return err
 		}
 		_, err = tx.Exec(w.q(`INSERT INTO {p}exif (file_uid, post_uid, make, model, aperture, iso, focal_length, exposure, width, height, date)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), job.file, job.post, utils.CutString(exif.Make, 20), utils.CutString(exif.Model, 20),
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), job.File, job.Post, utils.CutString(exif.Make, 20), utils.CutString(exif.Model, 20),
 			exif.Aperture, exif.ISO, exif.FocalLength, exif.Exposure, exif.Width, exif.Height, exif.Date)
 	}
 	if err != nil {

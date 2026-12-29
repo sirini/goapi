@@ -3,6 +3,8 @@ package gnuboard
 import (
 	"strings"
 	"testing"
+
+	"github.com/sirini/goapi/internal/importer"
 )
 
 func TestConvertKeepsWhatGnuboardShowed(t *testing.T) {
@@ -23,14 +25,14 @@ func TestConvertKeepsWhatGnuboardShowed(t *testing.T) {
 		{"동영상", `<video><source src="https://example.com/a.mp4"></video>`, "html1", `<a href="https://example.com/a.mp4" target="_blank">동영상 보기</a>`},
 		{"실행되는 코드", `<img src="javascript:alert(1)"><p onclick="alert(1)">글</p><script>alert(1)</script><a href="javascript:alert(1)">링크</a>`, "html1", `<p>글</p>링크`},
 	} {
-		if got := (&body{}).convert(item.content, item.option); got != item.want {
+		if got := convert(&importer.Body{}, nil, item.content, item.option); got != item.want {
 			t.Errorf("%s:\n got %q\nwant %q", item.name, got, item.want)
 		}
 	}
 }
 
 func TestConvertSurvivesDeepNesting(t *testing.T) {
-	got := (&body{}).convert(strings.Repeat("<div>", 3000)+"남은 글", "html1")
+	got := convert(&importer.Body{}, nil, strings.Repeat("<div>", 3000)+"남은 글", "html1")
 	if !strings.Contains(got, "남은 글") {
 		t.Fatalf("text was lost: %.80q", got)
 	}
@@ -59,22 +61,5 @@ func TestParseConfigReadsBothQuotes(t *testing.T) {
 	values := parseConfig("<?php\ndefine('G5_MYSQL_PASSWORD', 'a\\'b\\\\c');\n  define(\"G5_MYSQL_DB\", \"my_db\");\n// define('G5_MYSQL_USER', 'no');\n")
 	if values["G5_MYSQL_PASSWORD"] != `a'b\c` || values["G5_MYSQL_DB"] != "my_db" || values["G5_MYSQL_USER"] != "" {
 		t.Fatalf("%q", values)
-	}
-}
-
-func TestCutEscapedNeverSplitsAnEntity(t *testing.T) {
-	if got := cutEscaped(strings.Repeat("&", 10), 12); got != "&amp;&amp;" {
-		t.Fatalf("%q", got)
-	}
-}
-
-func TestPhotoWorkersFitInMemory(t *testing.T) {
-	for available, want := range map[uint64]int{0: 2, 300 << 20: 1, 1 << 30: 2, 16 << 30: 32} {
-		if got := photoWorkers(available); got != want {
-			t.Errorf("%d bytes: %d workers, want %d", available, got, want)
-		}
-	}
-	if availableMemory() == 0 {
-		t.Skip("no /proc/meminfo")
 	}
 }

@@ -3,6 +3,7 @@ package gnuboard
 import (
 	"bytes"
 	"database/sql"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/sirini/goapi/internal/configs"
+	"github.com/sirini/goapi/internal/importer"
 	"github.com/sirini/goapi/internal/repositories"
 	"github.com/sirini/goapi/internal/services"
 	"github.com/sirini/goapi/internal/testdb"
@@ -28,7 +30,7 @@ const writeColumns = `wr_id INT PRIMARY KEY, wr_num INT, wr_reply VARCHAR(10) DE
 	wr_datetime DATETIME`
 
 // makeSite는 버전 차이가 드러나도록 일부 칸이 없는 작은 그누보드를 만든다.
-func makeSite(t *testing.T) *source {
+func makeSite(t *testing.T) *importer.Source {
 	t.Helper()
 	parsed, err := mysql.ParseDSN(os.Getenv("NUBO_COMMUNITY_TEST_DSN"))
 	if err != nil {
@@ -123,8 +125,8 @@ INSERT INTO g5_memo VALUES (1, 'asker', 'twin', '2012-01-01 00:00:00', '0000-00-
 	put(t, data, "file/free/answer.txt", []byte("answer"))
 	put(t, data, "file/free/page.html", []byte("<script>"))
 
-	src := &source{db: db, prefix: "g5_", dataDir: data}
-	if err := src.loadColumns(); err != nil {
+	src := &importer.Source{DB: db, Prefix: "g5_", DataDir: data}
+	if err := errors.Join(src.LoadColumns(), checkTables(src)); err != nil {
 		t.Fatal(err)
 	}
 	return src
@@ -161,15 +163,15 @@ func TestImportMovesASite(t *testing.T) {
 	count := func(query string, args ...any) int { t.Helper(); return testdb.Count(t, db, prefix, query, args...) }
 
 	// 확인만 하면 아무것도 바뀌지 않는다.
-	if err := Import(src, nil, prefix, &report{}, 2, yes); err != nil {
+	if err := importer.Import(product, src, nil, prefix, &importer.Report{}, 2, yes, look); err != nil {
 		t.Fatal(err)
 	}
-	if err := Import(src, db, prefix, &report{}, 2, func() bool { return false }); err != nil || count("SELECT COUNT(*) FROM {p}user") != 1 {
+	if err := importer.Import(product, src, db, prefix, &importer.Report{}, 2, func() bool { return false }, look); err != nil || count("SELECT COUNT(*) FROM {p}user") != 1 {
 		t.Fatalf("declined import changed the site: %v", err)
 	}
 
 	var log bytes.Buffer
-	if err := Import(src, db, prefix, &report{log: &log}, 2, yes); err != nil {
+	if err := importer.Import(product, src, db, prefix, &importer.Report{Log: &log}, 2, yes, look); err != nil {
 		t.Fatalf("%v\n%s", err, log.String())
 	}
 
@@ -375,7 +377,7 @@ func TestImportMovesASite(t *testing.T) {
 		}
 	})
 
-	if err := Import(src, db, prefix, &report{}, 2, yes); err == nil {
+	if err := importer.Import(product, src, db, prefix, &importer.Report{}, 2, yes, look); err == nil {
 		t.Error("a second import must be refused")
 	}
 }
@@ -389,12 +391,12 @@ func TestImportContinuesWithTheRemainingFiles(t *testing.T) {
 	blocked := filepath.Join(t.TempDir(), "blocked")
 	put(t, filepath.Dir(blocked), "blocked", nil)
 	configs.Env.UploadDir = blocked
-	if err := Import(src, db, prefix, &report{}, 2, yes); err == nil {
+	if err := importer.Import(product, src, db, prefix, &importer.Report{}, 2, yes, look); err == nil {
 		t.Fatal("the import should have stopped")
 	}
 	posts := testdb.Count(t, db, prefix, "SELECT COUNT(*) FROM {p}post")
 	configs.Env.UploadDir = t.TempDir()
-	if err := Import(src, db, prefix, &report{}, 2, yes); err != nil {
+	if err := importer.Import(product, src, db, prefix, &importer.Report{}, 2, yes, look); err != nil {
 		t.Fatal(err)
 	}
 	if testdb.Count(t, db, prefix, "SELECT COUNT(*) FROM {p}post") != posts || testdb.Count(t, db, prefix, "SELECT COUNT(*) FROM {p}file_thumbnail") != 2 {
@@ -406,7 +408,7 @@ func TestImportRefusesASiteInUse(t *testing.T) {
 	db, prefix := testdb.Open(t)
 	src := makeSite(t)
 	testdb.User(t, db, prefix, "already", 1, 1)
-	if err := Import(src, db, prefix, &report{}, 2, yes); err == nil || testdb.Count(t, db, prefix, "SELECT COUNT(*) FROM {p}user") != 2 {
+	if err := importer.Import(product, src, db, prefix, &importer.Report{}, 2, yes, look); err == nil || testdb.Count(t, db, prefix, "SELECT COUNT(*) FROM {p}user") != 2 {
 		t.Fatalf("must refuse: %v", err)
 	}
 }

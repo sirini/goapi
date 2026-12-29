@@ -22,6 +22,7 @@ import (
 	"github.com/sirini/goapi/internal/configs"
 	"github.com/sirini/goapi/internal/gnuboard"
 	"github.com/sirini/goapi/internal/handlers"
+	"github.com/sirini/goapi/internal/importer"
 	"github.com/sirini/goapi/internal/middlewares"
 	"github.com/sirini/goapi/internal/repositories"
 	"github.com/sirini/goapi/internal/routers"
@@ -179,7 +180,7 @@ func importGnuboard(args []string) {
 		log.Fatal(err)
 	}
 	if err := gnuboard.Run(args, func() (*sql.DB, error) { return models.Open(&configs.Env, true) }, configs.Env.Prefix); err != nil {
-		if !errors.Is(err, gnuboard.ErrReported) {
+		if !errors.Is(err, importer.ErrReported) {
 			fmt.Fprintln(os.Stderr, err)
 		}
 		os.Exit(1)

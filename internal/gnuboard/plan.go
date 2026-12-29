@@ -6,10 +6,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
+	"github.com/sirini/goapi/internal/importer"
 	"github.com/sirini/goapi/pkg/models"
-	"github.com/sirini/goapi/pkg/utils"
 )
 
 const (
@@ -71,6 +70,7 @@ type member struct {
 }
 
 type plan struct {
+	src           *importer.Source
 	title, admin  string
 	usePoint      bool
 	slugs         bool
@@ -84,7 +84,7 @@ type plan struct {
 	secretComment int
 	orphans       int
 	guestPosts    int
-	report        *report
+	report        *importer.Report
 }
 
 type group struct {
@@ -93,10 +93,10 @@ type group struct {
 }
 
 // makePlan은 원본을 읽기만 하고 무엇을 어떤 번호로 옮길지 정한다.
-func makePlan(src *source, rep *report) (*plan, error) {
-	p := &plan{report: rep}
+func makePlan(src *importer.Source, rep *importer.Report) (*plan, error) {
+	p := &plan{src: src, report: rep}
 	var usePoint, rewrite string
-	err := src.db.QueryRow("SELECT "+src.pick("config", "cf_title", "cf_admin", "cf_use_point", "cf_bbs_rewrite")+" FROM "+src.table("config")+" LIMIT 1").
+	err := src.DB.QueryRow("SELECT "+src.Pick("config", "cf_title", "cf_admin", "cf_use_point", "cf_bbs_rewrite")+" FROM "+src.Table("config")+" LIMIT 1").
 		Scan(&p.title, &p.admin, &usePoint, &rewrite)
 	if err != nil {
 		return nil, fmt.Errorf("기본환경 설정을 읽지 못했습니다: %w", err)
@@ -126,10 +126,10 @@ func makePlan(src *source, rep *report) (*plan, error) {
 	return p, nil
 }
 
-func (p *plan) loadMembers(src *source) error {
-	rows, err := src.db.Query("SELECT " + src.pick("member", "mb_id", "mb_password", "mb_nick", "mb_email", "mb_signature",
+func (p *plan) loadMembers(src *importer.Source) error {
+	rows, err := src.DB.Query("SELECT " + src.Pick("member", "mb_id", "mb_password", "mb_nick", "mb_email", "mb_signature",
 		"mb_level", "mb_point", "mb_datetime", "mb_today_login", "mb_leave_date", "mb_intercept_date") +
-		" FROM " + src.table("member") + " ORDER BY mb_no")
+		" FROM " + src.Table("member") + " ORDER BY mb_no")
 	if err != nil {
 		return err
 	}
@@ -150,8 +150,8 @@ func (p *plan) loadMembers(src *source) error {
 	return rows.Err()
 }
 
-func (p *plan) loadBoards(src *source) error {
-	rows, err := src.db.Query("SELECT " + src.pick("group", "gr_id", "gr_admin", "gr_use_access") + " FROM " + src.table("group") + " ORDER BY gr_id")
+func (p *plan) loadBoards(src *importer.Source) error {
+	rows, err := src.DB.Query("SELECT " + src.Pick("group", "gr_id", "gr_admin", "gr_use_access") + " FROM " + src.Table("group") + " ORDER BY gr_id")
 	if err != nil {
 		return err
 	}
@@ -172,10 +172,10 @@ func (p *plan) loadBoards(src *source) error {
 		return err
 	}
 
-	rows, err = src.db.Query("SELECT " + src.pick("board", "bo_table", "gr_id", "bo_subject", "bo_admin", "bo_skin", "bo_category_list", "bo_use_category",
+	rows, err = src.DB.Query("SELECT " + src.Pick("board", "bo_table", "gr_id", "bo_subject", "bo_admin", "bo_skin", "bo_category_list", "bo_use_category",
 		"bo_list_level", "bo_read_level", "bo_write_level", "bo_comment_level", "bo_download_level",
 		"bo_read_point", "bo_write_point", "bo_comment_point", "bo_download_point", "bo_page_rows", "bo_notice", "bo_use_cert") +
-		" FROM " + src.table("board") + " ORDER BY gr_id, bo_table")
+		" FROM " + src.Table("board") + " ORDER BY gr_id, bo_table")
 	if err != nil {
 		return err
 	}
@@ -188,8 +188,8 @@ func (p *plan) loadBoards(src *source) error {
 			&b.points[0], &b.points[1], &b.points[2], &b.points[3], &b.pageRows, &notices, &cert); err != nil {
 			return err
 		}
-		if !tableNamePattern.MatchString(b.id) || !src.has(b.table()) {
-			p.report.warn("게시판 %s은 글을 담은 표가 없어 건너뜁니다.", b.id)
+		if !importer.TableName.MatchString(b.id) || !src.Has(b.table()) {
+			p.report.Warn("게시판 %s은 글을 담은 표가 없어 건너뜁니다.", b.id)
 			continue
 		}
 		b.useCategory = useCategory == "1"
@@ -228,13 +228,13 @@ func boardKind(skin string) models.Board {
 	return models.BOARD_BOARD
 }
 
-func (p *plan) scanBoard(src *source, b *board) error {
+func (p *plan) scanBoard(src *importer.Source, b *board) error {
 	const bunch = 20000
 	var last, lastSecond uint32
-	table := src.table(b.table())
+	table := src.Table(b.table())
 	seen := make(map[string]bool)
 	for {
-		rows, err := src.db.Query(`SELECT wr_id, wr_parent, wr_num, wr_reply, wr_is_comment, wr_comment, wr_comment_reply, wr_datetime,
+		rows, err := src.DB.Query(`SELECT wr_id, wr_parent, wr_num, wr_reply, wr_is_comment, wr_comment, wr_comment_reply, wr_datetime,
 			FIND_IN_SET('secret', wr_option) > 0, LENGTH(wr_content), mb_id = '', IF(wr_is_comment = 0, ca_name, '')
 			FROM `+table+` WHERE wr_id > ? ORDER BY wr_id LIMIT ?`, last, bunch)
 		if err != nil {
@@ -344,13 +344,13 @@ func (p *plan) moveSecretAnswers(b *board) {
 }
 
 // loadGhosts는 회원 표에서 지워졌지만 글에는 아이디가 남은 사람을 찾는다.
-func (p *plan) loadGhosts(src *source) error {
+func (p *plan) loadGhosts(src *importer.Source) error {
 	known := make(map[string]bool, len(p.members))
 	for _, m := range p.members {
 		known[strings.ToLower(m.id)] = true
 	}
 	for _, b := range p.boards {
-		rows, err := src.db.Query("SELECT mb_id, MAX(wr_name) FROM " + src.table(b.table()) + " WHERE mb_id <> '' GROUP BY mb_id")
+		rows, err := src.DB.Query("SELECT mb_id, MAX(wr_name) FROM " + src.Table(b.table()) + " WHERE mb_id <> '' GROUP BY mb_id")
 		if err != nil {
 			return err
 		}
@@ -450,17 +450,6 @@ func (b *board) linkThreads() {
 		r := &b.rows[index]
 		if post := b.find(r.parentWr); post.is(flagAnswer) {
 			r.parentWr = post.parentWr
-		}
-	}
-}
-
-// cutEscaped는 이스케이프한 뒤에도 max 글자를 넘지 않게 자른다. &amp; 가운데가 잘리지 않는다.
-func cutEscaped(text string, max int) string {
-	text = strings.TrimSpace(text)
-	for limit := max; ; limit-- {
-		escaped := utils.Escape(utils.CutString(text, limit))
-		if utf8.RuneCountInString(escaped) <= max {
-			return escaped
 		}
 	}
 }
