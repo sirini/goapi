@@ -25,14 +25,14 @@ type AuthRepository interface {
 	FindUserUidById(id string) uint
 	GetAdminUid(boardUid uint) models.BoardAdminUid
 	HasImportedLogin() bool
-	InsertRefreshToken(userUid uint, token string)
 	InsertVerificationCode(id string, code string) uint
-	SaveRefreshToken(userUid uint, refreshToken string)
+	FindSessions(userUid uint) ([]models.UserSession, error)
+	RemoveSession(userUid uint, session string) error
+	SaveRefreshToken(userUid uint, refreshToken string, device string)
 	RotateRefreshToken(userUid uint, oldRefreshToken string, newRefreshToken string) bool
 	SaveVerificationCode(id string, code string) uint
 	VerificationRecentlyIssued(id string, cooldown time.Duration) bool
 	DeleteVerificationCode(verifyUid uint)
-	UpdateRefreshToken(userUid uint, token string)
 	UpdateUserPasswordHash(userUid uint, newBcryptHash string) error
 	UpdateUserSignin(userUid uint)
 	UpdateVerificationCode(id string, code string, uid uint)
@@ -157,12 +157,52 @@ func verificationCodeValid(timestamp int64, now time.Time) bool {
 	return !createdAt.After(now) && now.Sub(createdAt) <= verificationCodeLifetime
 }
 
-// 로그아웃 시 리프레시 토큰 비우기
+// 모든 기기에서 로그아웃시킨다. 이미 나간 액세스 토큰도 더는 쓸 수 없다.
 func (r *NuboAuthRepository) ClearRefreshToken(userUid uint) {
-	query := fmt.Sprintf("UPDATE %s%s SET refresh = ?, timestamp = ? WHERE user_uid = ? LIMIT 1",
-		configs.Env.Prefix, models.TABLE_USER_TOKEN)
+	sessions, _ := r.FindSessions(userUid)
+	for _, session := range sessions {
+		utils.EndSessions(session.Id)
+	}
+	r.db.Exec(withPrefix("DELETE FROM {p}user_token WHERE user_uid = ?"), userUid)
+}
 
-	r.db.Exec(query, "", time.Now().UnixMilli(), userUid)
+// 지금 로그인해 있는 기기들. 최근에 쓴 기기가 먼저 나온다.
+func (r *NuboAuthRepository) FindSessions(userUid uint) ([]models.UserSession, error) {
+	items := make([]models.UserSession, 0)
+	rows, err := r.db.Query(withPrefix(`SELECT sid, device, created, timestamp FROM {p}user_token
+		WHERE user_uid = ? AND refresh <> '' AND timestamp > ? ORDER BY timestamp DESC`), userUid, sessionsValidSince())
+	if err != nil {
+		return items, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		item := models.UserSession{}
+		if err := rows.Scan(&item.Id, &item.Device, &item.Created, &item.Used); err != nil {
+			return items, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+// 기기 하나만 로그아웃시킨다.
+func (r *NuboAuthRepository) RemoveSession(userUid uint, session string) error {
+	if session == "" {
+		return nil
+	}
+	result, err := r.db.Exec(withPrefix("DELETE FROM {p}user_token WHERE user_uid = ? AND sid = ?"), userUid, session)
+	if err != nil {
+		return err
+	}
+	if removed, err := result.RowsAffected(); err == nil && removed > 0 {
+		utils.EndSessions(session)
+	}
+	return nil
+}
+
+func sessionsValidSince() int64 {
+	_, refreshDays := configs.GetJWTAccessRefresh()
+	return time.Now().UnixMilli() - int64(refreshDays)*24*60*60*1000
 }
 
 // 회원번호에 해당하는 사용자의 공개 정보 반환
@@ -286,14 +326,6 @@ func (r *NuboAuthRepository) loadAdminUid(boardUid uint) (models.BoardAdminUid, 
 	return models.BoardAdminUid{Group: groupAdminUid, Board: boardAdminUid}, err == nil
 }
 
-// 사용자의 리프레시 토큰 추가하기
-func (r *NuboAuthRepository) InsertRefreshToken(userUid uint, token string) {
-	query := fmt.Sprintf("INSERT INTO %s%s (user_uid, refresh, timestamp) VALUES (?, ?, ?)",
-		configs.Env.Prefix, models.TABLE_USER_TOKEN)
-
-	r.db.Exec(query, userUid, token, time.Now().UnixMilli())
-}
-
 // 인증코드 추가하기
 func (r *NuboAuthRepository) InsertVerificationCode(id string, code string) uint {
 	query := fmt.Sprintf("INSERT INTO %s%s (email, code, timestamp) VALUES (?, ?, ?)",
@@ -310,35 +342,32 @@ func (r *NuboAuthRepository) InsertVerificationCode(id string, code string) uint
 	return uint(insertId)
 }
 
-// 로그인 시 리프레시 토큰 저장하기
-func (r *NuboAuthRepository) SaveRefreshToken(userUid uint, refreshToken string) {
+// 로그인한 기기를 더한다. 다른 기기의 로그인은 그대로 두고, 끝난 것과 너무 많은 것만 오래된 순서로 지운다.
+func (r *NuboAuthRepository) SaveRefreshToken(userUid uint, refreshToken string, device string) {
 	now := time.Now().UnixMilli()
-	hashed := utils.GetHashedString(refreshToken)
-	query := fmt.Sprintf("SELECT user_uid FROM %s%s WHERE user_uid = ? LIMIT 1",
-		configs.Env.Prefix, models.TABLE_USER_TOKEN)
-
-	var uid uint
-	err := r.db.QueryRow(query, userUid).Scan(&uid)
-
-	if err == sql.ErrNoRows {
-		query = fmt.Sprintf("INSERT INTO %s%s (user_uid, refresh, timestamp) VALUES (?, ?, ?)",
-			configs.Env.Prefix, models.TABLE_USER_TOKEN)
-		r.db.Exec(query, userUid, hashed, now)
-	} else {
-		r.UpdateRefreshToken(userUid, hashed)
+	if _, err := r.db.Exec(withPrefix("INSERT INTO {p}user_token (user_uid, refresh, timestamp, sid, device, created) VALUES (?, ?, ?, ?, ?, ?)"),
+		userUid, utils.GetHashedString(refreshToken), now, utils.ExtractSession(refreshToken), utils.CutString(device, 60), now); err != nil {
+		return
+	}
+	r.db.Exec(withPrefix("DELETE FROM {p}user_token WHERE user_uid = ? AND (refresh = '' OR timestamp <= ?)"), userUid, sessionsValidSince())
+	sessions, err := r.FindSessions(userUid)
+	if err != nil {
+		return
+	}
+	for _, old := range sessions[min(len(sessions), models.MaxUserSessions):] {
+		r.RemoveSession(userUid, old.Id)
 	}
 }
 
 // 저장된 기존 토큰이 아직 유효할 때만 새 토큰으로 원자적으로 교체한다.
 func (r *NuboAuthRepository) RotateRefreshToken(userUid uint, oldRefreshToken string, newRefreshToken string) bool {
-	_, refreshDays := configs.GetJWTAccessRefresh()
 	oldHash := utils.GetHashedString(oldRefreshToken)
 	newHash := utils.GetHashedString(newRefreshToken)
 	now := time.Now().UnixMilli()
-	validSince := now - int64(refreshDays)*24*60*60*1000
-	query := fmt.Sprintf(`UPDATE %s%s SET refresh = ?, timestamp = ?
+	// 예전에 만든 토큰에는 로그인 이름이 없으므로 갱신할 때 함께 적는다.
+	query := fmt.Sprintf(`UPDATE %s%s SET refresh = ?, timestamp = ?, sid = ?
 		WHERE user_uid = ? AND refresh = ? AND timestamp > ? LIMIT 1`, configs.Env.Prefix, models.TABLE_USER_TOKEN)
-	result, err := r.db.Exec(query, newHash, now, userUid, oldHash, validSince)
+	result, err := r.db.Exec(query, newHash, now, utils.ExtractSession(newRefreshToken), userUid, oldHash, sessionsValidSince())
 	if err != nil {
 		return false
 	}
@@ -381,14 +410,6 @@ func (r *NuboAuthRepository) VerificationRecentlyIssued(id string, cooldown time
 func (r *NuboAuthRepository) DeleteVerificationCode(verifyUid uint) {
 	query := fmt.Sprintf("DELETE FROM %s%s WHERE uid = ? LIMIT 1", configs.Env.Prefix, models.TABLE_USER_VERIFY)
 	r.db.Exec(query, verifyUid)
-}
-
-// 사용자의 리프레시 토큰 업데이트하기
-func (r *NuboAuthRepository) UpdateRefreshToken(userUid uint, token string) {
-	query := fmt.Sprintf("UPDATE %s%s SET refresh = ?, timestamp = ? WHERE user_uid = ? LIMIT 1",
-		configs.Env.Prefix, models.TABLE_USER_TOKEN)
-
-	r.db.Exec(query, token, time.Now().UnixMilli(), userUid)
 }
 
 // 인증코드 업데이트하기

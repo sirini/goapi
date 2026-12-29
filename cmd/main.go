@@ -116,6 +116,7 @@ func main() {
 		}
 	}()
 	go services.RunReminders(service.FollowUp)
+	go services.RunTrashCleanup(service.Manage)
 	go services.PrepareMediumPhotos(db)
 	go services.RunSuppressionSync(service.Consent)
 	app.Use(securitylog.Middleware)

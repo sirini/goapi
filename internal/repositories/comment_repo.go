@@ -28,6 +28,8 @@ type CommentRepository interface {
 	InsertLikeComment(param models.CommentLikeParam)
 	RemoveComment(commentUid uint) error
 	UpdateComment(commentUid uint, content string)
+	UpdateCommentSecret(commentUid uint, secret bool) error
+	CommentsClosed(postUid uint) bool
 	UpdateLikeComment(param models.CommentLikeParam)
 }
 
@@ -181,6 +183,10 @@ func (r *NuboCommentRepository) InsertComment(param models.CommentWriteParam, re
 												(reply_uid, parent_uid, depth, board_uid, post_uid, user_uid, content, submitted, modified, status) 
 												VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, configs.Env.Prefix, models.TABLE_COMMENT)
 
+	status := models.CONTENT_NORMAL
+	if param.IsSecret != nil && *param.IsSecret {
+		status = models.CONTENT_SECRET
+	}
 	only := models.OnlyPost(param.PostUid)
 	result, err := tx.ExecContext(
 		only,
@@ -194,7 +200,7 @@ func (r *NuboCommentRepository) InsertComment(param models.CommentWriteParam, re
 		param.Content,
 		time.Now().UnixMilli(),
 		0,
-		models.CONTENT_NORMAL,
+		status,
 	)
 	if err != nil {
 		return models.FAILED, err
@@ -242,6 +248,23 @@ func (r *NuboCommentRepository) UpdateComment(commentUid uint, content string) {
 		configs.Env.Prefix, models.TABLE_COMMENT)
 
 	r.db.Exec(query, content, time.Now().UnixMilli(), commentUid)
+}
+
+// 비밀 댓글로 바꾸거나 되돌리기. 삭제한 댓글은 건드리지 않는다.
+func (r *NuboCommentRepository) UpdateCommentSecret(commentUid uint, secret bool) error {
+	from, to := models.CONTENT_SECRET, models.CONTENT_NORMAL
+	if secret {
+		from, to = to, from
+	}
+	_, err := r.db.Exec(withPrefix("UPDATE {p}comment SET status = ? WHERE uid = ? AND status = ?"), to, commentUid, from)
+	return err
+}
+
+// 글쓴이나 관리자가 댓글을 닫아 둔 글인지 확인한다.
+func (r *NuboCommentRepository) CommentsClosed(postUid uint) bool {
+	var closed bool
+	r.db.QueryRow(withPrefix("SELECT comments_closed FROM {p}post WHERE uid = ?"), postUid).Scan(&closed)
+	return closed
 }
 
 // 이 댓글에 대한 좋아요 변경하기

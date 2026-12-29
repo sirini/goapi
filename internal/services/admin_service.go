@@ -62,7 +62,6 @@ type AdminService interface {
 	RemoveBoard(boardUid uint) error
 	RemoveComment(commentUid uint) error
 	RemoveGroup(groupUid uint) error
-	RemovePost(postUid uint) error
 	RemoveUser(userUid uint) error
 }
 
@@ -781,9 +780,6 @@ func (s *NuboAdminService) RemoveGroup(groupUid uint) error {
 }
 
 // 게시글 삭제하기
-func (s *NuboAdminService) RemovePost(postUid uint) error {
-	return s.repos.BoardView.RemovePost(postUid)
-}
 
 // 사용자 삭제하기
 func (s *NuboAdminService) RemoveUser(userUid uint) error {

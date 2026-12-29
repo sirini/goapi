@@ -42,8 +42,8 @@ func (s *naverOAuthStub) RegisterNaverUser(_ string, _ string, name string, _ st
 	}
 	return 31, nil
 }
-func (*naverOAuthStub) GenerateTokens(uint) (string, string)  { return "access", "refresh" }
-func (s *naverOAuthStub) SaveRefreshToken(uid uint, _ string) { s.signedIn = uid }
+func (*naverOAuthStub) GenerateTokens(uint) (string, string)     { return "access", "refresh" }
+func (s *naverOAuthStub) SaveRefreshToken(uid uint, _, _ string) { s.signedIn = uid }
 
 type naverAuthStub struct {
 	services.AuthService

@@ -25,10 +25,14 @@ type Repository struct {
 	Moderation    ModerationRepository
 	SignupInvite  SignupInviteRepository
 	SiteSetting   SiteSettingRepository
+	Manage        ManageRepository
 	Noti          NotiRepository
+	NotiMute      NotiMuteRepository
 	OAuthIdentity OAuthIdentityRepository
+	PostExtra     PostExtraRepository
 	Push          PushRepository
 	Reward        RewardRepository
+	Scrap         ScrapRepository
 	Sticker       StickerRepository
 	Trade         TradeRepository
 	User          UserRepository
@@ -62,6 +66,10 @@ func NewRepository(db *sql.DB) *Repository {
 		Moderation:    NewNuboModerationRepository(db),
 		SignupInvite:  NewNuboSignupInviteRepository(db),
 		SiteSetting:   NewNuboSiteSettingRepository(db),
+		Manage:        NewNuboManageRepository(db),
+		NotiMute:      NewNuboNotiMuteRepository(db),
+		PostExtra:     NewNuboPostExtraRepository(db),
+		Scrap:         NewNuboScrapRepository(db),
 		Noti:          NewNuboNotiRepository(db),
 		OAuthIdentity: NewNuboOAuthIdentityRepository(db),
 		Push:          NewNuboPushRepository(db),

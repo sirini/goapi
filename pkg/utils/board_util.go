@@ -47,6 +47,20 @@ func CheckWriteParams(c fiber.Ctx) (models.EditorWriteParam, error) {
 		return result, err
 	}
 
+	var commentsClosed *bool
+	if raw := c.FormValue("commentsClosed"); raw != "" {
+		closed, err := strconv.ParseBool(raw)
+		if err != nil {
+			return result, err
+		}
+		commentsClosed = &closed
+	}
+
+	fields, poll, err := checkPostExtras(c)
+	if err != nil {
+		return result, err
+	}
+
 	title := Escape(c.FormValue("title"))
 	if len(title) < 2 {
 		return result, fmt.Errorf("invalid title, too short")
@@ -88,8 +102,13 @@ func CheckWriteParams(c fiber.Ctx) (models.EditorWriteParam, error) {
 	}
 
 	result = models.EditorWriteParam{
-		Deal:        deal,
-		ItemUids:    itemUids,
+		Deal:     deal,
+		ItemUids: itemUids,
+
+		CommentsClosed: commentsClosed,
+		Fields:         fields,
+		Poll:           poll,
+
 		Context:     c,
 		BoardUid:    uint(boardUid),
 		UserUid:     uint(actionUserUid),

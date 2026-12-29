@@ -21,6 +21,7 @@ type passwordChangeAuthRepo struct {
 	hash    string
 	changed string
 	refresh string
+	cleared bool
 }
 
 func (r *passwordChangeAuthRepo) FindUserPasswordByUid(uint) string { return r.hash }
@@ -28,7 +29,8 @@ func (r *passwordChangeAuthRepo) UpdateUserPasswordHash(_ uint, hash string) err
 	r.changed = hash
 	return nil
 }
-func (r *passwordChangeAuthRepo) SaveRefreshToken(_ uint, token string) { r.refresh = token }
+func (r *passwordChangeAuthRepo) ClearRefreshToken(uint)                          { r.cleared = r.refresh == "" }
+func (r *passwordChangeAuthRepo) SaveRefreshToken(_ uint, token string, _ string) { r.refresh = token }
 func (r *passwordChangeAuthRepo) FindUserInfoByUid(uid uint) (models.UserInfoResult, error) {
 	return models.UserInfoResult{Uid: uid}, nil
 }
@@ -100,7 +102,7 @@ func TestUpdateMyInfoRequiresCurrentPassword(t *testing.T) {
 				t.Fatalf("updated=%v changed=%v", user.updated, repo.changed != "")
 			}
 			// 변경에 성공하면 이전 세션을 끊고 현재 브라우저에 새 토큰을 준다.
-			if (repo.refresh != "") != test.changed || (len(response.Cookies()) == 2) != test.changed {
+			if (repo.refresh != "") != test.changed || repo.cleared != test.changed || (len(response.Cookies()) == 2) != test.changed {
 				t.Fatalf("session rotation mismatch: cookies=%d", len(response.Cookies()))
 			}
 			if test.changed && bcrypt.CompareHashAndPassword([]byte(repo.changed), []byte(test.next)) != nil {

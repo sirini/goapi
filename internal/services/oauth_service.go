@@ -20,7 +20,7 @@ type OAuthService interface {
 	SaveProfileImage(userUid uint, profile string)
 	RegisterOAuthUser(id string, name string, profile string) uint
 	GenerateTokens(userUid uint) (string, string)
-	SaveRefreshToken(userUid uint, token string)
+	SaveRefreshToken(userUid uint, token string, device string)
 	GetUserUid(id string) uint
 	GetUserInfo(userUid uint) models.MyInfoResult
 	IssueAppleNonce(purpose string, userUid uint) (string, error)
@@ -90,14 +90,13 @@ func (s *NuboOAuthService) GenerateTokens(userUid uint) (string, string) {
 		refreshDays = 30
 	}
 
-	auth, _ := utils.GenerateAccessToken(userUid, int(accessHours))
-	refresh, _ := utils.GenerateRefreshToken(userUid, int(refreshDays))
+	auth, refresh, _ := utils.GenerateTokenPair(userUid, utils.NewSessionId(), int(accessHours), int(refreshDays))
 	return auth, refresh
 }
 
 // 리프레시 토큰을 DB에 저장해주기
-func (s *NuboOAuthService) SaveRefreshToken(userUid uint, token string) {
-	s.repos.Auth.SaveRefreshToken(userUid, token)
+func (s *NuboOAuthService) SaveRefreshToken(userUid uint, token string, device string) {
+	s.repos.Auth.SaveRefreshToken(userUid, token, device)
 	s.repos.Auth.UpdateUserSignin(userUid)
 }
 

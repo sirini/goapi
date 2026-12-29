@@ -347,6 +347,106 @@ var communityTables = []struct {
 	KEY idx_game_score_user (user_uid),
 	FOREIGN KEY (user_uid) REFERENCES {p}user(uid)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 회원이 모아 둔 글과 그 묶음. folder_uid가 0이면 묶지 않은 것이다.
+	{"scrap_folder", `CREATE TABLE IF NOT EXISTS {p}scrap_folder (
+	uid INT UNSIGNED NOT NULL auto_increment,
+	user_uid INT UNSIGNED NOT NULL,
+	name VARCHAR(120) NOT NULL DEFAULT '',
+	PRIMARY KEY (uid),
+	UNIQUE KEY uq_scrap_folder_name (user_uid, name),
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	{"post_scrap", `CREATE TABLE IF NOT EXISTS {p}post_scrap (
+	user_uid INT UNSIGNED NOT NULL,
+	post_uid INT UNSIGNED NOT NULL,
+	folder_uid INT UNSIGNED NOT NULL DEFAULT 0,
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (user_uid, post_uid),
+	KEY idx_post_scrap_list (user_uid, folder_uid, created),
+	KEY idx_post_scrap_post (post_uid),
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid),
+	FOREIGN KEY (post_uid) REFERENCES {p}post(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 게시판마다 글을 쓸 때 더 받는 항목과 글마다 적은 값
+	{"board_field", `CREATE TABLE IF NOT EXISTS {p}board_field (
+	uid INT UNSIGNED NOT NULL auto_increment,
+	board_uid INT UNSIGNED NOT NULL,
+	name VARCHAR(240) NOT NULL DEFAULT '',
+	kind VARCHAR(20) CHARACTER SET ascii NOT NULL DEFAULT 'text',
+	options TEXT,
+	hint VARCHAR(600) NOT NULL DEFAULT '',
+	required TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	sort INT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (uid),
+	KEY idx_board_field_list (board_uid, sort),
+	FOREIGN KEY (board_uid) REFERENCES {p}board(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	{"post_field", `CREATE TABLE IF NOT EXISTS {p}post_field (
+	post_uid INT UNSIGNED NOT NULL,
+	field_uid INT UNSIGNED NOT NULL,
+	value TEXT NOT NULL,
+	PRIMARY KEY (post_uid, field_uid),
+	KEY idx_post_field_field (field_uid),
+	FOREIGN KEY (post_uid) REFERENCES {p}post(uid) ON DELETE CASCADE,
+	FOREIGN KEY (field_uid) REFERENCES {p}board_field(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 글에 붙인 투표. 한 글에 하나만 둔다.
+	{"poll", `CREATE TABLE IF NOT EXISTS {p}poll (
+	post_uid INT UNSIGNED NOT NULL,
+	question VARCHAR(600) NOT NULL DEFAULT '',
+	max_choices TINYINT UNSIGNED NOT NULL DEFAULT 1,
+	ends BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (post_uid),
+	FOREIGN KEY (post_uid) REFERENCES {p}post(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	{"poll_choice", `CREATE TABLE IF NOT EXISTS {p}poll_choice (
+	uid INT UNSIGNED NOT NULL auto_increment,
+	post_uid INT UNSIGNED NOT NULL,
+	label VARCHAR(600) NOT NULL DEFAULT '',
+	-- 다른 프로그램에서 옮겨 온 투표의 표 수. 누가 골랐는지는 옮기지 않는다.
+	imported INT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (uid),
+	KEY idx_poll_choice_post (post_uid),
+	FOREIGN KEY (post_uid) REFERENCES {p}poll(post_uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	{"poll_vote", `CREATE TABLE IF NOT EXISTS {p}poll_vote (
+	post_uid INT UNSIGNED NOT NULL,
+	user_uid INT UNSIGNED NOT NULL,
+	choice_uid INT UNSIGNED NOT NULL,
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (post_uid, user_uid, choice_uid),
+	KEY idx_poll_vote_choice (choice_uid),
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid),
+	FOREIGN KEY (choice_uid) REFERENCES {p}poll_choice(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 관리자가 지운 글. 정한 날이 지나면 첨부와 함께 아주 지운다. status는 지우기 전의 상태다.
+	{"post_trash", `CREATE TABLE IF NOT EXISTS {p}post_trash (
+	post_uid INT UNSIGNED NOT NULL,
+	status TINYINT NOT NULL DEFAULT 0,
+	user_uid INT UNSIGNED NOT NULL DEFAULT 0,
+	reason VARCHAR(200) NOT NULL DEFAULT '',
+	removed BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (post_uid),
+	KEY idx_post_trash_removed (removed),
+	FOREIGN KEY (post_uid) REFERENCES {p}post(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 휴지통에 든 글의 댓글이 지워지기 전에 가졌던 상태
+	{"comment_trash", `CREATE TABLE IF NOT EXISTS {p}comment_trash (
+	comment_uid INT UNSIGNED NOT NULL,
+	post_uid INT UNSIGNED NOT NULL,
+	status TINYINT NOT NULL DEFAULT 0,
+	PRIMARY KEY (comment_uid),
+	KEY idx_comment_trash_post (post_uid),
+	FOREIGN KEY (comment_uid) REFERENCES {p}comment(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 회원이 받지 않기로 한 알림 종류
+	{"noti_mute", `CREATE TABLE IF NOT EXISTS {p}noti_mute (
+	user_uid INT UNSIGNED NOT NULL,
+	type TINYINT UNSIGNED NOT NULL,
+	PRIMARY KEY (user_uid, type),
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
 }
 
 func createCommunityTables(db *sql.DB, prefix string) error {
@@ -397,6 +497,12 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 		{"item_kind", "questions", "TEXT"},
 		// 사람이 쓴 사진 설명(옮겨 온 글)이면 1, AI가 만들었으면 0
 		{"image_description", "written", "TINYINT UNSIGNED NOT NULL DEFAULT 0"},
+		// 로그인 하나(기기 하나)의 이름과 회원이 알아볼 기기 이름, 처음 로그인한 때
+		{"user_token", "sid", "CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''"},
+		{"user_token", "device", "VARCHAR(60) NOT NULL DEFAULT ''"},
+		{"user_token", "created", "BIGINT UNSIGNED NOT NULL DEFAULT 0"},
+		// 댓글을 닫아 둔 글이면 1
+		{"post", "comments_closed", "TINYINT UNSIGNED NOT NULL DEFAULT 0"},
 		{"deal", "url_key", "CHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''"},
 	} {
 		if err := ensureColumn(db, prefix+column.table, column.name, column.ddl); err != nil {

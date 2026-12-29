@@ -1,6 +1,7 @@
 package services
 
 import (
+	"errors"
 	"fmt"
 	"log"
 
@@ -165,11 +166,30 @@ func (s *NuboCommentService) List(param models.CommentListParam) (models.Comment
 	return result, nil
 }
 
+// 글쓴이가 댓글을 닫아 둔 글
+var ErrCommentsClosed = errors.New("comments are closed")
+
 const secretCommentContent = "A secret comment"
 
-// 비밀 댓글은 댓글쓴이와 글쓴이, 게시판 관리자만 읽을 수 있다. 댓글을 내보내는 곳은 모두 이 함수를 거쳐야 한다.
+// 비밀 댓글은 댓글쓴이와 글쓴이, 게시판 관리자, 그리고 답글이면 원래 댓글을 쓴 사람만 읽을 수 있다. 댓글을 내보내는 곳은 모두 이 함수를 거쳐야 한다.
 func hideSecretComments(repos *repositories.Repository, comments []models.CommentItem, boardUid uint, postUid uint, userUid uint) {
 	asked, allowed := false, false
+	writers := make(map[uint]uint, len(comments))
+	for i := range comments {
+		writers[comments[i].Uid] = comments[i].Writer.UserUid
+	}
+	repliedToMe := func(parentUid uint) bool {
+		if userUid < 1 || parentUid < 1 {
+			return false
+		}
+		// 원래 댓글은 앞쪽에 있을 수 있다.
+		writerUid, found := writers[parentUid]
+		if !found {
+			_, writerUid = repos.Comment.FindPostUserUidByUid(parentUid)
+			writers[parentUid] = writerUid
+		}
+		return writerUid == userUid
+	}
 	for i := range comments {
 		comment := &comments[i]
 		if comment.Status != models.CONTENT_SECRET || (userUid > 0 && comment.Writer.UserUid == userUid) {
@@ -180,7 +200,7 @@ func hideSecretComments(repos *repositories.Repository, comments []models.Commen
 			allowed = userUid > 0 && (repos.Auth.CheckPermissionByUid(userUid, boardUid) ||
 				repos.BoardView.IsWriter(models.TABLE_POST, postUid, userUid))
 		}
-		if !allowed {
+		if !allowed && !repliedToMe(comment.ParentUid) {
 			comment.Content, comment.Hidden = secretCommentContent, true
 		}
 	}
@@ -223,6 +243,9 @@ func (s *NuboCommentService) Modify(param models.CommentModifyParam) error {
 		}
 	}
 	s.repos.Comment.UpdateComment(param.ModifyTargetUid, param.Content)
+	if param.IsSecret != nil {
+		return s.repos.Comment.UpdateCommentSecret(param.ModifyTargetUid, *param.IsSecret)
+	}
 	return nil
 }
 
@@ -274,6 +297,15 @@ func (s *NuboCommentService) writeThread(param models.CommentWriteParam, replyUi
 	}
 	if err := checkPostAccess(s.repos, param.BoardUid, param.PostUid, param.UserUid); err != nil {
 		return models.FAILED, err
+	}
+
+	if s.repos.Comment.CommentsClosed(param.PostUid) {
+		return models.FAILED, ErrCommentsClosed
+	}
+	if param.IsSecret == nil && parentUid > 0 {
+		// 답글에는 원래 댓글이 인용되므로 비밀 댓글의 내용이 드러나지 않게 한다.
+		secret := s.repos.Comment.GetCommentStatus(parentUid) == models.CONTENT_SECRET
+		param.IsSecret = &secret
 	}
 
 	userLv, userPt := s.repos.User.GetUserLevelPoint(param.UserUid)

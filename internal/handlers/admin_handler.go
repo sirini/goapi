@@ -528,7 +528,9 @@ func (h *NuboAdminHandler) RemovePostHandler(c fiber.Ctx) error {
 		if err != nil {
 			return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
 		}
-		h.service.Admin.RemovePost(uint(postUid))
+		if err := h.service.Manage.TrashPost(uint(postUid), uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))); err != nil {
+			return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		}
 	}
 	return utils.Ok(c, nil)
 }

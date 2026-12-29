@@ -32,6 +32,9 @@ var tableVersions = map[Table]*writeCount{
 	TABLE_BOARD:        {},
 	TABLE_BOARD_CAT:    {},
 	TABLE_SPOTLIGHT:    {},
+	TABLE_POST_FIELD:   {},
+	TABLE_POLL:         {},
+	TABLE_BOARD_FIELD:  {},
 }
 
 type writeCount struct {

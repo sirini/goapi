@@ -27,7 +27,10 @@ type Service struct {
 	Deal       DealService
 	Item       ItemService
 	Moderation ModerationService
+	Manage     ManageService
 	Noti       NotiService
+	PostExtra  PostExtraService
+	Scrap      ScrapService
 	OAuth      OAuthService
 	Policy     PolicyService
 	Push       PushService
@@ -108,6 +111,9 @@ func NewService(repos *repositories.Repository) *Service {
 		Deal:       deal,
 		Item:       NewNuboItemService(repos, home, policy),
 		Moderation: NewNuboModerationService(repos, policy),
+		Manage:     NewNuboManageService(repos, board),
+		PostExtra:  NewNuboPostExtraService(repos),
+		Scrap:      NewNuboScrapService(repos),
 		Noti:       &NuboNotiService{repos: repos, publisher: notifications},
 		OAuth:      NewNuboOAuthService(repos),
 		Policy:     policy,

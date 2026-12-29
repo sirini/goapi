@@ -79,4 +79,6 @@ type CommentWriteParam struct {
 	Content  string `json:"content"`
 	// 함께 붙일 이모티콘. 내가 받은 묶음의 것만 쓸 수 있고, 있으면 글자가 없어도 된다.
 	StickerUid uint `json:"stickerUid"`
+	// 비밀 댓글로 남길지. 이 항목을 모르는 앱은 보내지 않으며, 그때 답글은 원래 댓글을 따르고 수정은 지금 상태를 그대로 둔다.
+	IsSecret *bool `json:"isSecret"`
 }

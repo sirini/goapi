@@ -66,6 +66,9 @@ const (
 	TABLE_USER_ATTENDANCE Table = "user_attendance"
 	TABLE_WITHDRAWN       Table = "withdrawn_member"
 	TABLE_SPOTLIGHT       Table = "post_spotlight"
+	TABLE_POST_FIELD      Table = "post_field"
+	TABLE_POLL            Table = "poll"
+	TABLE_BOARD_FIELD     Table = "board_field"
 	TABLE_GAME_SCORE      Table = "game_score"
 )
 

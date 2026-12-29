@@ -301,7 +301,7 @@ func (h *NuboOAuth2Handler) finishMobileLogin(c fiber.Ctx, userUid uint) error {
 	if auth == "" || refresh == "" {
 		return utils.Err(c, "failed to generate account tokens", models.CODE_FAILED_OPERATION)
 	}
-	h.service.OAuth.SaveRefreshToken(userUid, refresh)
+	h.service.OAuth.SaveRefreshToken(userUid, refresh, utils.DeviceName(c.Get("User-Agent")))
 	user := h.service.OAuth.GetUserInfo(userUid)
 	user.Token = auth
 	user.Refresh = refresh
@@ -339,7 +339,7 @@ func (h *NuboOAuth2Handler) AndroidGoogleOAuthHandler(c fiber.Ctx) error {
 	}
 
 	auth, refresh := h.service.OAuth.GenerateTokens(userUid)
-	h.service.OAuth.SaveRefreshToken(userUid, refresh)
+	h.service.OAuth.SaveRefreshToken(userUid, refresh, utils.DeviceName(c.Get("User-Agent")))
 
 	user := h.service.OAuth.GetUserInfo(userUid)
 	user.Token = auth
@@ -485,7 +485,7 @@ func (h *NuboOAuth2Handler) UtilFinishLogin(c fiber.Ctx, userUid uint) error {
 	}
 	accessHours, refreshDays := configs.GetJWTAccessRefresh()
 	auth, refresh := h.service.OAuth.GenerateTokens(userUid)
-	h.service.OAuth.SaveRefreshToken(userUid, refresh)
+	h.service.OAuth.SaveRefreshToken(userUid, refresh, utils.DeviceName(c.Get("User-Agent")))
 
 	utils.SaveCookie(c, models.AUTH_TOKEN, auth, accessHours)
 	utils.SaveCookie(c, models.REFRESH_TOKEN, refresh, refreshDays*24)

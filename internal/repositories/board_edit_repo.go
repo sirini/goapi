@@ -276,6 +276,12 @@ func (r *NuboBoardEditRepository) InsertPost(param models.EditorWriteParam, poin
 	if err := savePostItemsTx(tx, uint(insertId), param.UserUid, param.ItemUids); err != nil {
 		return models.FAILED, err
 	}
+	if err := saveCommentsClosedTx(tx, uint(insertId), param.CommentsClosed); err != nil {
+		return models.FAILED, err
+	}
+	if err := savePostExtrasTx(tx, uint(insertId), param.Fields, param.Poll); err != nil {
+		return models.FAILED, err
+	}
 	if err := tx.Commit(); err != nil {
 		return models.FAILED, err
 	}
@@ -328,6 +334,15 @@ func (r *NuboBoardEditRepository) RemoveInsertedImage(imageUid uint, actionUserU
 	return path, err
 }
 
+// 댓글을 닫거나 다시 연다. nil이면 그대로 둔다.
+func saveCommentsClosedTx(tx *sql.Tx, postUid uint, closed *bool) error {
+	if closed == nil {
+		return nil
+	}
+	_, err := tx.ExecContext(models.OnlyPost(postUid), withPrefix("UPDATE {p}post SET comments_closed = ? WHERE uid = ?"), *closed, postUid)
+	return err
+}
+
 // 기존 게시글 수정하기
 func (r *NuboBoardEditRepository) UpdatePost(param models.EditorModifyParam) error {
 	tx, err := r.db.Begin()
@@ -355,6 +370,12 @@ func (r *NuboBoardEditRepository) UpdatePost(param models.EditorModifyParam) err
 		return err
 	}
 	if err := savePostItemsTx(tx, param.PostUid, param.UserUid, param.ItemUids); err != nil {
+		return err
+	}
+	if err := saveCommentsClosedTx(tx, param.PostUid, param.CommentsClosed); err != nil {
+		return err
+	}
+	if err := savePostExtrasTx(tx, param.PostUid, param.Fields, param.Poll); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

@@ -23,7 +23,10 @@ type Handler struct {
 	Deal            DealHandler
 	Item            ItemHandler
 	Moderation      ModerationHandler
+	Manage          ManageHandler
 	Noti            NotiHandler
+	PostExtra       PostExtraHandler
+	Scrap           ScrapHandler
 	OAuth2          OAuth2Handler
 	Policy          PolicyHandler
 	Push            PushHandler
@@ -55,6 +58,9 @@ func NewHandler(s *services.Service, db *sql.DB) *Handler {
 		Deal:            NewNuboDealHandler(s),
 		Item:            NewNuboItemHandler(s),
 		Moderation:      NewNuboModerationHandler(s),
+		Manage:          NewNuboManageHandler(s),
+		PostExtra:       NewNuboPostExtraHandler(s),
+		Scrap:           NewNuboScrapHandler(s),
 		Noti:            NewNuboNotiHandler(s),
 		OAuth2:          NewNuboOAuth2Handler(s),
 		Policy:          NewNuboPolicyHandler(s),

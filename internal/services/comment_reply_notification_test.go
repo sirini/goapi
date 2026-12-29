@@ -23,6 +23,7 @@ func (r replyCommentRepo) IsCommentInPost(uint, uint, uint) bool { return true }
 func (r replyCommentRepo) GetCommentThreadInfo(uint) models.CommentThreadInfo {
 	return models.CommentThreadInfo{}
 }
+func (r replyCommentRepo) CommentsClosed(uint) bool         { return false }
 func (r replyCommentRepo) GetPostStatus(uint) models.Status { return models.CONTENT_NORMAL }
 func (r replyCommentRepo) GetCommentStatus(uid uint) models.Status {
 	return r.statuses[uid]

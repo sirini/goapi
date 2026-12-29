@@ -99,6 +99,12 @@ func (r *NuboTradeRepository) InsertTradePost(param models.TradeWriteParam, poin
 	if err := savePostItemsTx(tx, uint(postUid), param.UserUid, param.ItemUids); err != nil {
 		return models.FAILED, err
 	}
+	if err := saveCommentsClosedTx(tx, uint(postUid), param.CommentsClosed); err != nil {
+		return models.FAILED, err
+	}
+	if err := savePostExtrasTx(tx, uint(postUid), param.Fields, param.Poll); err != nil {
+		return models.FAILED, err
+	}
 	if err := tx.Commit(); err != nil {
 		return models.FAILED, err
 	}
@@ -136,6 +142,12 @@ func (r *NuboTradeRepository) UpdateTradePost(param models.TradeModifyParam) err
 		return err
 	}
 	if err := savePostItemsTx(tx, param.PostUid, param.UserUid, param.ItemUids); err != nil {
+		return err
+	}
+	if err := saveCommentsClosedTx(tx, param.PostUid, param.CommentsClosed); err != nil {
+		return err
+	}
+	if err := savePostExtrasTx(tx, param.PostUid, param.Fields, param.Poll); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

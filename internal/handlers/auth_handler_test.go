@@ -75,8 +75,8 @@ func (r *legacySigninRepo) FindMyInfoByIDPW(id, password string) models.MyInfoRe
 	return models.MyInfoResult{}
 }
 
-func (*legacySigninRepo) SaveRefreshToken(uint, string) {}
-func (*legacySigninRepo) UpdateUserSignin(uint)         {}
+func (*legacySigninRepo) SaveRefreshToken(uint, string, string) {}
+func (*legacySigninRepo) UpdateUserSignin(uint)                 {}
 func (r *legacySigninRepo) UpdateUserPasswordHash(uid uint, password string) error {
 	r.migratedUID = uid
 	r.migratedHash = password

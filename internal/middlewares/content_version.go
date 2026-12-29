@@ -11,9 +11,9 @@ import (
 
 // 다른 사람에게 보이는 내용을 바꾸지 않는 요청. 여기 없는 변경 요청은 모두 내용 변경으로 본다.
 var privateMutations = []string{
-	"/home/page-visit", "/board/hit", "/home/noti/", "/chat/", "/push/",
+	"/home/page-visit", "/board/hit", "/home/noti/", "/board/scrap", "/chat/", "/push/",
 	"/auth/refresh", "/auth/android/refresh", "/auth/signin", "/auth/logout", "/auth/checkemail", "/auth/checkname",
-	"/auth/user/consent", "/auth/user/contact", "/auth/newsletter",
+	"/auth/user/consent", "/auth/user/contact", "/auth/user/session", "/auth/newsletter",
 	"/editor/upload/images", "/editor/link/preview", "/editor/ai/assist",
 }
 

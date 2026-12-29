@@ -177,6 +177,8 @@ type BoardCommonListItem struct {
 type BoardListItem struct {
 	BoardCommonPostItem
 	BoardCommonListItem
+	// 댓글을 닫아 둔 글. 상세 보기에서만 채운다.
+	CommentsClosed bool `json:"commentsClosed,omitempty"`
 	// 서버 안에서만 쓴다. 상세 보기에서만 채운다.
 	BoardUid uint      `json:"-"`
 	Lacks    PostLacks `json:"-"`
@@ -184,9 +186,11 @@ type BoardListItem struct {
 
 // 글에 없는 것. 확인하지 않았으면 모두 false이고, 이때는 직접 조회해야 한다.
 type PostLacks struct {
-	Files bool
-	Tags  bool
-	Items bool
+	Files  bool
+	Tags   bool
+	Items  bool
+	Fields bool
+	Poll   bool
 }
 
 // 게시판 목록 페이징 이동 방향 정의
@@ -475,7 +479,11 @@ type BoardViewResult struct {
 	WriterComments []BoardWriterLatestComment `json:"writerComments"`
 	IsAdmin        bool                       `json:"isAdmin"`
 	Items          []ItemLink                 `json:"items,omitempty"`
-	Comments       *CommentListResult         `json:"comments,omitempty"`
+	Fields         []PostField                `json:"fields,omitempty"`
+	Poll           *Poll                      `json:"poll,omitempty"`
+	// 로그인한 회원이 이 글을 스크랩했는지
+	Scrapped bool               `json:"scrapped,omitempty"`
+	Comments *CommentListResult `json:"comments,omitempty"`
 }
 
 // 게시글 좋아하기에 필요한 파라미터 정의
@@ -531,6 +539,8 @@ type EditorConfigResult struct {
 	Categories []Pair      `json:"categories"`
 	// 제휴 링크를 올릴 수 있는 최소 레벨
 	AffiliateMinLevel int `json:"affiliateMinLevel"`
+	// 이 게시판에서 글을 쓸 때 더 받는 항목
+	Fields []BoardField `json:"fields,omitempty"`
 }
 
 // EXIF 저장할 때 필요한 파라미터 정의
@@ -572,10 +582,12 @@ type EditorInsertImageResult struct {
 
 // 게시글 수정 시 가져오는 정보들 반환 타입 정의
 type EditorLoadPostResult struct {
-	Post  BoardListItem     `json:"post"`
-	Files []BoardAttachment `json:"files"`
-	Tags  []Pair            `json:"tags"`
-	Items []ItemLink        `json:"items,omitempty"`
+	Post   BoardListItem     `json:"post"`
+	Files  []BoardAttachment `json:"files"`
+	Tags   []Pair            `json:"tags"`
+	Items  []ItemLink        `json:"items,omitempty"`
+	Fields []PostField       `json:"fields,omitempty"`
+	Poll   *Poll             `json:"poll,omitempty"`
 }
 
 // 게시글 수정 시 필요한 파라미터 정의
@@ -624,6 +636,12 @@ type EditorWriteParam struct {
 	Deal *DealInfo
 	// 연결할 아이템. nil이면 이전 앱처럼 이 항목을 모르는 요청이므로 기존 연결을 그대로 둔다.
 	ItemUids *[]uint
+	// 댓글을 닫을지. nil이면 이 항목을 모르는 요청이므로 그대로 둔다.
+	CommentsClosed *bool
+	// 추가 입력 항목의 값. nil이면 이 항목을 모르는 요청이므로 그대로 둔다.
+	Fields *map[uint]string
+	// 붙일 투표. nil이면 그대로 둔다.
+	Poll *PollParam
 }
 
 // 갤러리 그리드형 반환타입 정의

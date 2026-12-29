@@ -242,6 +242,10 @@ func (s *NuboBoardService) GetEditorConfig(boardUid uint, userUid uint) models.E
 		IsAdmin:    s.repos.Auth.CheckPermissionByUid(userUid, boardUid),
 		Categories: s.repos.Board.GetBoardCategories(boardUid),
 	}
+	if s.repos.PostExtra != nil {
+		// 읽지 못하면 항목 없이 쓴다.
+		result.Fields, _ = s.repos.PostExtra.GetBoardFields(boardUid)
+	}
 	if s.policy != nil {
 		if policy, err := s.policy.GetPolicy(); err == nil {
 			result.AffiliateMinLevel = policy.AffiliateMinLevel
@@ -492,6 +496,18 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 			images, imagesErr = s.repos.BoardView.GetAttachedImages(param.PostUid)
 		}()
 	}
+	if !locked && s.repos.PostExtra != nil {
+		if !post.Lacks.Fields {
+			if result.Fields, err = s.repos.PostExtra.GetPostFields(param.PostUid); err != nil {
+				return result, err
+			}
+		}
+		if !post.Lacks.Poll {
+			if result.Poll, err = s.repos.PostExtra.GetPoll(param.PostUid, param.UserUid); err != nil {
+				return result, err
+			}
+		}
+	}
 	viewer := contentViewer(s.repos, param.UserUid)
 	latestLimit := min(param.LatestLimit, maxPublicBunch)
 	result.Tags = make([]models.Pair, 0)
@@ -499,6 +515,9 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 	metaWg.Go(func() {
 		result.PrevPostUid, result.NextPostUid = s.repos.BoardView.GetNeighborPostUids(param.BoardUid, param.PostUid)
 	})
+	if s.repos.Scrap != nil && param.UserUid > 0 {
+		metaWg.Go(func() { result.Scrapped = s.repos.Scrap.IsScrapped(param.UserUid, param.PostUid) })
+	}
 	metaWg.Go(func() {
 		result.WriterPosts, _ = s.repos.BoardView.GetWriterLatestPost(post.Writer.UserUid, viewer, latestLimit)
 	})
@@ -745,6 +764,15 @@ func (s *NuboBoardService) LoadPost(boardUid uint, postUid uint, userUid uint) (
 		}
 	}
 
+	if s.repos.PostExtra != nil {
+		if result.Fields, err = s.repos.PostExtra.GetPostFields(postUid); err != nil {
+			return result, err
+		}
+		if result.Poll, err = s.repos.PostExtra.GetPoll(postUid, userUid); err != nil {
+			return result, err
+		}
+	}
+
 	result.Post = post
 	result.Files = files
 	result.Tags = tags
@@ -793,6 +821,13 @@ func (s *NuboBoardService) ModifyPost(param models.EditorModifyParam) error {
 	isAuthor := s.repos.BoardView.IsWriter(models.TABLE_POST, param.PostUid, param.UserUid)
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("only the author can edit this post")
+	}
+	// 지운 글을 고치면 다시 나타나므로 막는다. 휴지통에 든 글은 관리자가 되살린 뒤에 고친다.
+	if s.repos.Comment != nil && s.repos.Comment.GetPostStatus(param.PostUid) == models.CONTENT_REMOVED {
+		return fmt.Errorf("post is not available")
+	}
+	if err := checkPostExtras(s.repos, &param.EditorWriteParam); err != nil {
+		return err
 	}
 
 	if hasPerm := s.repos.Auth.CheckPermissionForAction(param.UserUid, models.USER_ACTION_WRITE_POST); !hasPerm {
@@ -877,7 +912,16 @@ func (s *NuboBoardService) RemovePost(boardUid uint, postUid uint, userUid uint)
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("you have no permission to remove this post")
 	}
+	// 남의 글을 지운 관리자는 정한 날 안에 되돌릴 수 있다. 글쓴이가 지운 자기 글은 바로 없앤다.
+	if !isAuthor && s.repos.Manage != nil {
+		_, err := s.repos.Manage.Trash(postUid, userUid, "")
+		return err
+	}
+	return s.erasePost(postUid)
+}
 
+// 글과 댓글을 지운 상태로 두고 첨부한 파일을 없앤다. 되돌릴 수 없다.
+func (s *NuboBoardService) erasePost(postUid uint) error {
 	if err := s.repos.BoardView.RemovePost(postUid); err != nil {
 		return err
 	}
@@ -1202,6 +1246,9 @@ func (s *NuboBoardService) WritePost(param models.EditorWriteParam) (uint, error
 	}
 	if needPt < 0 && userPt < utils.Abs(needPt) {
 		return models.FAILED, fmt.Errorf("not enough point")
+	}
+	if err := checkPostExtras(s.repos, &param); err != nil {
+		return models.FAILED, err
 	}
 	if s.policy != nil {
 		title, content := submissionText(param)

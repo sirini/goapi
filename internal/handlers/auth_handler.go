@@ -23,6 +23,8 @@ type AuthHandler interface {
 	MobileRefreshAccessTokenHandler(c fiber.Ctx) error
 	RequestResetPasswordHandler(c fiber.Ctx) error
 	RefreshAccessTokenHandler(c fiber.Ctx) error
+	SessionListHandler(c fiber.Ctx) error
+	SessionRemoveHandler(c fiber.Ctx) error
 	SigninHandler(c fiber.Ctx) error
 	SignupStatusHandler(c fiber.Ctx) error
 	SignupHandler(c fiber.Ctx) error
@@ -94,15 +96,35 @@ func (h *NuboAuthHandler) LoadMyInfoHandler(c fiber.Ctx) error {
 
 // 로그아웃 처리하기
 func (h *NuboAuthHandler) LogoutHandler(c fiber.Ctx) error {
-	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
-	if actionUserUid > 0 {
-		h.service.Auth.Logout(uint(actionUserUid))
+	token := c.Get(models.AUTH_KEY)
+	if actionUserUid := utils.ExtractUserUid(token); actionUserUid > 0 {
+		h.service.Auth.Logout(uint(actionUserUid), utils.ExtractSession(token))
 	}
 	c.ClearCookie(
 		models.AUTH_TOKEN,
 		models.REFRESH_TOKEN,
 	)
 
+	return utils.Ok(c, nil)
+}
+
+// 로그인해 있는 기기 목록
+func (h *NuboAuthHandler) SessionListHandler(c fiber.Ctx) error {
+	token := c.Get(models.AUTH_KEY)
+	items, err := h.service.Auth.GetSessions(uint(utils.ExtractUserUid(token)), utils.ExtractSession(token))
+	if err != nil {
+		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+	}
+	return utils.Ok(c, items)
+}
+
+// 다른 기기에서 로그아웃시키기
+func (h *NuboAuthHandler) SessionRemoveHandler(c fiber.Ctx) error {
+	session := c.Query("id")
+	if len(session) != 32 {
+		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
+	}
+	h.service.Auth.Logout(uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))), session)
 	return utils.Ok(c, nil)
 }
 
@@ -213,7 +235,7 @@ func (h *NuboAuthHandler) SigninHandler(c fiber.Ctx) error {
 		}
 	}
 
-	user = h.service.Auth.Signin(id, storedHash)
+	user = h.service.Auth.Signin(id, storedHash, utils.DeviceName(c.Get("User-Agent")))
 	if user.Uid < 1 {
 		return utils.Err(c, "Failed to sign in", models.CODE_FAILED_OPERATION)
 	}
@@ -358,10 +380,9 @@ func (h *NuboAuthHandler) UpdateMyInfoHandler(c fiber.Ctx) error {
 		if err := h.service.Auth.ChangeHashForPassword(uint(actionUserUid), string(newBcryptHash)); err != nil {
 			return utils.Err(c, "unable to update your password", models.CODE_FAILED_OPERATION)
 		}
-		// 다른 기기의 세션은 연장되지 않게 하고, 지금 쓰는 브라우저에는 새 토큰을 준다.
-		if _, _, err := h.service.Auth.SaveTokensInCookie(c, uint(actionUserUid)); err != nil {
-			h.service.Auth.Logout(uint(actionUserUid))
-		}
+		// 다른 기기는 모두 로그아웃시키고, 지금 쓰는 브라우저에는 새 토큰을 준다.
+		h.service.Auth.LogoutAll(uint(actionUserUid))
+		_, _, _ = h.service.Auth.SaveTokensInCookie(c, uint(actionUserUid))
 	}
 	return utils.Ok(c, nil)
 }

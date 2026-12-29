@@ -103,19 +103,19 @@ func TestRotateRefreshTokenRequiresSingleConditionalUpdate(t *testing.T) {
 	}
 	defer db.Close()
 	repo := NewNuboAuthRepository(db)
-	query := regexp.QuoteMeta(`UPDATE nubo_user_token SET refresh = ?, timestamp = ?
+	query := regexp.QuoteMeta(`UPDATE nubo_user_token SET refresh = ?, timestamp = ?, sid = ?
 		WHERE user_uid = ? AND refresh = ? AND timestamp > ? LIMIT 1`)
 	oldHash := utils.GetHashedString("old-refresh")
 
 	mock.ExpectExec(query).
-		WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), uint(7), oldHash, sqlmock.AnyArg()).
+		WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), uint(7), oldHash, sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	if !repo.RotateRefreshToken(7, "old-refresh", "new-refresh") {
 		t.Fatal("valid refresh token was not rotated")
 	}
 
 	mock.ExpectExec(query).
-		WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), uint(7), oldHash, sqlmock.AnyArg()).
+		WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), uint(7), oldHash, sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(0, 0))
 	if repo.RotateRefreshToken(7, "old-refresh", "replayed-refresh") {
 		t.Fatal("already rotated refresh token was accepted again")

@@ -32,5 +32,18 @@ func RegisterBoardRouters(api fiber.Router, h *handlers.Handler) {
 		protected.Put("/reminder", h.FollowUp.ReminderSaveHandler)
 		protected.Put("/spotlight", h.FollowUp.SpotlightSaveHandler)
 	}
+	if h.Scrap != nil {
+		protected.Get("/scrap", h.Scrap.ScrapListHandler)
+		protected.Put("/scrap", h.Scrap.ScrapSaveHandler)
+		protected.Post("/scrap/folder", h.Scrap.ScrapFolderSaveHandler)
+		protected.Delete("/scrap/folder", h.Scrap.ScrapFolderRemoveHandler)
+	}
+	if h.PostExtra != nil {
+		protected.Put("/poll/vote", h.PostExtra.PollVoteHandler)
+	}
+	if h.Manage != nil {
+		protected.Post("/manage", h.Manage.ManagePostsHandler)
+		protected.Get("/trash", h.Manage.TrashListHandler)
+	}
 	protected.Delete("/remove/post", h.Board.RemovePostHandler)
 }

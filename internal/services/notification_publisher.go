@@ -26,6 +26,9 @@ func (p *notificationPublisher) Save(param models.InsertNotificationParam, dedup
 	if param.ActionUserUid == param.TargetUserUid {
 		return
 	}
+	if p.muted(param.TargetUserUid, param.NotiType) {
+		return
+	}
 	if deduplicate && p.repos.Noti.IsNotiAdded(param) {
 		return
 	}
@@ -35,12 +38,17 @@ func (p *notificationPublisher) Save(param models.InsertNotificationParam, dedup
 
 // 다른 회원의 행동이 아니라 내 활동의 결과를 나에게 알린다.
 func (p *notificationPublisher) SaveOwn(userUid uint, notiType models.Noti, postUid uint) {
-	if p == nil || p.repos.Noti == nil || userUid < 1 {
+	if p == nil || p.repos.Noti == nil || userUid < 1 || p.muted(userUid, notiType) {
 		return
 	}
 	param := models.InsertNotificationParam{ActionUserUid: userUid, TargetUserUid: userUid, NotiType: notiType, PostUid: postUid}
 	p.repos.Noti.InsertNotification(param)
 	p.send(param)
+}
+
+// 회원이 받지 않기로 한 종류인지. 확인하지 못하면 보낸다.
+func (p *notificationPublisher) muted(userUid uint, notiType models.Noti) bool {
+	return p.repos.NotiMute != nil && p.repos.NotiMute.IsMuted(userUid, notiType)
 }
 
 func (p *notificationPublisher) send(param models.InsertNotificationParam) {

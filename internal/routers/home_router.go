@@ -28,6 +28,8 @@ func RegisterHomeRouters(api fiber.Router, h *handlers.Handler) {
 	// 알림용 라우터들
 	noti := home.Group("/noti", middlewares.JWTMiddleware(h.CanAuthenticate))
 	noti.Get("/load", h.Noti.LoadNotiListHandler)
+	noti.Get("/setting", h.Noti.NotiSettingLoadHandler)
+	noti.Put("/setting", h.Noti.NotiSettingSaveHandler)
 	noti.Patch("/checked", h.Noti.CheckedAllNotiHandler)
 	noti.Patch("/checked/:notiUid", h.Noti.CheckedSingleNotiHandler)
 }

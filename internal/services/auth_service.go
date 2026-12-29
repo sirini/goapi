@@ -37,10 +37,12 @@ type AuthService interface {
 	ChangeHashForPassword(userUid uint, newBcryptHash string) error
 	GetMyInfo(userUid uint) models.MyInfoResult
 	GetUserAndHash(id string) (models.MyInfoResult, string)
-	Logout(userUid uint)
+	Logout(userUid uint, session string)
+	LogoutAll(userUid uint)
+	GetSessions(userUid uint, current string) ([]models.UserSession, error)
 	ResetPassword(param models.ResetPasswordParam) error
 	FindImportedId(loginId string) string
-	Signin(id string, pw string) models.MyInfoResult
+	Signin(id string, pw string, device string) models.MyInfoResult
 	SignupStatus() models.SignupStatus
 	Signup(param models.SignupParam) (models.SignupResult, error)
 	CreateSignupInvite(param models.SignupInviteCreateParam, createdBy uint) (models.SignupInviteCreated, error)
@@ -77,11 +79,11 @@ func (s *NuboAuthService) RotateTokensInCookie(c fiber.Ctx, userUid uint, oldRef
 func (s *NuboAuthService) RotateTokens(userUid uint, oldRefreshToken string) (models.AuthTokenPair, error) {
 	tokens := models.AuthTokenPair{}
 	accessHours, refreshDays := configs.GetJWTAccessRefresh()
-	authToken, err := utils.GenerateAccessToken(userUid, accessHours)
-	if err != nil {
-		return tokens, err
+	session := utils.ExtractSession(oldRefreshToken)
+	if session == "" {
+		session = utils.NewSessionId()
 	}
-	refreshToken, err := utils.GenerateRefreshToken(userUid, refreshDays)
+	authToken, refreshToken, err := utils.GenerateTokenPair(userUid, session, accessHours, refreshDays)
 	if err != nil {
 		return tokens, err
 	}
@@ -172,9 +174,27 @@ func (s *NuboAuthService) FindImportedId(loginId string) string {
 	return s.repos.Auth.FindIdByImportedLogin(loginId)
 }
 
-// 로그아웃하기
-func (s *NuboAuthService) Logout(userUid uint) {
+// 지금 쓰는 기기에서만 로그아웃한다. 어느 기기인지 모르는 예전 토큰이면 모든 기기에서 로그아웃한다.
+func (s *NuboAuthService) Logout(userUid uint, session string) {
+	if session == "" {
+		s.repos.Auth.ClearRefreshToken(userUid)
+		return
+	}
+	s.repos.Auth.RemoveSession(userUid, session)
+}
+
+// 모든 기기에서 로그아웃하기
+func (s *NuboAuthService) LogoutAll(userUid uint) {
 	s.repos.Auth.ClearRefreshToken(userUid)
+}
+
+// 로그인해 있는 기기 목록. current는 이 요청을 보낸 기기의 로그인이다.
+func (s *NuboAuthService) GetSessions(userUid uint, current string) ([]models.UserSession, error) {
+	items, err := s.repos.Auth.FindSessions(userUid)
+	for i := range items {
+		items[i].Current = current != "" && items[i].Id == current
+	}
+	return items, err
 }
 
 // 비밀번호 초기화하기
@@ -232,26 +252,21 @@ func (s *NuboAuthService) ResetPassword(param models.ResetPasswordParam) error {
 }
 
 // 사용자 로그인 처리하기
-func (s *NuboAuthService) Signin(id string, pw string) models.MyInfoResult {
+func (s *NuboAuthService) Signin(id string, pw string, device string) models.MyInfoResult {
 	user := s.repos.Auth.FindMyInfoByIDPW(id, pw)
 	if user.Uid < 1 {
 		return user
 	}
 
 	accessHours, refreshDays := configs.GetJWTAccessRefresh()
-	accessToken, err := utils.GenerateAccessToken(user.Uid, accessHours)
-	if err != nil {
-		return user
-	}
-
-	refreshToken, err := utils.GenerateRefreshToken(user.Uid, refreshDays)
+	accessToken, refreshToken, err := utils.GenerateTokenPair(user.Uid, utils.NewSessionId(), accessHours, refreshDays)
 	if err != nil {
 		return user
 	}
 
 	user.Token = accessToken
 	user.Refresh = refreshToken
-	s.repos.Auth.SaveRefreshToken(user.Uid, refreshToken)
+	s.repos.Auth.SaveRefreshToken(user.Uid, refreshToken, device)
 	s.repos.Auth.UpdateUserSignin(user.Uid)
 	return user
 }
@@ -419,18 +434,14 @@ func siteURL() string {
 // 로그인 성공 시 액세스 토큰과 리프레시 토큰들을 쿠키에 보관하기
 func (s *NuboAuthService) SaveTokensInCookie(c fiber.Ctx, userUid uint) (string, string, error) {
 	accessHours, refreshDays := configs.GetJWTAccessRefresh()
-	authToken, err := utils.GenerateAccessToken(userUid, accessHours)
+	authToken, refreshToken, err := utils.GenerateTokenPair(userUid, utils.NewSessionId(), accessHours, refreshDays)
 	if err != nil {
 		return "", "", err
-	}
-	refreshToken, err := utils.GenerateRefreshToken(userUid, refreshDays)
-	if err != nil {
-		return authToken, "", err
 	}
 
 	utils.SaveCookie(c, models.AUTH_TOKEN, authToken, accessHours)
 	utils.SaveCookie(c, models.REFRESH_TOKEN, refreshToken, refreshDays*24)
-	s.repos.Auth.SaveRefreshToken(userUid, refreshToken)
+	s.repos.Auth.SaveRefreshToken(userUid, refreshToken, utils.DeviceName(c.Get("User-Agent")))
 	return authToken, refreshToken, nil
 }
 

@@ -44,4 +44,11 @@ const (
 	NOTI_REMINDER
 	NOTI_SPOTLIGHT
 	NOTI_STICKER_REVIEWED
+	// 알림 종류의 수. 새 종류는 이 위에 더한다.
+	NOTI_KINDS
 )
+
+// 회원이 받지 않기로 한 알림 종류
+type NotiSetting struct {
+	Muted []uint `json:"muted"`
+}

@@ -76,6 +76,9 @@ func ExtractUserUid(tokenString string) int {
 		if _, isRefresh := claims["jti"]; isRefresh {
 			return models.JWT_INVALID_TOKEN
 		}
+		if session, _ := claims["sid"].(string); sessionEnded(session) {
+			return models.JWT_INVALID_TOKEN
+		}
 	}
 	return userUidFromToken(token)
 }

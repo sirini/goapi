@@ -162,11 +162,11 @@ func TestGetPostItemScansReactionsForUserWithoutReactionRows(t *testing.T) {
 			models.CONTENT_REMOVED,
 		).
 		WillReturnRows(sqlmock.NewRows([]string{
-			"uid", "board_uid", "user_uid", "category_uid", "title", "content", "submitted", "modified", "hit", "status",
-			"name", "profile", "category_name", "cover", "comment_count", "files", "tags", "items",
+			"uid", "board_uid", "user_uid", "category_uid", "title", "content", "submitted", "modified", "hit", "status", "comments_closed",
+			"name", "profile", "category_name", "cover", "comment_count", "files", "tags", "items", "fields", "poll",
 		}).AddRow(
-			uint(11), uint(7), uint(3), uint(2), "제목", "내용", int64(100), int64(100), uint(5), models.CONTENT_NORMAL,
-			"작성자", "프로필", "분류", "", uint(4), 1, 0, 0,
+			uint(11), uint(7), uint(3), uint(2), "제목", "내용", int64(100), int64(100), uint(5), models.CONTENT_NORMAL, 0,
+			"작성자", "프로필", "분류", "", uint(4), 1, 0, 0, 0, 0,
 		))
 	expectReactions(mock, "post_uid", 9, 11)
 
@@ -174,7 +174,7 @@ func TestGetPostItemScansReactionsForUserWithoutReactionRows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetPostItem() error = %v", err)
 	}
-	if item.BoardUid != 7 || item.Lacks != (models.PostLacks{Tags: true, Items: true}) {
+	if item.BoardUid != 7 || item.Lacks != (models.PostLacks{Tags: true, Items: true, Fields: true, Poll: true}) {
 		t.Fatalf("board or attachment flags are wrong: %+v", item)
 	}
 	assertPostReactionItem(t, item)

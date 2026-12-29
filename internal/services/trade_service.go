@@ -184,6 +184,9 @@ func (s *NuboTradeService) WriteTradePost(param models.TradeWriteParam) (models.
 	if needPt < 0 && userPt < utils.Abs(needPt) {
 		return result, fmt.Errorf("not enough point")
 	}
+	if err := checkPostExtras(s.repos, &param.EditorWriteParam); err != nil {
+		return result, err
+	}
 	if err := checkTradeRestriction(s.repos, param.UserUid); err != nil {
 		return result, err
 	}
@@ -234,6 +237,9 @@ func (s *NuboTradeService) ModifyTradePost(param models.TradeModifyParam) error 
 	isAuthor := s.repos.BoardView.IsWriter(models.TABLE_POST, param.PostUid, param.UserUid)
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("only the author can edit this trade post")
+	}
+	if err := checkPostExtras(s.repos, &param.EditorWriteParam); err != nil {
+		return err
 	}
 	if !s.repos.Auth.CheckPermissionForAction(param.UserUid, models.USER_ACTION_WRITE_POST) {
 		return fmt.Errorf("you have no permission to edit post")

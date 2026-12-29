@@ -13,6 +13,8 @@ type NotiHandler interface {
 	CheckedAllNotiHandler(c fiber.Ctx) error
 	CheckedSingleNotiHandler(c fiber.Ctx) error
 	LoadNotiListHandler(c fiber.Ctx) error
+	NotiSettingLoadHandler(c fiber.Ctx) error
+	NotiSettingSaveHandler(c fiber.Ctx) error
 }
 
 type NuboNotiHandler struct {
@@ -55,4 +57,24 @@ func (h *NuboNotiHandler) LoadNotiListHandler(c fiber.Ctx) error {
 		return utils.Err(c, "Failed to load your notifications", models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, notis)
+}
+
+// 내가 받지 않기로 한 알림 종류
+func (h *NuboNotiHandler) NotiSettingLoadHandler(c fiber.Ctx) error {
+	setting, err := h.service.Noti.GetSetting(uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))))
+	if err != nil {
+		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+	}
+	return utils.Ok(c, setting)
+}
+
+func (h *NuboNotiHandler) NotiSettingSaveHandler(c fiber.Ctx) error {
+	setting := models.NotiSetting{}
+	if err := c.Bind().Body(&setting); err != nil {
+		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
+	}
+	if err := h.service.Noti.SaveSetting(uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))), setting); err != nil {
+		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+	}
+	return utils.Ok(c, nil)
 }

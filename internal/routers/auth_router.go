@@ -70,6 +70,8 @@ func RegisterAuthRouters(api fiber.Router, h *handlers.Handler) {
 		auth.Get("/newsletter", h.Consent.LoadNewsletterTokenHandler)
 		auth.Post("/newsletter", h.Consent.SaveNewsletterTokenHandler)
 	}
+	user.Get("/sessions", middlewares.JWTMiddleware(h.CanAuthenticate), h.Auth.SessionListHandler)
+	user.Delete("/session", middlewares.JWTMiddleware(h.CanAuthenticate), h.Auth.SessionRemoveHandler)
 	user.Get("/memos", middlewares.JWTMiddleware(h.CanAuthenticate), h.UserMemo.MemoListHandler)
 	user.Put("/memo", middlewares.JWTMiddleware(h.CanAuthenticate), h.UserMemo.SaveMemoHandler)
 	if h.Reward != nil {

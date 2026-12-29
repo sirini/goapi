@@ -57,6 +57,10 @@ func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 	board.Post("/create", h.Admin.CreateBoardHandler)
 	board.Post("/modify", h.Admin.ModifyBoardHandler)
 	board.Delete("/remove", h.Admin.RemoveBoardHandler)
+	if h.PostExtra != nil {
+		board.Get("/fields", h.PostExtra.BoardFieldsLoadHandler)
+		board.Put("/fields", h.PostExtra.BoardFieldsSaveHandler)
+	}
 	board.Get("/candidates", h.Admin.GetAdminCandidatesHandler)
 
 	dashboard.Get("/usage", h.Admin.DashboardUploadUsageHandler)

@@ -362,7 +362,7 @@ func (r *NuboBoardViewRepository) findNeighborPostUids(boardUid uint, postUid ui
 // 게시글 보기 시 글 내용 가져오기
 func (r *NuboBoardViewRepository) GetPostItem(postUid uint, actionUserUid uint) (models.BoardListItem, error) {
 	item, err := rememberPost(r.db, "post", postUid, nil, func() (models.BoardListItem, error) { return r.loadPostItem(postUid) },
-		append(slices.Clone(listTables), models.TABLE_FILE, models.TABLE_POST_HASHTAG, models.TABLE_POST_ITEM)...)
+		append(slices.Clone(listTables), models.TABLE_FILE, models.TABLE_POST_HASHTAG, models.TABLE_POST_ITEM, models.TABLE_POST_FIELD, models.TABLE_POLL)...)
 	if err != nil {
 		return item, err
 	}
@@ -374,17 +374,19 @@ func (r *NuboBoardViewRepository) GetPostItem(postUid uint, actionUserUid uint) 
 func (r *NuboBoardViewRepository) loadPostItem(postUid uint) (models.BoardListItem, error) {
 	item := models.BoardListItem{}
 	prefix := configs.Env.Prefix
-	var hasFiles, hasTags, hasItems bool
+	var hasFiles, hasTags, hasItems, hasFields, hasPoll bool
 
 	// 첨부, 태그, 물건이 있는지 함께 확인해 두면 없는 글에서는 질의 네 개를 아낀다.
-	query := fmt.Sprintf(`SELECT p.uid, p.board_uid, p.user_uid, p.category_uid, p.title, p.content, p.submitted, p.modified, p.hit, p.status,
+	query := fmt.Sprintf(`SELECT p.uid, p.board_uid, p.user_uid, p.category_uid, p.title, p.content, p.submitted, p.modified, p.hit, p.status, p.comments_closed,
 			u.name, u.profile,
 			c.name,
 			COALESCE((SELECT path FROM %s%s WHERE post_uid = p.uid LIMIT 1), ''),
 			(SELECT COUNT(*) FROM %s%s WHERE post_uid = p.uid AND status != ?),
 			EXISTS(SELECT 1 FROM %s%s WHERE post_uid = p.uid),
 			EXISTS(SELECT 1 FROM %s%s WHERE post_uid = p.uid),
-			EXISTS(SELECT 1 FROM %spost_item WHERE post_uid = p.uid)
+			EXISTS(SELECT 1 FROM %spost_item WHERE post_uid = p.uid),
+			EXISTS(SELECT 1 FROM %spost_field WHERE post_uid = p.uid),
+			EXISTS(SELECT 1 FROM %spoll WHERE post_uid = p.uid)
 		FROM %s%s AS p
 		LEFT JOIN %s%s AS u ON p.user_uid = u.uid
 		LEFT JOIN %s%s AS c ON p.category_uid = c.uid
@@ -393,23 +395,23 @@ func (r *NuboBoardViewRepository) loadPostItem(postUid uint) (models.BoardListIt
 		prefix, models.TABLE_COMMENT,
 		prefix, models.TABLE_FILE,
 		prefix, models.TABLE_POST_HASHTAG,
-		prefix,
+		prefix, prefix, prefix,
 		prefix, models.TABLE_POST,
 		prefix, models.TABLE_USER,
 		prefix, models.TABLE_BOARD_CAT,
 	)
 	if err := r.db.QueryRow(query, models.CONTENT_REMOVED, postUid, models.CONTENT_REMOVED).Scan(
 		&item.Uid, &item.BoardUid, &item.Writer.UserUid, &item.Category.Uid,
-		&item.Title, &item.Content, &item.Submitted, &item.Modified, &item.Hit, &item.Status,
+		&item.Title, &item.Content, &item.Submitted, &item.Modified, &item.Hit, &item.Status, &item.CommentsClosed,
 		&item.Writer.Name, &item.Writer.Profile,
 		&item.Category.Name,
 		&item.Cover,
 		&item.Comment,
-		&hasFiles, &hasTags, &hasItems,
+		&hasFiles, &hasTags, &hasItems, &hasFields, &hasPoll,
 	); err != nil {
 		return item, err
 	}
-	item.Lacks = models.PostLacks{Files: !hasFiles, Tags: !hasTags, Items: !hasItems}
+	item.Lacks = models.PostLacks{Files: !hasFiles, Tags: !hasTags, Items: !hasItems, Fields: !hasFields, Poll: !hasPoll}
 	return item, nil
 }
 
