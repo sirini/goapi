@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sirini/goapi/internal/configs"
@@ -15,7 +16,7 @@ import (
 
 // 제목·본문 검색. 최신 글부터 번호 구간을 나누어 훑으며 찾은 글 번호를 쌓아 둔다.
 //   - 목록은 보여 줄 만큼 찾으면 바로 멈춘다. 흔한 말은 앞의 몇 구간에서 끝난다.
-//   - 전체 개수는 쪽 수를 셈하는 데만 쓰이므로 잠깐만 기다리고, 다 세지 못했으면 지금까지의 비율로 어림한 뒤 나머지는 뒤에서 마저 센다.
+//   - 전체 개수는 쪽 수를 셈하는 데만 쓰이므로 지금까지의 비율로 어림하고, 나머지는 뒤에서 마저 센다. 찾은 것이 적을 때만 잠깐 기다린다.
 //   - 같은 검색을 다시 하거나 쪽을 넘기면 이어서 쓴다.
 var searchCountPatience = 20 * time.Millisecond
 
@@ -28,6 +29,8 @@ const (
 	maxSearches    = 300
 	// 이보다 뒤쪽을 보려면 저장한 번호로는 모자라므로 처음부터 SQL로 찾는다.
 	maxSearchUids = 10_000
+	// 이만큼 찾았으면 전체 개수를 어림하려고 더 기다리지 않는다.
+	enoughToGuess = 10
 )
 
 type searchKey struct {
@@ -57,6 +60,8 @@ type postSearches struct {
 	mu   sync.Mutex
 	all  map[searchKey]*postSearch
 	slot chan struct{} // 뒤에서 마저 세는 일은 한 번에 하나만 한다.
+	// 지금 결과를 기다리는 사람 수. 있으면 뒤에서 세는 일은 쉰다.
+	waiting atomic.Int32
 }
 
 var searches = &postSearches{all: make(map[searchKey]*postSearch), slot: make(chan struct{}, 1)}
@@ -182,23 +187,47 @@ func (s *postSearch) catchUp() error {
 	return nil
 }
 
-// 다음 구간 하나를 살펴본다. 한 구간이 5~20ms쯤 걸리도록 크기를 맞춘다.
-func (s *postSearch) advance() error {
+// 다음 구간을 살펴본다. 한 구간이 5~20ms쯤 걸리도록 크기를 맞춘다.
+// 사람이 기다리는 동안에는 이웃한 두 구간을 함께 읽어 시간을 줄인다. 첫 구간에서 끝나는 흔한 말은 하나만 읽는다.
+func (s *postSearch) advance(hurry bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.next <= 1 {
 		return nil
 	}
-	from := uint(1)
-	if s.next > s.step {
-		from = max(from, s.next-s.step)
+	start := func(below uint) uint {
+		if below > s.step {
+			return below - s.step
+		}
+		return 1
 	}
-	started := time.Now()
-	uids, count, err := s.scan(from, s.next, maxSearchUids-len(s.uids))
-	if err != nil {
-		return err
+	type part struct {
+		from, below uint
+		uids        []uint
+		count       uint
+		err         error
 	}
-	s.uids, s.total, s.next = append(s.uids, uids...), s.total+count, from
+	parts := []part{{from: start(s.next), below: s.next}}
+	if from := parts[0].from; hurry && s.next <= s.top && from > 1 {
+		parts = append(parts, part{from: start(from), below: from})
+	}
+	started, room := time.Now(), maxSearchUids-len(s.uids)
+	var wg sync.WaitGroup
+	for i := range parts[1:] {
+		wg.Go(func() {
+			p := &parts[i+1]
+			p.uids, p.count, p.err = s.scan(p.from, p.below, room)
+		})
+	}
+	parts[0].uids, parts[0].count, parts[0].err = s.scan(parts[0].from, parts[0].below, room)
+	wg.Wait()
+	for _, p := range parts {
+		if p.err != nil {
+			return p.err
+		}
+		s.uids = append(s.uids, p.uids[:min(len(p.uids), maxSearchUids-len(s.uids))]...)
+		s.total, s.next = s.total+p.count, p.from
+	}
 	if took := time.Since(started); took < 5*time.Millisecond {
 		s.step *= 2
 	} else if took > 20*time.Millisecond && s.step > 500 {
@@ -215,6 +244,8 @@ func (s *postSearch) state() (found int, total uint, done bool) {
 
 // enough가 될 때까지, 또는 정한 시간이 지날 때까지 살펴본다. 시간이 모자라 더 나올 수 있으면 true를 돌려준다.
 func (s *postSearch) lookUntil(enough func(uids []uint) bool) (bool, error) {
+	searches.waiting.Add(1)
+	defer searches.waiting.Add(-1)
 	if err := s.catchUp(); err != nil {
 		return false, err
 	}
@@ -226,7 +257,7 @@ func (s *postSearch) lookUntil(enough func(uids []uint) bool) (bool, error) {
 			return false, nil
 		}
 		// 아무리 바빠도 물을 때마다 한 구간은 나아간다.
-		if err := s.advance(); err != nil {
+		if err := s.advance(true); err != nil {
 			return false, err
 		}
 		if !time.Now().Before(deadline) {
@@ -276,7 +307,8 @@ func (s *postSearch) count() uint {
 		return 0
 	}
 	s.mu.Lock()
-	counted := s.counted
+	// 충분히 찾았으면 그 비율로 어림한다. 거의 다 본 작은 게시판은 마저 세어 정확한 값을 준다.
+	counted := s.counted || len(s.uids) >= enoughToGuess && s.next > 4*s.step
 	s.counted = true
 	s.mu.Unlock()
 	for deadline := time.Now().Add(searchCountPatience); ; {
@@ -286,7 +318,7 @@ func (s *postSearch) count() uint {
 		if counted {
 			break
 		}
-		if err := s.advance(); err != nil || !time.Now().Before(deadline) {
+		if err := s.advance(true); err != nil || !time.Now().Before(deadline) {
 			break
 		}
 	}
@@ -311,8 +343,12 @@ func (s *postSearch) finish() {
 		if _, _, done := s.state(); done || time.Since(s.started) > searchLifetime || !searches.holds(s) {
 			return
 		}
+		if searches.waiting.Load() > 0 {
+			time.Sleep(20 * time.Millisecond)
+			continue
+		}
 		started := time.Now()
-		if err := s.advance(); err != nil {
+		if err := s.advance(false); err != nil {
 			return
 		}
 		time.Sleep(4 * time.Since(started))

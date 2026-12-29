@@ -308,7 +308,9 @@ func TestMutedNotificationsMySQL(t *testing.T) {
 	like := func(user string) {
 		p.service.Noti.SaveNewNoti(models.InsertNotificationParam{ActionUserUid: p.users[user], TargetUserUid: p.users["writer"], NotiType: models.NOTI_LIKE_POST, PostUid: post})
 	}
-	saved := func() int { return p.count("SELECT COUNT(*) FROM {p}notification WHERE to_uid = ? AND type = ?", p.users["writer"], models.NOTI_LIKE_POST) }
+	saved := func() int {
+		return p.count("SELECT COUNT(*) FROM {p}notification WHERE to_uid = ? AND type = ?", p.users["writer"], models.NOTI_LIKE_POST)
+	}
 	like("reader")
 	if saved() != 1 {
 		t.Fatal("the first notification is missing")
