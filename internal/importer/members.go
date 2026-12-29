@@ -111,7 +111,12 @@ func (w *Writer) WriteMembers(members []Member, guest bool) (*People, error) {
 		email, password := "", ""
 		if !m.Left {
 			email = strings.TrimSpace(m.Email)
+			old := m.Password
 			password = models.ImportedPassword
+			// 예전 사이트도 bcrypt를 썼으면 바꿀 것이 없다. NUBO의 비밀번호 자리에 바로 넣는다.
+			if len(old) == 60 && strings.HasPrefix(old, "$2") {
+				password, old = old, ""
+			}
 			parsed, err := mail.ParseAddress(email)
 			switch lower := strings.ToLower(email); {
 			case err != nil || parsed.Address != email || len(email) > 100 || !utils.IsValidEmail(email):
@@ -126,7 +131,7 @@ func (w *Writer) WriteMembers(members []Member, guest bool) (*People, error) {
 				email = fmt.Sprintf("member%d@no-email.invalid", uid)
 			}
 			emails[strings.ToLower(email)] = true
-			logins.Add(uid, m.Login, m.Password)
+			logins.Add(uid, m.Login, old)
 			if m.Photo != "" {
 				w.Queue(photos, FileJob{Kind: FileProfile, Source: m.Photo, User: uid, Second: max(m.Signup, 0)})
 			}

@@ -222,8 +222,17 @@ func TestImportMovesASite(t *testing.T) {
 		same("site name", fmt.Sprint(strings.Contains(log.String(), "사이트: 옛 사이트"), strings.Contains(log.String(), "알 수 없는 회원 1명")), "true true")
 		auth := services.NewService(repositories.NewRepository(db)).Auth
 		for _, login := range []string{"asker", "staff"} {
-			_, stored := auth.GetUserAndHash(auth.FindImportedId(login))
-			if matched, _ := utils.MatchPassword(stored, "비밀 a1!"); !matched {
+			// 로그인 요청이 하는 일을 끝까지 한다. 예전 방식이면 지금 방식으로 바꾼 다음 들어간다.
+			id := auth.FindImportedId(login)
+			user, stored := auth.GetUserAndHash(id)
+			matched, legacy := utils.MatchPassword(stored, "비밀 a1!")
+			if matched && legacy {
+				stored = "$2y$04$QmDt8pesFjoY0HovxjxJ7.YFgf5Ju0vNjLc9OLGNNvfL9rceDG0Iq"
+				if err := auth.ChangeHashForPassword(user.Uid, stored); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !matched || auth.Signin(id, stored, "").Uid != user.Uid {
 				t.Errorf("%s cannot sign in", login)
 			}
 		}
