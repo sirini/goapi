@@ -18,6 +18,9 @@ func RegisterHomeRouters(api fiber.Router, h *handlers.Handler) {
 	home.Get("/visit", h.Home.CountingVisitorHandler)
 	home.Get("/latest", h.Home.LoadAllPostsHandler)
 	home.Get("/latest/:id", h.Home.LoadPostsByIdHandler)
+	if h.Feed != nil {
+		home.Get("/feed", h.Feed.FeedListHandler)
+	}
 	if h.FollowUp != nil {
 		home.Get("/spotlight", h.FollowUp.SpotlightListHandler)
 	}
