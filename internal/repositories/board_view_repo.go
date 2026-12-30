@@ -787,9 +787,10 @@ func (r *NuboBoardViewRepository) MovePost(targetBoardUid uint, postUid uint) er
 	if _, err := tx.Exec(query, targetBoardUid, postUid); err != nil {
 		return err
 	}
-	query = fmt.Sprintf("UPDATE %s%s SET board_uid = ?, category_uid = ?, modified = ? WHERE uid = ? LIMIT 1",
+	// 자리를 옮긴 것은 글을 고친 것이 아니므로 수정 시각은 그대로 둔다.
+	query = fmt.Sprintf("UPDATE %s%s SET board_uid = ?, category_uid = ? WHERE uid = ? LIMIT 1",
 		configs.Env.Prefix, models.TABLE_POST)
-	if _, err := tx.Exec(query, targetBoardUid, targetCategoryUid, time.Now().UnixMilli(), postUid); err != nil {
+	if _, err := tx.Exec(query, targetBoardUid, targetCategoryUid, postUid); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
