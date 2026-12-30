@@ -56,7 +56,7 @@ func (s *NuboHomeService) SearchLatestPosts(param models.HomePostParam) ([]model
 			posts, err = s.repos.Home.FindLatestPostsByUserUidCatUid(param)
 		case models.SEARCH_IMAGE_DESC:
 			posts, err = s.repos.Home.FindLatestPostsByImageDescription(param)
-		case models.SEARCH_TITLE, models.SEARCH_CONTENT:
+		case models.SEARCH_TITLE, models.SEARCH_CONTENT, models.SEARCH_TITLE_CONTENT, models.SEARCH_COMMENT:
 			posts, searching, err = s.repos.Home.FindLatestPostsByTitleContent(param)
 		}
 	}

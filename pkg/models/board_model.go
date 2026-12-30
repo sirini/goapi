@@ -97,7 +97,19 @@ const (
 	SEARCH_USER_LEVEL
 	SEARCH_IMAGE_DESC
 	SEARCH_NONE
+	SEARCH_TITLE_CONTENT
+	SEARCH_COMMENT
 )
+
+// 글을 차례로 훑어야 하는 검색인지. 제목, 본문, 댓글 검색이 그렇다.
+func (s Search) LooksThroughText() bool {
+	return s == SEARCH_TITLE || s == SEARCH_CONTENT || s == SEARCH_TITLE_CONTENT || s == SEARCH_COMMENT
+}
+
+// 본문이나 댓글을 읽을 수 있어야 할 수 있는 검색인지. 결과 유무로 내용을 짐작하지 못하게 한다.
+func (s Search) NeedsReading() bool {
+	return s == SEARCH_CONTENT || s == SEARCH_TITLE_CONTENT || s == SEARCH_COMMENT || s == SEARCH_IMAGE_DESC
+}
 
 func (s Search) String() string {
 	switch s {
@@ -179,6 +191,9 @@ type BoardListItem struct {
 	BoardCommonListItem
 	// 댓글을 닫아 둔 글. 상세 보기에서만 채운다.
 	CommentsClosed bool `json:"commentsClosed,omitempty"`
+	// 사진이 있는지, 사진이 아닌 첨부 파일이 있는지. 목록에서만 채운다.
+	HasImage bool `json:"hasImage,omitempty"`
+	HasFile  bool `json:"hasFile,omitempty"`
 	// 서버 안에서만 쓴다. 상세 보기에서만 채운다.
 	BoardUid uint      `json:"-"`
 	Lacks    PostLacks `json:"-"`
@@ -258,10 +273,38 @@ type BoardListParam struct {
 	BoardUid    uint   `json:"boardUid"`
 	Page        uint
 	NoticeCount uint
+	CategoryUid uint          // 0이면 모든 분류
+	Sort        BoardListSort // 비어 있으면 최신순. 검색할 때는 늘 최신순이다.
 	// 거래 게시판 목록에서만 쓴다.
 	Trade *TradeFilter
 	// 게시판 관리자만 다른 회원의 비밀글까지 제목·본문·태그 검색 대상에 포함한다.
 	SearchAllSecrets bool
+}
+
+// 목록을 늘어놓는 순서
+type BoardListSort string
+
+const (
+	BOARD_SORT_RECENT   BoardListSort = ""
+	BOARD_SORT_VIEWS    BoardListSort = "views"
+	BOARD_SORT_LIKES    BoardListSort = "likes"
+	BOARD_SORT_COMMENTS BoardListSort = "comments"
+)
+
+// 주소에 적힌 순서를 읽는다. 모르는 값이면 false다.
+func ParseBoardListSort(value string) (BoardListSort, bool) {
+	switch sort := BoardListSort(value); sort {
+	case BOARD_SORT_RECENT, BOARD_SORT_VIEWS, BOARD_SORT_LIKES, BOARD_SORT_COMMENTS:
+		return sort, true
+	case "recent":
+		return BOARD_SORT_RECENT, true
+	}
+	return BOARD_SORT_RECENT, false
+}
+
+// 분류나 순서를 골라 좁혀 본 목록인지. 이때는 공지를 섞지 않는다.
+func (p BoardListParam) Narrowed() bool {
+	return p.CategoryUid > 0 || p.Sort != BOARD_SORT_RECENT
 }
 
 // 게시글 목록보기 리턴 값 정의
@@ -464,6 +507,7 @@ type BoardViewParam struct {
 	NeedUpdateHit bool `query:"needUpdateHit"`
 	LatestLimit   uint `query:"latestLimit"`
 	Comments      uint `query:"comments"` // 0보다 크면 첫 댓글들을 이만큼 함께 준다
+	Nearby        uint `query:"nearby"`   // 0보다 크면 앞뒤 글을 합쳐 이만큼 함께 준다
 }
 
 // 게시글 보기에 반환 타입 정의
@@ -484,6 +528,8 @@ type BoardViewResult struct {
 	// 로그인한 회원이 이 글을 스크랩했는지
 	Scrapped bool               `json:"scrapped,omitempty"`
 	Comments *CommentListResult `json:"comments,omitempty"`
+	// 이 글을 가운데 둔 앞뒤 글. 최신순이고 이 글도 들어 있다. 공지는 넣지 않는다.
+	Nearby []BoardListItem `json:"nearby,omitempty"`
 }
 
 // 게시글 좋아하기에 필요한 파라미터 정의

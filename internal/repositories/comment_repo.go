@@ -239,6 +239,7 @@ func (r *NuboCommentRepository) RemoveComment(commentUid uint) error {
 	query := fmt.Sprintf("UPDATE %s%s SET status = ? WHERE uid = ? LIMIT 1",
 		configs.Env.Prefix, models.TABLE_COMMENT)
 	_, err := r.db.Exec(query, models.CONTENT_REMOVED, commentUid)
+	searches.resetComments(r.db)
 	return err
 }
 
@@ -248,6 +249,7 @@ func (r *NuboCommentRepository) UpdateComment(commentUid uint, content string) {
 		configs.Env.Prefix, models.TABLE_COMMENT)
 
 	r.db.Exec(query, content, time.Now().UnixMilli(), commentUid)
+	searches.resetComments(r.db)
 }
 
 // 비밀 댓글로 바꾸거나 되돌리기. 삭제한 댓글은 건드리지 않는다.
@@ -257,6 +259,7 @@ func (r *NuboCommentRepository) UpdateCommentSecret(commentUid uint, secret bool
 		from, to = to, from
 	}
 	_, err := r.db.Exec(withPrefix("UPDATE {p}comment SET status = ? WHERE uid = ? AND status = ?"), to, commentUid, from)
+	searches.resetComments(r.db)
 	return err
 }
 

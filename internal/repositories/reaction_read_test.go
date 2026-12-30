@@ -47,6 +47,12 @@ func assertPostReactionItem(t *testing.T, item models.BoardListItem) {
 	}
 }
 
+// 목록에 사진·첨부 표시를 붙이려고 파일 이름을 읽는다.
+func expectAttachments(mock sqlmock.Sqlmock) {
+	mock.ExpectQuery(`SELECT post_uid, name FROM \S+file WHERE post_uid IN \(11\)`).
+		WillReturnRows(sqlmock.NewRows([]string{"post_uid", "name"}).AddRow(11, "photo.jpg"))
+}
+
 func TestFindPostsScansReactionsForUserWithoutReactionRows(t *testing.T) {
 	withBoardRepositoryTestPrefix(t)
 	db, mock, err := sqlmock.New()
@@ -64,6 +70,7 @@ func TestFindPostsScansReactionsForUserWithoutReactionRows(t *testing.T) {
 			uint(12), uint(0),
 		).
 		WillReturnRows(rowsForPosts())
+	expectAttachments(mock)
 	expectReactions(mock, "post_uid", 9, 11)
 
 	items, err := repo.FindPosts(models.BoardListParam{
@@ -98,6 +105,7 @@ func TestFindPostsScansReactionsForAnonymousVisitor(t *testing.T) {
 			uint(12), uint(0),
 		).
 		WillReturnRows(rowsForPosts())
+	expectAttachments(mock)
 	expectReactions(mock, "post_uid", 0, 11)
 
 	items, err := repo.FindPosts(models.BoardListParam{
@@ -131,6 +139,7 @@ func TestGetNoticePostsScansReactionsForUserWithoutReactionRows(t *testing.T) {
 			models.CONTENT_NOTICE,
 		).
 		WillReturnRows(rowsForPosts())
+	expectAttachments(mock)
 	expectReactions(mock, "post_uid", 9, 11)
 
 	items, err := repo.GetNoticePosts(7, 9)

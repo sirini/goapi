@@ -36,7 +36,7 @@ func TestContentSearchExcludesUnreadableSecretPosts(t *testing.T) {
 	for _, option := range []models.Search{models.SEARCH_TITLE, models.SEARCH_CONTENT} {
 		// 여럿이 함께 쓰는 검색은 일반 글만 찾는다.
 		latest()
-		mock.ExpectQuery(`board_uid IN \(7\) AND status = \? AND \w+ LIKE \?`).
+		mock.ExpectQuery(`board_uid IN \(7\) AND status = \? AND p\.\w+ LIKE \?`).
 			WithArgs(models.CONTENT_NORMAL, "%비밀%", uint(1), uint(51)).WillReturnRows(uids())
 		if got := repo.GetTotalCount(models.BoardListParam{BoardUid: 7, Option: option, Keyword: "비밀"}); got != 0 {
 			t.Fatalf("guest count = %d", got)

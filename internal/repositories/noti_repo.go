@@ -60,7 +60,7 @@ func (r *NuboNotiRepository) FindNotificationByUserUid(userUid uint, limit uint)
 }
 
 func (r *NuboNotiRepository) loadNotifications(userUid uint, limit uint) ([]models.NotificationItem, error) {
-	query := fmt.Sprintf(`SELECT uid, from_uid, type, post_uid, checked, timestamp 
+	query := fmt.Sprintf(`SELECT uid, from_uid, type, post_uid, comment_uid, checked, timestamp 
 												FROM %s%s WHERE to_uid = ? ORDER BY uid DESC LIMIT ?`,
 		configs.Env.Prefix, models.TABLE_NOTI)
 
@@ -74,7 +74,7 @@ func (r *NuboNotiRepository) loadNotifications(userUid uint, limit uint) ([]mode
 	for rows.Next() {
 		item := models.NotificationItem{}
 		var checked uint8
-		err = rows.Scan(&item.Uid, &item.FromUser.UserUid, &item.Type, &item.PostUid, &checked, &item.Timestamp)
+		err = rows.Scan(&item.Uid, &item.FromUser.UserUid, &item.Type, &item.PostUid, &item.CommentUid, &checked, &item.Timestamp)
 		if err != nil {
 			return nil, err
 		}

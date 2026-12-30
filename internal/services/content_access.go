@@ -17,6 +17,8 @@ const (
 
 	// 공개 조회 API에서 한 번에 가져갈 수 있는 최대 항목 수
 	maxPublicBunch uint = 100
+	// 글 아래에 함께 보여 주는 앞뒤 글은 이보다 많이 주지 않는다.
+	maxNearbyPosts uint = 21
 )
 
 // 열람자 정보. 비로그인 방문자는 UserUid와 Level이 모두 0이다.
@@ -44,6 +46,7 @@ func maskSecretPost(post *models.BoardListItem) {
 	post.Title = secretPostTitle
 	post.Content = secretPostContent
 	post.Cover = ""
+	post.HasImage, post.HasFile = false, false
 }
 
 // 목록 응답에서 열람자가 볼 수 없는 내용을 제거한다.

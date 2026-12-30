@@ -17,8 +17,10 @@ type NotificationItem struct {
 	Id        string        `json:"id"`
 	BoardType Board         `json:"boardType"`
 	PostUid   uint          `json:"postUid"`
-	Checked   bool          `json:"checked"`
-	Timestamp uint64        `json:"timestamp"`
+	// 알림을 일으킨 댓글. 댓글과 관계없으면 0이다.
+	CommentUid uint   `json:"commentUid"`
+	Checked    bool   `json:"checked"`
+	Timestamp  uint64 `json:"timestamp"`
 }
 
 // 알림 타입 재정의

@@ -8,6 +8,7 @@ import (
 	"log"
 	"mime/multipart"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -313,16 +314,15 @@ func (s *NuboBoardService) GetListItem(param models.BoardListParam) (models.Boar
 	}
 	needViewLv, needViewPt := s.repos.BoardView.GetNeededLevelPoint(param.BoardUid, models.BOARD_ACTION_VIEW)
 	canView := isAdmin || userLv >= needViewLv
-	if !canView && len(param.Keyword) > 0 &&
-		(param.Option == models.SEARCH_CONTENT || param.Option == models.SEARCH_IMAGE_DESC) {
+	if !canView && len(param.Keyword) > 0 && param.Option.NeedsReading() {
 		// 읽을 수 없는 본문을 검색 결과 유무로 추측하지 못하게 한다.
 		return result, fmt.Errorf("level restriction")
 	}
 	param.SearchAllSecrets = isAdmin
 
-	// 거래 필터를 쓰면 조건에 맞는 글만 보여주도록 공지를 섞지 않는다.
+	// 거래 필터를 쓰거나 분류·순서를 고르면 조건에 맞는 글만 보여주도록 공지를 섞지 않는다.
 	notices := make([]models.BoardListItem, 0)
-	if !param.Trade.Active() {
+	if !param.Trade.Active() && !param.Narrowed() {
 		var err error
 		if notices, err = s.repos.Board.GetNoticePosts(param.BoardUid, param.UserUid); err != nil {
 			return result, err
@@ -340,7 +340,7 @@ func (s *NuboBoardService) GetListItem(param models.BoardListParam) (models.Boar
 		wg             sync.WaitGroup
 	)
 	// 제목·본문 검색은 글을 찾으며 센 만큼 개수를 이어서 세므로 찾은 다음에 센다.
-	countAfterFind := len(param.Keyword) > 0 && (param.Option == models.SEARCH_TITLE || param.Option == models.SEARCH_CONTENT)
+	countAfterFind := len(param.Keyword) > 0 && param.Option.LooksThroughText()
 	wg.Add(4)
 	go func() {
 		defer wg.Done()
@@ -515,6 +515,10 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 	metaWg.Go(func() {
 		result.PrevPostUid, result.NextPostUid = s.repos.BoardView.GetNeighborPostUids(param.BoardUid, param.PostUid)
 	})
+	if param.Nearby > 0 && (isAdmin || userLv >= config.Level.List) {
+		// 읽지 못하면 비워 둔다. 화면은 글만 보여 준다.
+		metaWg.Go(func() { result.Nearby = s.nearbyPosts(param, isAdmin) })
+	}
 	if s.repos.Scrap != nil && param.UserUid > 0 {
 		metaWg.Go(func() { result.Scrapped = s.repos.Scrap.IsScrapped(param.UserUid, param.PostUid) })
 	}
@@ -583,6 +587,23 @@ func (s *NuboBoardService) firstComments(param models.BoardViewParam, total uint
 	attachFeaturedBadgesToComments(s.repos.Badge, comments)
 	result.Comments = comments
 	return result, nil
+}
+
+// 글 아래에 보여 줄 앞뒤 글. 제목만 쓰므로 본문은 보내지 않는다.
+func (s *NuboBoardService) nearbyPosts(param models.BoardViewParam, isAdmin bool) []models.BoardListItem {
+	posts, err := s.repos.Board.GetNearbyPosts(param.BoardUid, param.PostUid, min(param.Nearby, maxNearbyPosts))
+	if err != nil {
+		return nil
+	}
+	protectListItems(posts, param.UserUid, isAdmin, false)
+	blocked := s.repos.User.GetUserBlackList(param.UserUid)
+	posts = slices.DeleteFunc(posts, func(post models.BoardListItem) bool {
+		return post.Uid != param.PostUid && slices.Contains(blocked, post.Writer.UserUid)
+	})
+	for i := range posts {
+		posts[i].Content = ""
+	}
+	return posts
 }
 
 // 조회 수만 올린다. 글을 보여 줄 때 이미 처리한 포인트는 다시 건드리지 않는다.

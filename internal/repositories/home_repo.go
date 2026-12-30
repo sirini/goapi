@@ -107,7 +107,7 @@ func (r *NuboHomeRepository) FindLatestPostsByImageDescription(param models.Home
 // 홈화면에서 게시글 제목 혹은 내용 일부를 검색해서 가져오기. 오래된 글에서 더 나올 수 있으면 true를 함께 돌려준다.
 func (r *NuboHomeRepository) FindLatestPostsByTitleContent(param models.HomePostParam) ([]models.HomePostItem, bool, error) {
 	column := "level_list"
-	if param.Option == models.SEARCH_CONTENT {
+	if param.Option.NeedsReading() {
 		// 읽을 수 없는 본문을 검색 결과 유무로 추측하지 못하게 한다.
 		column = "GREATEST(level_list, level_view)"
 	}
@@ -135,11 +135,12 @@ func (r *NuboHomeRepository) FindLatestPostsByTitleContent(param models.HomePost
 		}
 		condition += fmt.Sprintf(" AND uid IN (%s)", uidList(found))
 	} else {
-		condition += fmt.Sprintf(" AND uid < ? AND %s LIKE ?", param.Option.String())
-		args = append(args, param.SinceUid, "%"+param.Keyword+"%")
+		clause, textArgs := textCondition(param.Option, param.Keyword, false)
+		condition += " AND uid < ? AND " + clause
+		args = append(append(args, param.SinceUid), textArgs...)
 	}
 	rows, err := r.db.Query(fmt.Sprintf(`SELECT uid, board_uid, user_uid, category_uid, title, content, submitted, modified, hit, status
-		FROM %s%s WHERE %s ORDER BY uid DESC LIMIT ?`, configs.Env.Prefix, models.TABLE_POST, condition), append(args, param.Bunch)...)
+		FROM %s%s AS p WHERE %s ORDER BY uid DESC LIMIT ?`, configs.Env.Prefix, models.TABLE_POST, condition), append(args, param.Bunch)...)
 	if err != nil {
 		return nil, false, err
 	}

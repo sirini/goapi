@@ -38,6 +38,8 @@ type searchKey struct {
 	boardUid uint
 	option   models.Search
 	keyword  string
+	// 게시판 하나에서 분류를 골라 찾을 때만 쓴다.
+	categoryUid uint
 	// 통합 검색에서 함께 찾을 게시판들. 이때 boardUid는 0이다.
 	boards string
 	// 게시판 관리자는 비밀글도 찾는다. 회원 자신의 비밀글은 따로 더한다.
@@ -69,7 +71,7 @@ var searches = &postSearches{all: make(map[searchKey]*postSearch), slot: make(ch
 func (s *postSearches) get(key searchKey) *postSearch {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if found := s.all[key]; found != nil && time.Since(found.started) < searchLifetime {
+	if found := s.all[key]; found != nil && time.Since(found.started) < found.lifetime() {
 		return found
 	}
 	if len(s.all) >= maxSearches {
@@ -77,6 +79,25 @@ func (s *postSearches) get(key searchKey) *postSearch {
 	}
 	s.all[key] = &postSearch{key: key, started: time.Now(), step: 2000}
 	return s.all[key]
+}
+
+// 이미 지나친 글에 새 댓글이 달려도 다시 보지 않으므로 댓글 검색은 짧게 쓴다.
+func (s *postSearch) lifetime() time.Duration {
+	if s.key.option == models.SEARCH_COMMENT {
+		return time.Minute
+	}
+	return searchLifetime
+}
+
+// 댓글을 고치거나 지우거나 비밀로 바꾸면 그 댓글로 찾은 결과를 버린다.
+func (s *postSearches) resetComments(db *sql.DB) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key := range s.all {
+		if key.db == db && key.option == models.SEARCH_COMMENT {
+			delete(s.all, key)
+		}
+	}
 }
 
 func (s *postSearches) holds(search *postSearch) bool {
@@ -97,11 +118,32 @@ func (s *postSearches) reset(db *sql.DB) {
 }
 
 func (s *postSearch) condition() (string, []any) {
-	column, status, args := s.key.option.String(), "status = ?", []any{models.CONTENT_NORMAL}
+	status, args := "status = ?", []any{models.CONTENT_NORMAL}
 	if s.key.secrets {
 		status, args = "status IN (?, ?)", append(args, models.CONTENT_SECRET)
 	}
-	return fmt.Sprintf("board_uid IN (%s) AND %s AND %s LIKE ?", s.boards(), status, column), append(args, "%"+s.key.keyword+"%")
+	if s.key.categoryUid > 0 {
+		status, args = status+" AND category_uid = ?", append(args, s.key.categoryUid)
+	}
+	clause, textArgs := textCondition(s.key.option, s.key.keyword, s.key.secrets)
+	return fmt.Sprintf("board_uid IN (%s) AND %s AND %s", s.boards(), status, clause), append(args, textArgs...)
+}
+
+// 글 표(p)에서 이 말이 든 글을 찾는 조건. 댓글은 누구나 읽을 수 있는 것만 보고, secrets이면 비밀 댓글도 본다.
+func textCondition(option models.Search, keyword string, secrets bool) (string, []any) {
+	like := "%" + keyword + "%"
+	switch option {
+	case models.SEARCH_TITLE_CONTENT:
+		return "(p.title LIKE ? OR p.content LIKE ?)", []any{like, like}
+	case models.SEARCH_COMMENT:
+		status, args := "k.status = ?", []any{models.CONTENT_NORMAL}
+		if secrets {
+			status, args = "k.status IN (?, ?)", append(args, models.CONTENT_SECRET)
+		}
+		return fmt.Sprintf("EXISTS (SELECT 1 FROM %s%s AS k WHERE k.post_uid = p.uid AND %s AND k.content LIKE ?)",
+			configs.Env.Prefix, models.TABLE_COMMENT, status), append(args, like)
+	}
+	return fmt.Sprintf("p.%s LIKE ?", option.String()), []any{like}
 }
 
 func (s *postSearch) boards() string {
@@ -340,7 +382,7 @@ func (s *postSearch) finish() {
 		return
 	}
 	for {
-		if _, _, done := s.state(); done || time.Since(s.started) > searchLifetime || !searches.holds(s) {
+		if _, _, done := s.state(); done || time.Since(s.started) > s.lifetime() || !searches.holds(s) {
 			return
 		}
 		if searches.waiting.Load() > 0 {
@@ -357,12 +399,13 @@ func (s *postSearch) finish() {
 
 func isTextSearch(param models.BoardListParam) bool {
 	return len(param.Keyword) > 0 && !param.Trade.Active() &&
-		(param.Option == models.SEARCH_TITLE || param.Option == models.SEARCH_CONTENT)
+		param.Option.LooksThroughText()
 }
 
 func (r *NuboBoardRepository) textSearch(param models.BoardListParam) *postSearch {
 	return searches.get(searchKey{
-		db: r.db, boardUid: param.BoardUid, option: param.Option, keyword: param.Keyword, secrets: param.SearchAllSecrets})
+		db: r.db, boardUid: param.BoardUid, option: param.Option, keyword: param.Keyword,
+		categoryUid: param.CategoryUid, secrets: param.SearchAllSecrets})
 }
 
 // 회원이 자기 비밀글을 찾을 때 더하는 조건. 한 사람의 글만 보므로 따로 저장하지 않는다.
@@ -370,8 +413,12 @@ func ownSecretCondition(param models.BoardListParam) (string, []any, bool) {
 	if param.SearchAllSecrets || param.UserUid < 1 {
 		return "", nil, false
 	}
-	return fmt.Sprintf("p.user_uid = ? AND p.board_uid = ? AND p.status = ? AND p.%s LIKE ?", param.Option.String()),
-		[]any{param.UserUid, param.BoardUid, models.CONTENT_SECRET, "%" + param.Keyword + "%"}, true
+	clause, textArgs := textCondition(param.Option, param.Keyword, false)
+	condition, args := "p.user_uid = ? AND p.board_uid = ? AND p.status = ?", []any{param.UserUid, param.BoardUid, models.CONTENT_SECRET}
+	if param.CategoryUid > 0 {
+		condition, args = condition+" AND p.category_uid = ?", append(args, param.CategoryUid)
+	}
+	return condition + " AND " + clause, append(args, textArgs...), true
 }
 
 func (r *NuboBoardRepository) ownSecrets(param models.BoardListParam) ([]uint, error) {

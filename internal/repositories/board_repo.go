@@ -28,6 +28,7 @@ type BoardRepository interface {
 	GetPostUserReaction(postUid uint, userUid uint) models.ReactionType
 	GetNoticePosts(boardUid uint, actionUserUid uint) ([]models.BoardListItem, error)
 	GetMaxUid(table models.Table) uint
+	GetNearbyPosts(boardUid uint, postUid uint, total uint) ([]models.BoardListItem, error)
 	GetRecentTags(boardUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardTag, error)
 	GetStudio(param models.BoardStudioParam) (models.BoardStudioResult, error)
 	GetTagUids(names string) (string, int)
@@ -385,7 +386,7 @@ func (r *NuboBoardRepository) GetNoticePosts(boardUid uint, actionUserUid uint) 
 }
 
 // 목록에 나오는 글의 제목, 작성자, 분류, 표지, 댓글 수를 읽는 테이블
-var listTables = []models.Table{models.TABLE_POST, models.TABLE_POST_HIT, models.TABLE_COMMENT, models.TABLE_FILE_THUMB, models.TABLE_USER, models.TABLE_BOARD_CAT}
+var listTables = []models.Table{models.TABLE_POST, models.TABLE_POST_HIT, models.TABLE_COMMENT, models.TABLE_FILE, models.TABLE_FILE_THUMB, models.TABLE_USER, models.TABLE_BOARD_CAT}
 
 func (r *NuboBoardRepository) loadNoticePosts(boardUid uint) ([]models.BoardListItem, error) {
 	items := make([]models.BoardListItem, 0)
@@ -436,12 +437,23 @@ func (r *NuboBoardRepository) loadNoticePosts(boardUid uint) ([]models.BoardList
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return items, nil
+	rows.Close()
+	return items, markAttachments(r.db, items)
 }
 
 // 검색 조건에 따른 총 게시글 수 반환
 func (r *NuboBoardRepository) GetTotalCount(param models.BoardListParam) uint {
 	if len(param.Keyword) == 0 && !param.Trade.Active() {
+		if param.CategoryUid > 0 {
+			count, _ := rememberList(r.db, "category count", []any{param.BoardUid, param.CategoryUid}, func() (uint, error) {
+				conditions, args, _ := r.listConditions(models.BoardListParam{BoardUid: param.BoardUid, CategoryUid: param.CategoryUid})
+				var count uint
+				err := r.db.QueryRow(fmt.Sprintf("SELECT %s COUNT(*) FROM %s%s AS p WHERE %s",
+					plainListHint(param), configs.Env.Prefix, models.TABLE_POST, conditions), args...).Scan(&count)
+				return count, err
+			}, models.TABLE_POST)
+			return count
+		}
 		return postCounts.get(r.db, param.BoardUid)
 	}
 	if isTextSearch(param) {
@@ -466,6 +478,10 @@ func (r *NuboBoardRepository) listConditions(param models.BoardListParam) (strin
 	statusClause, statusArgs := searchableStatus(param, "p.")
 	whereClauses := []string{"p.board_uid = ?", statusClause}
 	args := append([]any{param.BoardUid}, statusArgs...)
+	if param.CategoryUid > 0 {
+		whereClauses = append(whereClauses, "p.category_uid = ?")
+		args = append(args, param.CategoryUid)
+	}
 
 	if len(param.Keyword) > 0 {
 		switch param.Option {
@@ -498,9 +514,10 @@ func (r *NuboBoardRepository) listConditions(param models.BoardListParam) (strin
 			whereClauses = append(whereClauses, fmt.Sprintf("p.%s = ?", param.Option.String()))
 			args = append(args, uid)
 
-		case models.SEARCH_TITLE, models.SEARCH_CONTENT:
-			whereClauses = append(whereClauses, fmt.Sprintf("p.%s LIKE ?", param.Option.String()))
-			args = append(args, "%"+param.Keyword+"%")
+		case models.SEARCH_TITLE, models.SEARCH_CONTENT, models.SEARCH_TITLE_CONTENT, models.SEARCH_COMMENT:
+			clause, textArgs := textCondition(param.Option, param.Keyword, param.SearchAllSecrets)
+			whereClauses = append(whereClauses, clause)
+			args = append(args, textArgs...)
 
 		default:
 			return "", nil, false
@@ -593,6 +610,7 @@ func (r *NuboBoardRepository) FindPostsSoFar(param models.BoardListParam) ([]mod
 	}
 	statusClause, statusArgs := searchableStatus(param, statusAlias)
 	order := "p.uid DESC"
+	var ordered []uint
 
 	if param.Trade.Active() {
 		conditions, conditionArgs, ok := r.listConditions(param)
@@ -612,6 +630,23 @@ func (r *NuboBoardRepository) FindPostsSoFar(param models.BoardListParam) ([]mod
             JOIN %s%s AS tr ON tr.post_uid = p.uid
             WHERE %s ORDER BY %sp.uid DESC LIMIT ? OFFSET ?`,
 			prefix, models.TABLE_POST, prefix, models.TABLE_TRADE, conditions, sort)
+		args = append(conditionArgs, normalLimit, offset)
+	} else if len(param.Keyword) == 0 && param.Sort != models.BOARD_SORT_RECENT {
+		var err error
+		if ordered, err = r.sortedPostUids(param, normalLimit, offset); err != nil || len(ordered) == 0 {
+			return items, searching, err
+		}
+		// 순서를 매긴 뒤에 지워졌을 수 있으므로 상태를 다시 본다.
+		subQuery = fmt.Sprintf("SELECT uid FROM %s%s WHERE board_uid = ? AND %s AND uid IN (%s)",
+			prefix, models.TABLE_POST, statusClause, uidList(ordered))
+		args = append(args, statusArgs...)
+	} else if param.CategoryUid > 0 && !isTextSearch(param) {
+		conditions, conditionArgs, ok := r.listConditions(param)
+		if !ok {
+			return items, searching, nil
+		}
+		subQuery = fmt.Sprintf("SELECT %s p.uid FROM %s%s AS p WHERE %s ORDER BY p.uid DESC LIMIT ? OFFSET ?",
+			plainListHint(param), prefix, models.TABLE_POST, conditions)
 		args = append(conditionArgs, normalLimit, offset)
 	} else if len(param.Keyword) > 0 {
 		switch param.Option {
@@ -664,7 +699,7 @@ func (r *NuboBoardRepository) FindPostsSoFar(param models.BoardListParam) ([]mod
 			args = append(args, statusArgs...)
 			args = append(args, searchValue, normalLimit, offset)
 
-		case models.SEARCH_TITLE, models.SEARCH_CONTENT:
+		case models.SEARCH_TITLE, models.SEARCH_CONTENT, models.SEARCH_TITLE_CONTENT, models.SEARCH_COMMENT:
 			uids, more, ok, err := r.findTextSearch(param, normalLimit, offset)
 			if err != nil {
 				return nil, false, err
@@ -680,15 +715,10 @@ func (r *NuboBoardRepository) FindPostsSoFar(param models.BoardListParam) ([]mod
 				args = append(args, statusArgs...)
 				break
 			}
-			whereCol := param.Option.String()
-			searchValue := "%" + param.Keyword + "%"
-			subQuery = fmt.Sprintf(`
-						SELECT uid FROM %s%s
-						WHERE board_uid = ? AND %s AND %s LIKE ?
-						ORDER BY uid DESC LIMIT ? OFFSET ?`,
-				prefix, models.TABLE_POST, statusClause, whereCol)
-			args = append(args, statusArgs...)
-			args = append(args, searchValue, normalLimit, offset)
+			conditions, conditionArgs, _ := r.listConditions(param)
+			subQuery = fmt.Sprintf("SELECT p.uid FROM %s%s AS p WHERE %s ORDER BY p.uid DESC LIMIT ? OFFSET ?",
+				prefix, models.TABLE_POST, conditions)
+			args = append(conditionArgs, normalLimit, offset)
 
 		default:
 			return items, searching, nil
@@ -715,7 +745,32 @@ func (r *NuboBoardRepository) FindPostsSoFar(param models.BoardListParam) ([]mod
 		args = append(args, limit, offset)
 	}
 
-	finalQuery := fmt.Sprintf(`SELECT 
+	finalQuery := listItemsQuery(subQuery, order)
+	finalArgs := []any{models.CONTENT_REMOVED}
+	finalArgs = append(finalArgs, args...)
+
+	load := func() ([]models.BoardListItem, error) { return r.scanListItems(finalQuery, finalArgs) }
+	var err error
+	if len(param.Keyword) == 0 && !param.Trade.Active() {
+		// 검색하지 않은 목록은 보는 사람과 관계없이 같다. 리액션만 따로 붙인다.
+		items, err = rememberList(r.db, "list "+subQuery, args, load, listTables...)
+		items = slices.Clone(items)
+	} else {
+		items, err = load()
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if ordered != nil {
+		orderByUids(items, ordered)
+	}
+	return items, searching, attachPostReactions(r.db, items, param.UserUid)
+}
+
+// 글 번호를 고르는 질의(subQuery)에 목록에 보일 내용을 붙인다. 첫 인자는 세지 않을 댓글 상태다.
+func listItemsQuery(subQuery string, order string) string {
+	prefix := configs.Env.Prefix
+	return fmt.Sprintf(`SELECT 
             p.uid, p.user_uid, p.category_uid, p.title, p.content, p.submitted, p.modified, p.hit, p.status,
             u.name, u.profile,
             c.name,
@@ -734,23 +789,6 @@ func (r *NuboBoardRepository) FindPostsSoFar(param models.BoardListParam) ([]mod
 		prefix, models.TABLE_BOARD_CAT,
 		order,
 	)
-
-	finalArgs := []any{models.CONTENT_REMOVED}
-	finalArgs = append(finalArgs, args...)
-
-	load := func() ([]models.BoardListItem, error) { return r.scanListItems(finalQuery, finalArgs) }
-	var err error
-	if len(param.Keyword) == 0 && !param.Trade.Active() {
-		// 검색하지 않은 목록은 보는 사람과 관계없이 같다. 리액션만 따로 붙인다.
-		items, err = rememberList(r.db, "list "+subQuery, args, load, listTables...)
-		items = slices.Clone(items)
-	} else {
-		items, err = load()
-	}
-	if err != nil {
-		return nil, false, err
-	}
-	return items, searching, attachPostReactions(r.db, items, param.UserUid)
 }
 
 func (r *NuboBoardRepository) scanListItems(query string, args []any) ([]models.BoardListItem, error) {
@@ -776,8 +814,13 @@ func (r *NuboBoardRepository) scanListItems(query string, args []any) ([]models.
 		}
 		items = append(items, item)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return items, markAttachments(r.db, items)
 }
+
 func userReactionPointer(code uint8) *models.Reaction {
 	reaction := models.ReactionType(code)
 	if reaction == models.REACTION_NONE {

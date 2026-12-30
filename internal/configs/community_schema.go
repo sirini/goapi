@@ -518,6 +518,11 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 		{"deal", "idx_deal_url_key", "(url_key, post_uid)"},
 		// 목록과 글 수를 본문을 읽지 않고 색인만으로 구한다.
 		{"post", "idx_post_board_list", "(board_uid, uid, status)"},
+		// 분류를 골라 볼 때도 글 수와 목록을 색인만으로 구한다.
+		{"post", "idx_post_category_list", "(category_uid, uid, status, board_uid)"},
+		// 추천·댓글이 많은 순서를 색인만으로 센다.
+		{"post_like", "idx_post_like_board", "(board_uid, post_uid, liked)"},
+		{"comment", "idx_comment_board_post", "(board_uid, post_uid, status)"},
 		// 제목 검색도 본문을 읽지 않는다.
 		{"post", "idx_post_title_search", "(board_uid, uid, status, title)"},
 	} {

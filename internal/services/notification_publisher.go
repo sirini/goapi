@@ -70,6 +70,7 @@ func (p *notificationPublisher) send(param models.InsertNotificationParam) {
 		Data: map[string]string{
 			"type":        strconv.Itoa(int(param.NotiType)),
 			"postUid":     strconv.FormatUint(uint64(param.PostUid), 10),
+			"commentUid":  strconv.FormatUint(uint64(param.CommentUid), 10),
 			"fromUserUid": strconv.FormatUint(uint64(param.ActionUserUid), 10),
 			// 앱이 사진·소식 중 어느 화면을 열지 정한다. 게시글과 무관한 알림이면 빈 문자열이다.
 			"boardId": boardId,

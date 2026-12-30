@@ -95,6 +95,13 @@ func (h *NuboBoardHandler) BoardListHandler(c fiber.Ctx) error {
 	parameter.Keyword = keyword
 	parameter.UserUid = actionUserUid
 	parameter.Page = uint(page)
+	if value := c.Query("category"); value != "" {
+		category, err := strconv.ParseUint(value, 10, 32)
+		if err != nil {
+			return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
+		}
+		parameter.CategoryUid = uint(category)
+	}
 	if config.Type == models.BOARD_TRADE {
 		if parameter.Trade, err = utils.CheckTradeFilter(c); err != nil {
 			return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
@@ -105,6 +112,13 @@ func (h *NuboBoardHandler) BoardListHandler(c fiber.Ctx) error {
 		}
 		return utils.Ok(c, result)
 	}
+
+	// 거래 게시판의 sort는 가격순이라 따로 읽는다.
+	sort, ok := models.ParseBoardListSort(c.Query("sort"))
+	if !ok {
+		return utils.Err(c, "Invalid sort", models.CODE_INVALID_PARAMETER)
+	}
+	parameter.Sort = sort
 
 	result, err := h.service.Board.GetListItem(parameter)
 	if err != nil {
