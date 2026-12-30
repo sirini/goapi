@@ -12,9 +12,7 @@ import (
 )
 
 type AdminRepository interface {
-	CheckCategoryInBoard(boardUid uint, catUid uint) bool
 	CreateBoard(param models.AdminBoardCreateParam) uint
-	CreateCategories(boardUid uint, cats []string)
 	CreateGroup(newGroupId string) uint
 	CreateUser(param models.AdminUserCreateParam) uint
 	FindBoardInfoById(inputId string, bunch uint) []models.Triple
@@ -35,7 +33,6 @@ type AdminRepository interface {
 	GetGroupBoardList(table models.Table, bunch uint) []models.Pair
 	GetGroupList() []models.AdminGroupConfig
 	GetMemberList(bunch uint) []models.BoardWriter
-	GetOldCategories(boardUid uint) []models.Pair
 	GetPostList(param models.AdminLatestParam) []models.AdminLatestPost
 	GetRemoveFilePaths(boardUid uint) []string
 	GetRemoveImagePaths(boardUid uint) []string
@@ -49,16 +46,14 @@ type AdminRepository interface {
 	GetSkinSettings() (models.SkinSettings, error)
 	SetSkinSetting(param models.AdminSkinSettingParam) error
 	ResolveReport(param models.AdminReportResolveParam) error
-	InsertCategory(boardUid uint, name string) uint
 	IsAdded(table models.Table, boardId string) bool
-	IsAddedCategory(boardUid uint, name string) bool
 	IsGroupUid(groupUid uint) bool
 	ModifyBoard(param models.AdminBoardModifyParam) error
 	ModifyUser(param models.AdminUserModifyParam) error
 	RemoveBoard(boardUid uint) error
 	RemoveBoardData(boardUid uint) error
-	RemoveBoardCategories(boardUid uint) error
-	RemoveCategory(boardUid uint, catUid uint) error
+	GetCategoryUsage(boardUid uint) ([]models.BoardCategory, error)
+	SaveCategories(boardUid uint, edit models.CategoryEdit) error
 	RemoveContentPermanently(table models.Table, boardUid uint) error
 	RemoveFileRecords(boardUid uint) error
 	RemoveImageRecords(boardUid uint) error
@@ -98,8 +93,7 @@ func boardRemovalStatements(prefix string) []string {
 		fmt.Sprintf("DELETE FROM %spost WHERE board_uid = ?", prefix),
 		fmt.Sprintf("DELETE FROM %spoint_history WHERE board_uid = ?", prefix),
 		// 다른 게시판의 글이 이 게시판의 분류로 잘못 저장돼 있으면 제자리로 보낸다.
-		fmt.Sprintf(`UPDATE %spost p SET p.category_uid = (SELECT MIN(c.uid) FROM %sboard_category c WHERE c.board_uid = p.board_uid)
-			WHERE p.category_uid IN (SELECT uid FROM %sboard_category WHERE board_uid = ?)`, prefix, prefix, prefix),
+		strings.ReplaceAll("UPDATE {p}post p SET p.category_uid = "+firstCategoryOfPost+" WHERE p.category_uid IN (SELECT uid FROM {p}board_category WHERE board_uid = ?)", "{p}", prefix),
 		fmt.Sprintf("DELETE FROM %sboard_category WHERE board_uid = ?", prefix),
 		fmt.Sprintf("DELETE FROM %sboard WHERE uid = ? LIMIT 1", prefix),
 	}
@@ -112,14 +106,6 @@ type NuboAdminRepository struct {
 // sql.DB 포인터 주입받기
 func NewNuboAdminRepository(db *sql.DB) *NuboAdminRepository {
 	return &NuboAdminRepository{db: db}
-}
-
-// 카테고리가 게시판에 속해 있는 것인지 확인
-func (r *NuboAdminRepository) CheckCategoryInBoard(boardUid uint, catUid uint) bool {
-	var uid uint
-	query := fmt.Sprintf("SELECT board_uid FROM %s%s WHERE uid = ? LIMIT 1", configs.Env.Prefix, models.TABLE_BOARD_CAT)
-	r.db.QueryRow(query, catUid).Scan(&uid)
-	return boardUid == uid
 }
 
 // 새 게시판 만들기
@@ -160,14 +146,6 @@ func (r *NuboAdminRepository) CreateBoard(param models.AdminBoardCreateParam) ui
 		return models.FAILED
 	}
 	return uint(insertId)
-}
-
-// 새 게시판 생성 시 함께 생성되는 기본 분류들 생성 처리
-func (r *NuboAdminRepository) CreateCategories(boardUid uint, cats []string) {
-	for _, cat := range cats {
-		query := fmt.Sprintf("INSERT INTO %s%s (board_uid, name) VALUES (?, ?)", configs.Env.Prefix, models.TABLE_BOARD_CAT)
-		r.db.Exec(query, boardUid, cat)
-	}
 }
 
 // 새 그룹 생성하기
@@ -656,31 +634,6 @@ func (r *NuboAdminRepository) GetMemberList(bunch uint) []models.BoardWriter {
 	return items
 }
 
-// 기존에 등록된 카테고리들 가져오기
-func (r *NuboAdminRepository) GetOldCategories(boardUid uint) []models.Pair {
-	items := make([]models.Pair, 0)
-	query := fmt.Sprintf("SELECT uid, name FROM %s%s WHERE board_uid = ?", configs.Env.Prefix, models.TABLE_BOARD_CAT)
-	rows, err := r.db.Query(query, boardUid)
-	if err != nil {
-		return items
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var item models.Pair
-		err = rows.Scan(&item.Uid, &item.Name)
-		if err != nil {
-			return items
-		}
-		items = append(items, item)
-	}
-	if err := rows.Err(); err != nil {
-		return items
-	}
-
-	return items
-}
-
 // (검색된) 게시글 가져오기
 func (r *NuboAdminRepository) GetPostList(param models.AdminLatestParam) []models.AdminLatestPost {
 	items := make([]models.AdminLatestPost, 0)
@@ -982,32 +935,6 @@ func (r *NuboAdminRepository) GetUserInfo(userUid uint) models.AdminUserInfo {
 	return result
 }
 
-// 카테고리 추가하기
-func (r *NuboAdminRepository) InsertCategory(boardUid uint, name string) uint {
-	query := fmt.Sprintf("INSERT INTO %s%s (board_uid, name) VALUES (?, ?)", configs.Env.Prefix, models.TABLE_BOARD_CAT)
-	result, err := r.db.Exec(query, boardUid, name)
-	if err != nil {
-		return models.FAILED
-	}
-	insertId, err := result.LastInsertId()
-	if err != nil {
-		return models.FAILED
-	}
-	return uint(insertId)
-}
-
-// 이미 동일한 이름의 카테고리가 있는지 검사하기
-func (r *NuboAdminRepository) IsAddedCategory(boardUid uint, name string) bool {
-	var exists bool
-	query := fmt.Sprintf("SELECT EXISTS(SELECT 1 FROM %s%s WHERE board_uid = ? AND name = ?)",
-		configs.Env.Prefix, models.TABLE_BOARD_CAT)
-	err := r.db.QueryRow(query, boardUid, name).Scan(&exists)
-	if err != nil {
-		return false
-	}
-	return exists
-}
-
 // 이미 추가된 그룹 or 게시판 ID인지 검사하기
 func (r *NuboAdminRepository) IsAdded(table models.Table, boardId string) bool {
 	var exists bool
@@ -1147,13 +1074,6 @@ func (r *NuboAdminRepository) ModifyUser(param models.AdminUserModifyParam) erro
 	return nil
 }
 
-// 게시판 삭제 시 게시판에 속한 분류명들 삭제하기
-func (r *NuboAdminRepository) RemoveBoardCategories(boardUid uint) error {
-	query := fmt.Sprintf("DELETE FROM %s%s WHERE board_uid = ?", configs.Env.Prefix, models.TABLE_BOARD_CAT)
-	_, err := r.db.Exec(query, boardUid)
-	return err
-}
-
 // 게시판 삭제하기
 func (r *NuboAdminRepository) RemoveBoard(boardUid uint) error {
 	query := fmt.Sprintf("DELETE FROM %s%s WHERE uid = ? LIMIT 1", configs.Env.Prefix, models.TABLE_BOARD)
@@ -1174,35 +1094,6 @@ func (r *NuboAdminRepository) RemoveBoardData(boardUid uint) error {
 		}
 	}
 	return tx.Commit()
-}
-
-// 분류를 지운다. 이 분류를 쓰던 글은 먼저 저마다 속한 게시판의 첫 분류로 옮긴다.
-func (r *NuboAdminRepository) RemoveCategory(boardUid uint, catUid uint) error {
-	tx, err := r.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	var others int
-	if err := tx.QueryRow(withPrefix("SELECT COUNT(*) FROM {p}board_category WHERE board_uid = ? AND uid <> ?"), boardUid, catUid).Scan(&others); err != nil {
-		return err
-	}
-	if others < 1 {
-		return fmt.Errorf("a board needs at least one category")
-	}
-	// 예전 웹은 분류를 고르지 않은 글을 다른 게시판의 분류로 저장했다. 그런 글도 함께 제자리로 보낸다.
-	if _, err := tx.Exec(withPrefix(`UPDATE {p}post p SET p.category_uid =
-		(SELECT MIN(c.uid) FROM {p}board_category c WHERE c.board_uid = p.board_uid AND c.uid <> ?) WHERE p.category_uid = ?`), catUid, catUid); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(withPrefix("DELETE FROM {p}board_category WHERE uid = ? AND board_uid = ? LIMIT 1"), catUid, boardUid); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	postsChanged(r.db)
-	return nil
 }
 
 // 게시판 삭제 시 관련 게시글 영구적으로 삭제

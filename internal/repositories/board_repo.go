@@ -31,6 +31,7 @@ type BoardRepository interface {
 	GetRecentTags(boardUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardTag, error)
 	GetStudio(param models.BoardStudioParam) (models.BoardStudioResult, error)
 	GetTagUids(names string) (string, int)
+	FindCategoryUids(boardUid uint, name string) []uint
 	GetUidByTable(table models.Table, name string) uint
 	GetWriterInfo(userUid uint) models.BoardWriter
 	GetTotalCount(param models.BoardListParam) uint
@@ -124,7 +125,7 @@ func (r *NuboBoardRepository) GetBoardUidById(id string) uint {
 // 지정된 게시판에서 사용중인 카테고리 목록들 반환
 func (r *NuboBoardRepository) GetBoardCategories(boardUid uint) []models.Pair {
 	items := make([]models.Pair, 0)
-	query := fmt.Sprintf("SELECT uid, name FROM %s%s WHERE board_uid = ? ORDER BY uid", configs.Env.Prefix, models.TABLE_BOARD_CAT)
+	query := fmt.Sprintf("SELECT uid, name FROM %s%s WHERE board_uid = ? ORDER BY sort, uid", configs.Env.Prefix, models.TABLE_BOARD_CAT)
 
 	rows, err := r.db.Query(query, boardUid)
 	if err != nil {
@@ -485,12 +486,15 @@ func (r *NuboBoardRepository) listConditions(param models.BoardListParam) (strin
 				WHERE ph.post_uid = p.uid AND ph.hashtag_uid IN (%s)
 			)`, prefix, models.TABLE_POST_HASHTAG, tagUidStr))
 
-		case models.SEARCH_WRITER, models.SEARCH_CATEGORY:
-			table := models.TABLE_USER
-			if param.Option == models.SEARCH_CATEGORY {
-				table = models.TABLE_BOARD_CAT
+		case models.SEARCH_CATEGORY:
+			uids := r.FindCategoryUids(param.BoardUid, param.Keyword)
+			if len(uids) == 0 {
+				return "", nil, false
 			}
-			uid := r.GetUidByTable(table, param.Keyword)
+			whereClauses = append(whereClauses, "p.category_uid IN ("+uidList(uids)+")")
+
+		case models.SEARCH_WRITER:
+			uid := r.GetUidByTable(models.TABLE_USER, param.Keyword)
 			whereClauses = append(whereClauses, fmt.Sprintf("p.%s = ?", param.Option.String()))
 			args = append(args, uid)
 
@@ -639,13 +643,19 @@ func (r *NuboBoardRepository) FindPostsSoFar(param models.BoardListParam) ([]mod
 			args = append(args, statusArgs...)
 			args = append(args, normalLimit, offset)
 
-		case models.SEARCH_WRITER, models.SEARCH_CATEGORY:
-			whereCol := param.Option.String() + " ="
-			table := models.TABLE_USER
-			if param.Option == models.SEARCH_CATEGORY {
-				table = models.TABLE_BOARD_CAT
+		case models.SEARCH_CATEGORY:
+			uids := r.FindCategoryUids(param.BoardUid, param.Keyword)
+			if len(uids) == 0 {
+				return items, searching, nil
 			}
-			searchValue := r.GetUidByTable(table, param.Keyword)
+			subQuery = fmt.Sprintf(`SELECT uid FROM %s%s WHERE board_uid = ? AND %s AND category_uid IN (%s)
+				ORDER BY uid DESC LIMIT ? OFFSET ?`, prefix, models.TABLE_POST, statusClause, uidList(uids))
+			args = append(args, statusArgs...)
+			args = append(args, normalLimit, offset)
+
+		case models.SEARCH_WRITER:
+			whereCol := param.Option.String() + " ="
+			searchValue := r.GetUidByTable(models.TABLE_USER, param.Keyword)
 			subQuery = fmt.Sprintf(`
             SELECT uid FROM %s%s 
             WHERE board_uid = ? AND %s AND %s ?

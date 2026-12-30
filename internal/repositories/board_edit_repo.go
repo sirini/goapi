@@ -2,7 +2,6 @@ package repositories
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 
@@ -233,19 +232,6 @@ func (r *NuboBoardEditRepository) InsertImagePaths(boardUid uint, userUid uint, 
 	query = query[:len(query)-1]
 	_, err := r.db.Exec(query, values...)
 	return err
-}
-
-// 글에 넣을 분류를 정한다. 고른 분류가 이 게시판의 것이 아니면 글이 지금 가진 분류, 그것도 아니면 첫 분류를 쓴다.
-// 다른 게시판의 분류가 저장되거나, 이미 지운 분류를 고른 글이 올라가지 않는 일을 막는다. 새 글이면 postUid는 0이다.
-func postCategoryTx(tx *sql.Tx, boardUid uint, wanted uint, postUid uint) (uint, error) {
-	var uid uint
-	err := tx.QueryRow(withPrefix(`SELECT uid FROM {p}board_category WHERE board_uid = ?
-		ORDER BY uid = ? DESC, uid = (SELECT category_uid FROM {p}post WHERE uid = ?) DESC, uid LIMIT 1`),
-		boardUid, wanted, postUid).Scan(&uid)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, fmt.Errorf("this board has no category")
-	}
-	return uid, err
 }
 
 // 새 게시글 작성하기

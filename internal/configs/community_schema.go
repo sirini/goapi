@@ -503,6 +503,8 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 		{"user_token", "created", "BIGINT UNSIGNED NOT NULL DEFAULT 0"},
 		// 댓글을 닫아 둔 글이면 1
 		{"post", "comments_closed", "TINYINT UNSIGNED NOT NULL DEFAULT 0"},
+		// 분류를 보여 주는 순서. 같으면 번호 순서다.
+		{"board_category", "sort", "INT UNSIGNED NOT NULL DEFAULT 0"},
 		{"deal", "url_key", "CHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''"},
 	} {
 		if err := ensureColumn(db, prefix+column.table, column.name, column.ddl); err != nil {
@@ -523,10 +525,46 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 			return err
 		}
 	}
+	if err := widenCategoryName(db, prefix); err != nil {
+		return err
+	}
+	if err := repairPostCategories(db, prefix); err != nil {
+		return err
+	}
 	if err := seedConsentSince(db, prefix); err != nil {
 		return err
 	}
 	return backfillDealUrlKeys(db, prefix)
+}
+
+// 이스케이프한 이름까지 담도록 넓힌다. 이미 넓으면 표를 다시 만들지 않는다.
+func widenCategoryName(db *sql.DB, prefix string) error {
+	const width = 150
+	var length int
+	if err := db.QueryRow(`SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'name'`, prefix+"board_category").Scan(&length); err != nil {
+		return err
+	}
+	if length >= width {
+		return nil
+	}
+	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %sboard_category MODIFY COLUMN name VARCHAR(%d) NOT NULL DEFAULT ''", prefix, width))
+	return err
+}
+
+// v2.5.0까지의 웹은 분류를 고르지 않은 글을 다른 게시판의 분류로 저장했다. 그런 글을 제 게시판의 첫 분류로 옮긴다.
+// 분류가 하나도 없는 게시판에는 글을 쓸 수 없으므로 하나를 만들어 준다. 고칠 것이 없으면 아무것도 바뀌지 않는다.
+func repairPostCategories(db *sql.DB, prefix string) error {
+	for _, query := range []string{
+		"INSERT INTO {p}board_category (board_uid, name) SELECT b.uid, '일반' FROM {p}board b WHERE NOT EXISTS (SELECT 1 FROM {p}board_category c WHERE c.board_uid = b.uid)",
+		`UPDATE {p}post p JOIN {p}board_category w ON w.uid = p.category_uid AND w.board_uid <> p.board_uid
+			SET p.category_uid = (SELECT c.uid FROM {p}board_category c WHERE c.board_uid = p.board_uid ORDER BY c.sort, c.uid LIMIT 1)`,
+	} {
+		if _, err := db.Exec(strings.ReplaceAll(query, "{p}", prefix)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // 이전 버전이 저장한 구매 링크에도 중복을 찾는 값을 채운다.

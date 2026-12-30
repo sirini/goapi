@@ -768,11 +768,9 @@ func (r *NuboBoardViewRepository) MovePost(targetBoardUid uint, postUid uint) er
 	}
 	defer tx.Rollback()
 
-	var targetCategoryUid uint
-	query := fmt.Sprintf("SELECT uid FROM %s%s WHERE board_uid = ? ORDER BY uid LIMIT 1 FOR UPDATE",
-		configs.Env.Prefix, models.TABLE_BOARD_CAT)
-	if err := tx.QueryRow(query, targetBoardUid).Scan(&targetCategoryUid); err != nil {
-		return fmt.Errorf("target board has no category: %w", err)
+	targetCategoryUid, err := movedCategoryTx(tx, targetBoardUid, postUid)
+	if err != nil {
+		return err
 	}
 
 	tables := []models.Table{models.TABLE_FILE, models.TABLE_COMMENT, models.TABLE_POST_HASHTAG, models.TABLE_POST_LIKE}
@@ -782,7 +780,7 @@ func (r *NuboBoardViewRepository) MovePost(targetBoardUid uint, postUid uint) er
 			return err
 		}
 	}
-	query = fmt.Sprintf(`UPDATE %s%s AS cl
+	query := fmt.Sprintf(`UPDATE %s%s AS cl
 		JOIN %s%s AS c ON c.uid = cl.comment_uid
 		SET cl.board_uid = ? WHERE c.post_uid = ?`,
 		configs.Env.Prefix, models.TABLE_COMMENT_LIKE, configs.Env.Prefix, models.TABLE_COMMENT)

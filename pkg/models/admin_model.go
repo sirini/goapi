@@ -39,8 +39,9 @@ type AdminBoardLevelPolicy struct {
 
 // 게시판 설정 반환값 정의
 type AdminBoardResult struct {
-	Config BoardConfig `json:"config"`
-	Groups []Pair      `json:"groups"`
+	Config     BoardConfig     `json:"config"`
+	Groups     []Pair          `json:"groups"`
+	Categories []BoardCategory `json:"categories"`
 }
 
 // 게시판 포인트 정책 반환값 정의
@@ -51,26 +52,26 @@ type AdminBoardPointPolicy struct {
 
 // 게시판 생성에 필요한 파라미터 정의
 type AdminBoardCreateParam struct {
-	AdminUid      uint   `json:"adminUid"`
-	Categories    string `json:"categories,omitempty"`
-	GroupUid      uint   `json:"groupUid"`
-	Id            string `json:"id"`
-	Info          string `json:"info"`
-	LevelComment  uint   `json:"levelComment"`
-	LevelDownload uint   `json:"levelDownload"`
-	LevelList     uint   `json:"levelList"`
-	LevelView     uint   `json:"levelView"`
-	LevelWrite    uint   `json:"levelWrite"`
-	Name          string `json:"name"`
-	PointComment  int    `json:"pointComment"`
-	PointDownload int    `json:"pointDownload"`
-	PointView     int    `json:"pointView"`
-	PointWrite    int    `json:"pointWrite"`
-	RowCount      uint   `json:"rowCount"`
-	Type          Board  `json:"type"`
-	UseCategory   bool   `json:"useCategory"`
-	Width         uint   `json:"width"`
-	SkinKey       string `json:"skinKey"`
+	AdminUid      uint          `json:"adminUid"`
+	Categories    CategoryNames `json:"categories,omitempty"`
+	GroupUid      uint          `json:"groupUid"`
+	Id            string        `json:"id"`
+	Info          string        `json:"info"`
+	LevelComment  uint          `json:"levelComment"`
+	LevelDownload uint          `json:"levelDownload"`
+	LevelList     uint          `json:"levelList"`
+	LevelView     uint          `json:"levelView"`
+	LevelWrite    uint          `json:"levelWrite"`
+	Name          string        `json:"name"`
+	PointComment  int           `json:"pointComment"`
+	PointDownload int           `json:"pointDownload"`
+	PointView     int           `json:"pointView"`
+	PointWrite    int           `json:"pointWrite"`
+	RowCount      uint          `json:"rowCount"`
+	Type          Board         `json:"type"`
+	UseCategory   bool          `json:"useCategory"`
+	Width         uint          `json:"width"`
+	SkinKey       string        `json:"skinKey"`
 }
 
 type SkinSettings map[string]string
@@ -83,7 +84,8 @@ type AdminSkinSettingParam struct {
 // 게시판 수정에 필요한 파라미터 정의
 type AdminBoardModifyParam struct {
 	AdminBoardCreateParam
-	BoardUid uint `json:"boardUid"`
+	BoardUid     uint          `json:"boardUid"`
+	CategoryEdit *CategoryEdit `json:"categoryEdit,omitempty"`
 }
 
 // 대시보드에서 볼 업로드 사용량 캐시

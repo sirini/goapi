@@ -268,9 +268,14 @@ func (h *NuboAdminHandler) BoardGeneralLoadHandler(c fiber.Ctx) error {
 		pairs = append(pairs, pair)
 	}
 
+	categories, err := h.service.Admin.GetBoardCategories(boardUid)
+	if err != nil {
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
+	}
 	return utils.Ok(c, models.AdminBoardResult{
-		Config: config,
-		Groups: pairs,
+		Categories: categories,
+		Config:     config,
+		Groups:     pairs,
 	})
 }
 

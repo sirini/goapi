@@ -121,6 +121,11 @@ func (r *NuboTradeRepository) UpdateTradePost(param models.TradeModifyParam) err
 		return err
 	}
 	defer tx.Rollback()
+	// 분류를 저장하는 관리 화면과 서로 기다리지 않도록 글보다 분류를 먼저 잠근다.
+	categoryUid, err := postCategoryTx(tx, param.BoardUid, param.CategoryUid, param.PostUid)
+	if err != nil {
+		return err
+	}
 	// MySQL은 값이 그대로인 UPDATE를 0행으로 보고하므로 변경 행 수가 아니라 존재 여부로 판단한다.
 	var tradeUid uint
 	existsQuery := fmt.Sprintf(`SELECT t.uid FROM %s%s AS t JOIN %s%s AS p ON p.uid = t.post_uid
@@ -130,10 +135,6 @@ func (r *NuboTradeRepository) UpdateTradePost(param models.TradeModifyParam) err
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("trade post not found")
 		}
-		return err
-	}
-	categoryUid, err := postCategoryTx(tx, param.BoardUid, param.CategoryUid, param.PostUid)
-	if err != nil {
 		return err
 	}
 	postQuery := fmt.Sprintf(`UPDATE %s%s SET category_uid = ?, title = ?, content = ?, modified = ?, status = ?

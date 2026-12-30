@@ -154,18 +154,18 @@ func (r *NuboHomeRepository) FindLatestPostsByUserUidCatUid(param models.HomePos
 	if param.BoardUid > 0 {
 		whereBoard += fmt.Sprintf(" AND board_uid = %d", param.BoardUid)
 	}
-	option := param.Option.String()
-	table := models.TABLE_USER
+	uids := []uint{r.board.GetUidByTable(models.TABLE_USER, param.Keyword)}
 	if param.Option == models.SEARCH_CATEGORY {
-		table = models.TABLE_BOARD_CAT
+		if uids = r.board.FindCategoryUids(param.BoardUid, param.Keyword); len(uids) == 0 {
+			return []models.HomePostItem{}, nil
+		}
 	}
-	uid := r.board.GetUidByTable(table, param.Keyword)
 	query := fmt.Sprintf(`SELECT uid, board_uid, user_uid, category_uid, title, content, submitted, modified, hit, status
-												FROM %s%s WHERE uid < ? AND status = ? %s AND %s = ?
+												FROM %s%s WHERE uid < ? AND status = ? %s AND %s IN (%s)
 												ORDER BY uid DESC LIMIT ?`,
-		configs.Env.Prefix, models.TABLE_POST, whereBoard, option)
+		configs.Env.Prefix, models.TABLE_POST, whereBoard, param.Option.String(), uidList(uids))
 
-	rows, err := r.db.Query(query, param.SinceUid, models.CONTENT_NORMAL, uid, param.Bunch)
+	rows, err := r.db.Query(query, param.SinceUid, models.CONTENT_NORMAL, param.Bunch)
 	if err != nil {
 		return nil, err
 	}
