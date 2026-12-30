@@ -197,6 +197,9 @@ func (s *NuboBoardService) Download(boardUid uint, fileUid uint, userUid uint) (
 	}); err != nil {
 		return result, err
 	}
+	if !s.repos.BoardView.IsWriter(models.TABLE_POST, postUid, userUid) {
+		s.repos.BoardView.CountDownload(fileUid)
+	}
 	return result, nil
 }
 
@@ -246,6 +249,9 @@ func (s *NuboBoardService) GetEditorConfig(boardUid uint, userUid uint) models.E
 	if s.repos.PostExtra != nil {
 		// 읽지 못하면 항목 없이 쓴다.
 		result.Fields, _ = s.repos.PostExtra.GetBoardFields(boardUid)
+	}
+	if s.repos.Draft != nil {
+		result.Template, _ = s.repos.Draft.GetTemplate(boardUid)
 	}
 	if s.policy != nil {
 		if policy, err := s.policy.GetPolicy(); err == nil {
@@ -808,22 +814,30 @@ func (s *NuboBoardService) MovePost(param models.BoardMovePostParam) error {
 	if param.TargetBoardUid == param.BoardUid {
 		return nil
 	}
-	sourceConfig := s.repos.Board.GetBoardConfig(param.BoardUid)
-	targetConfig := s.repos.Board.GetBoardConfig(param.TargetBoardUid)
+	if err := s.checkBoardChange(param.UserUid, param.BoardUid, param.TargetBoardUid); err != nil {
+		return err
+	}
+	return s.repos.BoardView.MovePost(param.TargetBoardUid, param.PostUid)
+}
+
+// 글을 다른 게시판으로 옮기거나 복사할 수 있는지 확인한다. 두 게시판을 모두 관리해야 한다.
+func (s *NuboBoardService) checkBoardChange(userUid uint, boardUid uint, targetBoardUid uint) error {
+	sourceConfig := s.repos.Board.GetBoardConfig(boardUid)
+	targetConfig := s.repos.Board.GetBoardConfig(targetBoardUid)
 	if sourceConfig.Type.HasPostDetail() || targetConfig.Type.HasPostDetail() {
 		return fmt.Errorf("trade and deal posts cannot be moved through the generic board endpoint")
 	}
-	isAdmin := s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid)
+	isAdmin := s.repos.Auth.CheckPermissionByUid(userUid, boardUid)
 	if !isAdmin {
 		return fmt.Errorf("unauthorized access")
 	}
-	if !s.repos.BoardView.BoardExists(param.TargetBoardUid) {
+	if !s.repos.BoardView.BoardExists(targetBoardUid) {
 		return fmt.Errorf("target board does not exist")
 	}
-	if !s.repos.Auth.CheckPermissionByUid(param.UserUid, param.TargetBoardUid) {
+	if !s.repos.Auth.CheckPermissionByUid(userUid, targetBoardUid) {
 		return fmt.Errorf("you have no permission to move posts into the target board")
 	}
-	return s.repos.BoardView.MovePost(param.TargetBoardUid, param.PostUid)
+	return nil
 }
 
 // 게시글 수정하기

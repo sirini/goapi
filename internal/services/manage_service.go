@@ -2,9 +2,11 @@ package services
 
 import (
 	"errors"
+	"io/fs"
 	"log"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/sirini/goapi/internal/repositories"
 	"github.com/sirini/goapi/pkg/models"
 	"github.com/sirini/goapi/pkg/utils"
@@ -61,7 +63,7 @@ func (s *NuboManageService) Manage(param models.ManagePostsParam) (models.Manage
 	}
 	param.Reason = reason
 	action := map[string]func(models.ManagePostsParam, uint) (bool, error){
-		models.MANAGE_MOVE: s.move, models.MANAGE_TRASH: s.trash, models.MANAGE_RESTORE: s.restore, models.MANAGE_PURGE: s.purge,
+		models.MANAGE_MOVE: s.move, models.MANAGE_COPY: s.copy, models.MANAGE_TRASH: s.trash, models.MANAGE_RESTORE: s.restore, models.MANAGE_PURGE: s.purge,
 	}[param.Action]
 	if action == nil {
 		return result, ErrManageParam
@@ -93,6 +95,52 @@ func (s *NuboManageService) move(param models.ManagePostsParam, postUid uint) (b
 		TargetBoardUid:       param.TargetBoardUid,
 	})
 	return err == nil, err
+}
+
+// 글과 첨부 파일을 다른 게시판에 복사한다. 파일도 따로 만들어 한쪽을 지워도 다른 쪽이 남는다.
+func (s *NuboManageService) copy(param models.ManagePostsParam, postUid uint) (bool, error) {
+	if err := s.board.checkBoardChange(param.UserUid, param.BoardUid, param.TargetBoardUid); err != nil {
+		return false, err
+	}
+	files, err := s.repos.Manage.FindFiles(postUid)
+	if err != nil {
+		return false, err
+	}
+	copied := make([]models.PostFile, 0, len(files))
+	undo := func() {
+		for _, file := range copied {
+			for _, path := range []string{file.Path, file.Photo.Small, file.Photo.Large} {
+				if path != "" {
+					_ = utils.RemoveUploadFile(path)
+				}
+			}
+		}
+	}
+	for _, file := range files {
+		next := models.PostFile{Uid: file.Uid}
+		if next.Path, err = utils.CopyUploadFile(file.Path, models.UPLOAD_ATTACH, uuid.New().String()[:8]); errors.Is(err, fs.ErrNotExist) {
+			continue // 파일이 이미 사라진 첨부는 복사할 것이 없다.
+		} else if err != nil {
+			undo()
+			return false, err
+		}
+		copied = append(copied, next)
+		if file.Photo.Small == "" {
+			continue
+		}
+		photo, err := utils.CopyPhotoSizes(file.Photo)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			undo()
+			return false, err
+		}
+		copied[len(copied)-1].Photo = photo
+	}
+	uid, err := s.repos.Manage.CopyPost(postUid, param.TargetBoardUid, copied)
+	if err != nil || uid < 1 {
+		undo()
+		return false, err
+	}
+	return true, nil
 }
 
 func (s *NuboManageService) trash(param models.ManagePostsParam, postUid uint) (bool, error) {

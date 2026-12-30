@@ -70,3 +70,12 @@ func TestContentVersionChangesOnlyAfterPublicMutations(t *testing.T) {
 		}
 	}
 }
+
+// 임시 저장은 글을 쓰는 동안 계속 일어난다. 그때마다 다른 사람의 화면 저장본을 비우면 안 된다.
+func TestDraftsDoNotCountAsContentChanges(t *testing.T) {
+	for path, want := range map[string]bool{"/goapi/editor/draft": false, "/goapi/editor/write": true, "/goapi/admin/board/template": true} {
+		if got := changesContent("PUT", path); got != want {
+			t.Errorf("%s = %v, want %v", path, got, want)
+		}
+	}
+}

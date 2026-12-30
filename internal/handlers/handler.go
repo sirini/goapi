@@ -17,6 +17,7 @@ type Handler struct {
 	Chat            ChatHandler
 	Comment         CommentHandler
 	Editor          EditorHandler
+	Draft           DraftHandler
 	Feed            FeedHandler
 	FollowUp        FollowUpHandler
 	Game            GameHandler
@@ -53,6 +54,7 @@ func NewHandler(s *services.Service, db *sql.DB) *Handler {
 		Chat:            NewNuboChatHandler(s),
 		Comment:         NewNuboCommentHandler(s),
 		Editor:          NewNuboEditorHandler(s),
+		Draft:           NewNuboDraftHandler(s),
 		Feed:            NewNuboFeedHandler(s),
 		FollowUp:        NewNuboFollowUpHandler(s),
 		Game:            NewNuboGameHandler(s),

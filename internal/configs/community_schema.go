@@ -440,6 +440,26 @@ var communityTables = []struct {
 	KEY idx_comment_trash_post (post_uid),
 	FOREIGN KEY (comment_uid) REFERENCES {p}comment(uid) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 쓰다 만 글. 회원이 다른 기기에서도 이어 쓴다. data는 웹 편집기가 저장한 JSON이다.
+	{"post_draft", `CREATE TABLE IF NOT EXISTS {p}post_draft (
+	uid INT UNSIGNED NOT NULL auto_increment,
+	user_uid INT UNSIGNED NOT NULL,
+	board_uid INT UNSIGNED NOT NULL,
+	title VARCHAR(600) NOT NULL DEFAULT '',
+	data MEDIUMTEXT NOT NULL,
+	modified BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (uid),
+	KEY idx_post_draft_list (user_uid, modified),
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid),
+	FOREIGN KEY (board_uid) REFERENCES {p}board(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 게시판에서 새 글을 쓸 때 미리 채워 두는 내용
+	{"board_template", `CREATE TABLE IF NOT EXISTS {p}board_template (
+	board_uid INT UNSIGNED NOT NULL,
+	content MEDIUMTEXT NOT NULL,
+	PRIMARY KEY (board_uid),
+	FOREIGN KEY (board_uid) REFERENCES {p}board(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
 	// 회원이 받지 않기로 한 알림 종류
 	{"noti_mute", `CREATE TABLE IF NOT EXISTS {p}noti_mute (
 	user_uid INT UNSIGNED NOT NULL,
@@ -503,6 +523,8 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 		{"user_token", "created", "BIGINT UNSIGNED NOT NULL DEFAULT 0"},
 		// 댓글을 닫아 둔 글이면 1
 		{"post", "comments_closed", "TINYINT UNSIGNED NOT NULL DEFAULT 0"},
+		// 첨부 파일을 내려받은 횟수
+		{"file", "downloads", "INT UNSIGNED NOT NULL DEFAULT 0"},
 		// 분류를 보여 주는 순서. 같으면 번호 순서다.
 		{"board_category", "sort", "INT UNSIGNED NOT NULL DEFAULT 0"},
 		{"deal", "url_key", "CHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''"},

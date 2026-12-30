@@ -12,9 +12,17 @@ const (
 	MANAGE_TRASH   = "trash"
 	MANAGE_RESTORE = "restore"
 	MANAGE_PURGE   = "purge"
+	MANAGE_COPY    = "copy"
 )
 
-// 여러 글을 한꺼번에 옮기거나 지우거나 되살린다.
+// 글에 붙은 파일. 사진이 아니면 Photo가 비어 있다.
+type PostFile struct {
+	Uid   uint
+	Path  string
+	Photo BoardThumbnail
+}
+
+// 여러 글을 한꺼번에 옮기거나 복사하거나 지우거나 되살린다.
 type ManagePostsParam struct {
 	UserUid        uint   `json:"-"`
 	BoardUid       uint   `json:"boardUid"`

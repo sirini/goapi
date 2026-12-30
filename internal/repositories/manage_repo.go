@@ -9,6 +9,8 @@ import (
 
 // 관리자가 지운 글을 정한 날 동안 되살릴 수 있게 둔다.
 type ManageRepository interface {
+	CopyPost(postUid uint, targetBoardUid uint, files []models.PostFile) (uint, error)
+	FindFiles(postUid uint) ([]models.PostFile, error)
 	Trash(postUid uint, userUid uint, reason string) (bool, error)
 	Restore(postUid uint) (bool, error)
 	IsTrashed(postUid uint) bool

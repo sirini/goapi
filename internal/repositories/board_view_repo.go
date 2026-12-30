@@ -3,6 +3,7 @@ package repositories
 import (
 	"database/sql"
 	"fmt"
+	"log"
 	"math"
 	"path/filepath"
 	"slices"
@@ -18,6 +19,7 @@ import (
 type BoardViewRepository interface {
 	AreUsersBlocked(userUid uint, otherUid uint) bool
 	CheckBannedByWriter(postUid uint, viewerUid uint) bool
+	CountDownload(fileUid uint)
 	GetAllBoards() []models.BoardItem
 	GetAttachments(postUid uint) ([]models.BoardAttachment, error)
 	GetAttachedImages(postUid uint) ([]models.BoardAttachedImage, error)
@@ -179,7 +181,7 @@ func (r *NuboBoardViewRepository) GetAllBoards() []models.BoardItem {
 // 게시글에 첨부된 파일 목록들 가져오기
 func (r *NuboBoardViewRepository) GetAttachments(postUid uint) ([]models.BoardAttachment, error) {
 	items := make([]models.BoardAttachment, 0)
-	query := fmt.Sprintf("SELECT uid, name, path FROM %s%s WHERE post_uid = ?", configs.Env.Prefix, models.TABLE_FILE)
+	query := fmt.Sprintf("SELECT uid, name, path, downloads FROM %s%s WHERE post_uid = ?", configs.Env.Prefix, models.TABLE_FILE)
 	rows, err := r.db.Query(query, postUid)
 	if err != nil {
 		return nil, err
@@ -189,7 +191,7 @@ func (r *NuboBoardViewRepository) GetAttachments(postUid uint) ([]models.BoardAt
 	for rows.Next() {
 		var path string
 		item := models.BoardAttachment{}
-		err = rows.Scan(&item.Uid, &item.Name, &path)
+		err = rows.Scan(&item.Uid, &item.Name, &path, &item.Downloads)
 		if err != nil {
 			return nil, err
 		}
@@ -290,6 +292,13 @@ func (r *NuboBoardViewRepository) GetDownloadInfo(fileUid uint) models.BoardView
 
 	r.db.QueryRow(query, fileUid).Scan(&result.Name, &result.Path)
 	return result
+}
+
+// 첨부파일을 내려받은 횟수 올리기
+func (r *NuboBoardViewRepository) CountDownload(fileUid uint) {
+	if _, err := r.db.Exec(withPrefix("UPDATE {p}file SET downloads = downloads + 1 WHERE uid = ?"), fileUid); err != nil {
+		log.Printf("board: failed to count a download of file %d: %v", fileUid, err)
+	}
 }
 
 // EXIF 정보 가져오기

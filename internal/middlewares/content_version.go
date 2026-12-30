@@ -14,7 +14,7 @@ var privateMutations = []string{
 	"/home/page-visit", "/board/hit", "/home/noti/", "/board/scrap", "/chat/", "/push/",
 	"/auth/refresh", "/auth/android/refresh", "/auth/signin", "/auth/logout", "/auth/checkemail", "/auth/checkname",
 	"/auth/user/consent", "/auth/user/contact", "/auth/user/session", "/auth/newsletter",
-	"/editor/upload/images", "/editor/link/preview", "/editor/ai/assist",
+	"/editor/upload/images", "/editor/draft", "/editor/link/preview", "/editor/ai/assist",
 }
 
 func changesContent(method string, path string) bool {

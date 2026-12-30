@@ -61,6 +61,10 @@ func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 		board.Get("/fields", h.PostExtra.BoardFieldsLoadHandler)
 		board.Put("/fields", h.PostExtra.BoardFieldsSaveHandler)
 	}
+	if h.Draft != nil {
+		board.Get("/template", h.Draft.TemplateLoadHandler)
+		board.Put("/template", h.Draft.TemplateSaveHandler)
+	}
 	board.Get("/candidates", h.Admin.GetAdminCandidatesHandler)
 
 	dashboard.Get("/usage", h.Admin.DashboardUploadUsageHandler)

@@ -420,6 +420,8 @@ func (ba BoardAction) String() string {
 type BoardAttachment struct {
 	Pair
 	Size uint `json:"size"`
+	// 글쓴이가 아닌 회원이 내려받은 횟수
+	Downloads uint `json:"downloads"`
 }
 
 // 게시판 첨부 이미지 구조체 정의
@@ -587,6 +589,8 @@ type EditorConfigResult struct {
 	AffiliateMinLevel int `json:"affiliateMinLevel"`
 	// 이 게시판에서 글을 쓸 때 더 받는 항목
 	Fields []BoardField `json:"fields,omitempty"`
+	// 새 글을 쓸 때 미리 채워 두는 내용
+	Template string `json:"template,omitempty"`
 }
 
 // EXIF 저장할 때 필요한 파라미터 정의
