@@ -37,15 +37,15 @@ func (h *NuboModerationHandler) ReportContentHandler(c fiber.Ctx) error {
 	case err == nil:
 		return utils.Ok(c, nil)
 	case errors.Is(err, repositories.ErrDuplicatedReport):
-		return utils.Err(c, err.Error(), models.CODE_DUPLICATED_VALUE)
+		return utils.Fail(c, err, models.CODE_DUPLICATED_VALUE)
 	case errors.Is(err, services.ErrReportNotAllowed):
-		return utils.Err(c, err.Error(), models.CODE_NO_PERMISSION)
+		return utils.Fail(c, err, models.CODE_NO_PERMISSION)
 	case errors.Is(err, services.ErrReportLimit):
-		return utils.Err(c, err.Error(), models.CODE_RATE_LIMITED)
+		return utils.Fail(c, err, models.CODE_RATE_LIMITED)
 	case errors.Is(err, services.ErrReportReason):
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	default:
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 }
 
@@ -53,7 +53,7 @@ func (h *NuboModerationHandler) ReportContentHandler(c fiber.Ctx) error {
 func (h *NuboModerationHandler) MyRestrictionHandler(c fiber.Ctx) error {
 	result, err := h.service.Moderation.GetMyRestrictions(uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -66,7 +66,7 @@ func (h *NuboModerationHandler) UserModerationHandler(c fiber.Ctx) error {
 	}
 	result, err := h.service.Moderation.GetUserModeration(uint(userUid))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -79,7 +79,7 @@ func (h *NuboModerationHandler) CreateSanctionHandler(c fiber.Ctx) error {
 	}
 	param.AdminUid = uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
 	if err := h.service.Moderation.CreateSanctions(param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	return utils.Ok(c, nil)
 }
@@ -92,7 +92,7 @@ func (h *NuboModerationHandler) RevokeSanctionHandler(c fiber.Ctx) error {
 	}
 	adminUid := uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
 	if err := h.service.Moderation.RevokeSanction(param.SanctionUid, adminUid); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }

@@ -29,7 +29,7 @@ func (h *NuboManageHandler) ManagePostsHandler(c fiber.Ctx) error {
 	param.UserUid = uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
 	result, err := h.service.Manage.Manage(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -42,7 +42,7 @@ func (h *NuboManageHandler) TrashListHandler(c fiber.Ctx) error {
 	}
 	list, err := h.service.Manage.GetTrash(uint(boardUid), uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))), uint(page))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, list)
 }

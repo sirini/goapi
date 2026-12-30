@@ -31,7 +31,7 @@ func (h *NuboScrapHandler) ScrapListHandler(c fiber.Ctx) error {
 	}
 	list, err := h.service.Scrap.GetList(uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))), folder, uint(page))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, list)
 }
@@ -43,7 +43,7 @@ func (h *NuboScrapHandler) ScrapSaveHandler(c fiber.Ctx) error {
 	}
 	param.UserUid = uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
 	if err := h.service.Scrap.Save(param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -57,7 +57,7 @@ func (h *NuboScrapHandler) ScrapFolderSaveHandler(c fiber.Ctx) error {
 	param.UserUid = uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
 	folders, err := h.service.Scrap.SaveFolder(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, folders)
 }
@@ -68,7 +68,7 @@ func (h *NuboScrapHandler) ScrapFolderRemoveHandler(c fiber.Ctx) error {
 		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
 	}
 	if err := h.service.Scrap.RemoveFolder(uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))), uint(uid)); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }

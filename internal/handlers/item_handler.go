@@ -46,11 +46,11 @@ func itemResult(c fiber.Ctx, result any, err error) error {
 		return utils.Ok(c, result)
 	case errors.Is(err, repositories.ErrItemNotFound), errors.Is(err, repositories.ErrItemReviewNotFound),
 		errors.Is(err, services.ErrItemReviewInvalid), errors.Is(err, services.ErrItemReviewLimit):
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	case errors.Is(err, services.ErrItemRequestLimit):
-		return utils.Err(c, err.Error(), models.CODE_RATE_LIMITED)
+		return utils.Fail(c, err, models.CODE_RATE_LIMITED)
 	default:
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 }
 

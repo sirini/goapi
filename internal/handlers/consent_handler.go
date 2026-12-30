@@ -34,14 +34,14 @@ func NewNuboConsentHandler(service *services.Service) *NuboConsentHandler {
 func consentError(c fiber.Ctx, err error) error {
 	switch {
 	case errors.Is(err, services.ErrMailNotConfigured):
-		return utils.Err(c, err.Error(), models.CODE_MAIL_NOT_CONFIGURED)
+		return utils.Fail(c, err, models.CODE_MAIL_NOT_CONFIGURED)
 	case errors.Is(err, services.ErrContactLimited):
-		return utils.Err(c, err.Error(), models.CODE_RATE_LIMITED)
+		return utils.Fail(c, err, models.CODE_RATE_LIMITED)
 	case errors.Is(err, services.ErrNewsletterToken), errors.Is(err, services.ErrContactCode):
-		return utils.Err(c, err.Error(), models.CODE_INVALID_TOKEN)
+		return utils.Fail(c, err, models.CODE_INVALID_TOKEN)
 	case errors.Is(err, services.ErrConsentInvalid), errors.Is(err, services.ErrContactInvalid),
 		errors.Is(err, services.ErrContactUndeliverable), errors.Is(err, services.ErrNewsletterDisabled), errors.Is(err, services.ErrLegalSchedule):
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	default:
 		log.Printf("consent: %v", err)
 		return utils.Err(c, "the request could not be completed", models.CODE_FAILED_OPERATION)

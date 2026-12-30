@@ -63,7 +63,7 @@ func (h *NuboNotiHandler) LoadNotiListHandler(c fiber.Ctx) error {
 func (h *NuboNotiHandler) NotiSettingLoadHandler(c fiber.Ctx) error {
 	setting, err := h.service.Noti.GetSetting(uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, setting)
 }
@@ -74,7 +74,7 @@ func (h *NuboNotiHandler) NotiSettingSaveHandler(c fiber.Ctx) error {
 		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
 	}
 	if err := h.service.Noti.SaveSetting(uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))), setting); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }

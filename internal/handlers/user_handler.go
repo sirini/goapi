@@ -27,7 +27,7 @@ func (h *NuboUserHandler) LoadUnannouncedAchievementsHandler(c fiber.Ctx) error 
 	userUid := uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
 	badges, err := h.service.User.GetUnannouncedAchievements(userUid)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, badges)
 }
@@ -36,10 +36,10 @@ func (h *NuboUserHandler) AcknowledgeAchievementsHandler(c fiber.Ctx) error {
 	userUid := uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
 	param := models.BadgeAcknowledgeParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	if err := h.service.User.AcknowledgeAchievements(userUid, param.Keys); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	return utils.Ok(c, nil)
 }
@@ -60,7 +60,7 @@ func (h *NuboUserHandler) changeBlockStatus(c fiber.Ctx, blocked bool) error {
 	actionUserUid := uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
 	param := models.UserTargetParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	var err error
 	if blocked {
@@ -69,7 +69,7 @@ func (h *NuboUserHandler) changeBlockStatus(c fiber.Ctx, blocked bool) error {
 		err = h.service.User.UnblockUser(actionUserUid, param.TargetUserUid)
 	}
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -78,10 +78,10 @@ func (h *NuboUserHandler) DeleteAccountHandler(c fiber.Ctx) error {
 	userUid := uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
 	param := models.UserDeleteAccountParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	if err := h.service.User.DeleteAccount(userUid, param.Confirmation); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -95,7 +95,7 @@ func NewNuboUserHandler(service *services.Service) *NuboUserHandler {
 func (h *NuboUserHandler) ChangePasswordHandler(c fiber.Ctx) error {
 	param := models.UserChangePasswordParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	userCode := param.Code
@@ -115,7 +115,7 @@ func (h *NuboUserHandler) CheckReportedUserHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	targetUserUid, err := strconv.ParseUint(c.Query("targetUserUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	result := h.service.User.CheckReportStatus(uint(actionUserUid), uint(targetUserUid))
@@ -126,7 +126,7 @@ func (h *NuboUserHandler) CheckReportedUserHandler(c fiber.Ctx) error {
 func (h *NuboUserHandler) LoadUserInfoHandler(c fiber.Ctx) error {
 	targetUserUid, err := strconv.ParseUint(c.Query("targetUserUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	userInfo, err := h.service.User.GetUserInfo(uint(targetUserUid))
@@ -141,7 +141,7 @@ func (h *NuboUserHandler) LoadUserPermissionHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	targetUserUid, err := strconv.ParseUint(c.Query("targetUserUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	result := h.service.User.GetUserPermission(uint(actionUserUid), uint(targetUserUid))
@@ -153,11 +153,11 @@ func (h *NuboUserHandler) ManageUserPermissionHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	param := models.UserPermissionManageParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	if err := h.service.User.ChangeUserPermission(uint(actionUserUid), param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -167,7 +167,7 @@ func (h *NuboUserHandler) ReportUserHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	param := models.UserReportParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	param.ActionUserUid = uint(actionUserUid)

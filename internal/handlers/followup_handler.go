@@ -29,11 +29,11 @@ func followUpResult(c fiber.Ctx, result any, err error) error {
 	case err == nil:
 		return utils.Ok(c, result)
 	case errors.Is(err, services.ErrReminderTime):
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	case errors.Is(err, services.ErrReminderLimit), errors.Is(err, services.ErrSpotlightDaily):
-		return utils.Err(c, err.Error(), models.CODE_RATE_LIMITED)
+		return utils.Fail(c, err, models.CODE_RATE_LIMITED)
 	default:
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 }
 

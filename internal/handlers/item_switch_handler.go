@@ -37,7 +37,7 @@ func (h *NuboItemHandler) ItemSettingSaveHandler(c fiber.Ctx) error {
 		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
 	}
 	if err := h.service.Item.SetEnabled(param.Enabled); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, models.ItemSetting{Enabled: h.service.Item.Enabled()})
 }

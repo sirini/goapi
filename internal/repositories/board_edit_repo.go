@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -234,6 +235,19 @@ func (r *NuboBoardEditRepository) InsertImagePaths(boardUid uint, userUid uint, 
 	return err
 }
 
+// 글에 넣을 분류를 정한다. 고른 분류가 이 게시판의 것이 아니면 글이 지금 가진 분류, 그것도 아니면 첫 분류를 쓴다.
+// 다른 게시판의 분류가 저장되거나, 이미 지운 분류를 고른 글이 올라가지 않는 일을 막는다. 새 글이면 postUid는 0이다.
+func postCategoryTx(tx *sql.Tx, boardUid uint, wanted uint, postUid uint) (uint, error) {
+	var uid uint
+	err := tx.QueryRow(withPrefix(`SELECT uid FROM {p}board_category WHERE board_uid = ?
+		ORDER BY uid = ? DESC, uid = (SELECT category_uid FROM {p}post WHERE uid = ?) DESC, uid LIMIT 1`),
+		boardUid, wanted, postUid).Scan(&uid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("this board has no category")
+	}
+	return uid, err
+}
+
 // 새 게시글 작성하기
 func (r *NuboBoardEditRepository) InsertPost(param models.EditorWriteParam, point models.UpdatePointParam) (uint, error) {
 	tx, err := r.db.Begin()
@@ -242,6 +256,10 @@ func (r *NuboBoardEditRepository) InsertPost(param models.EditorWriteParam, poin
 	}
 	defer tx.Rollback()
 	if err := applyPointChangeTx(tx, point); err != nil {
+		return models.FAILED, err
+	}
+	categoryUid, err := postCategoryTx(tx, param.BoardUid, param.CategoryUid, 0)
+	if err != nil {
 		return models.FAILED, err
 	}
 
@@ -254,7 +272,7 @@ func (r *NuboBoardEditRepository) InsertPost(param models.EditorWriteParam, poin
 		query,
 		param.BoardUid,
 		param.UserUid,
-		param.CategoryUid,
+		categoryUid,
 		param.Title,
 		param.Content,
 		time.Now().UnixMilli(),
@@ -350,13 +368,17 @@ func (r *NuboBoardEditRepository) UpdatePost(param models.EditorModifyParam) err
 		return err
 	}
 	defer tx.Rollback()
+	categoryUid, err := postCategoryTx(tx, param.BoardUid, param.CategoryUid, param.PostUid)
+	if err != nil {
+		return err
+	}
 	query := fmt.Sprintf(`UPDATE %s%s SET category_uid = ?, title = ?, content = ?, modified = ?, status = ? 
 												WHERE uid = ? LIMIT 1`, configs.Env.Prefix, models.TABLE_POST)
 
 	status := utils.GetContentStatus(param.IsNotice, param.IsSecret)
 	_, err = tx.Exec(
 		query,
-		param.CategoryUid,
+		categoryUid,
 		param.Title,
 		param.Content,
 		time.Now().UnixMilli(),

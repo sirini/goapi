@@ -77,10 +77,14 @@ func (r *NuboTradeRepository) InsertTradePost(param models.TradeWriteParam, poin
 	if err := applyPointChangeTx(tx, point); err != nil {
 		return models.FAILED, err
 	}
+	categoryUid, err := postCategoryTx(tx, param.BoardUid, param.CategoryUid, 0)
+	if err != nil {
+		return models.FAILED, err
+	}
 	postQuery := fmt.Sprintf(`INSERT INTO %s%s
 		(board_uid, user_uid, category_uid, title, content, submitted, modified, hit, status)
 		VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)`, configs.Env.Prefix, models.TABLE_POST)
-	postResult, err := tx.Exec(postQuery, param.BoardUid, param.UserUid, param.CategoryUid, param.Title,
+	postResult, err := tx.Exec(postQuery, param.BoardUid, param.UserUid, categoryUid, param.Title,
 		param.Content, time.Now().UnixMilli(), utils.GetContentStatus(param.IsNotice, param.IsSecret))
 	if err != nil {
 		return models.FAILED, err
@@ -128,9 +132,13 @@ func (r *NuboTradeRepository) UpdateTradePost(param models.TradeModifyParam) err
 		}
 		return err
 	}
+	categoryUid, err := postCategoryTx(tx, param.BoardUid, param.CategoryUid, param.PostUid)
+	if err != nil {
+		return err
+	}
 	postQuery := fmt.Sprintf(`UPDATE %s%s SET category_uid = ?, title = ?, content = ?, modified = ?, status = ?
 		WHERE uid = ? AND board_uid = ? LIMIT 1`, configs.Env.Prefix, models.TABLE_POST)
-	if _, err := tx.Exec(postQuery, param.CategoryUid, param.Title, param.Content, time.Now().UnixMilli(),
+	if _, err := tx.Exec(postQuery, categoryUid, param.Title, param.Content, time.Now().UnixMilli(),
 		utils.GetContentStatus(param.IsNotice, param.IsSecret), param.PostUid, param.BoardUid); err != nil {
 		return err
 	}

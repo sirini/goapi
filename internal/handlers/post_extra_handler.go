@@ -28,7 +28,7 @@ func (h *NuboPostExtraHandler) BoardFieldsLoadHandler(c fiber.Ctx) error {
 	}
 	fields, err := h.service.PostExtra.GetBoardFields(uint(boardUid))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, fields)
 }
@@ -40,7 +40,7 @@ func (h *NuboPostExtraHandler) BoardFieldsSaveHandler(c fiber.Ctx) error {
 	}
 	fields, err := h.service.PostExtra.SaveBoardFields(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, fields)
 }
@@ -54,7 +54,7 @@ func (h *NuboPostExtraHandler) PollVoteHandler(c fiber.Ctx) error {
 	param.UserUid = uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
 	poll, boardUid, err := h.service.PostExtra.Vote(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	changedPost(c, h.service, boardUid, param.PostUid)
 	return utils.Ok(c, poll)

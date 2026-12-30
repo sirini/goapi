@@ -35,11 +35,11 @@ func (h *NuboDealHandler) LinkPreviewHandler(c fiber.Ctx) error {
 	case err == nil:
 		return utils.Ok(c, result)
 	case errors.Is(err, services.ErrLinkPreviewLimit):
-		return utils.Err(c, err.Error(), models.CODE_RATE_LIMITED)
+		return utils.Fail(c, err, models.CODE_RATE_LIMITED)
 	case errors.Is(err, utils.ErrUnsafeURL):
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	default:
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 }
 
@@ -51,7 +51,7 @@ func (h *NuboDealHandler) DealStatusHandler(c fiber.Ctx) error {
 	}
 	param.UserUid = uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
 	if err := h.service.Deal.UpdateStatus(param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -68,7 +68,7 @@ func (h *NuboDealHandler) DealDuplicateHandler(c fiber.Ctx) error {
 	case err == nil:
 		return utils.Ok(c, result)
 	case errors.Is(err, services.ErrLinkPreviewLimit):
-		return utils.Err(c, err.Error(), models.CODE_RATE_LIMITED)
+		return utils.Fail(c, err, models.CODE_RATE_LIMITED)
 	default:
 		return utils.Err(c, "shared links could not be checked", models.CODE_FAILED_OPERATION)
 	}
@@ -83,7 +83,7 @@ func (h *NuboDealHandler) DealReportHandler(c fiber.Ctx) error {
 	param.UserUid = uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
 	result, err := h.service.Deal.ReportEnded(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }

@@ -65,7 +65,7 @@ type AdminHandler interface {
 func (h *NuboAdminHandler) SignupInviteListHandler(c fiber.Ctx) error {
 	items, err := h.service.Auth.ListSignupInvites(100)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, items)
 }
@@ -73,12 +73,12 @@ func (h *NuboAdminHandler) SignupInviteListHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) SignupInviteCreateHandler(c fiber.Ctx) error {
 	param := models.SignupInviteCreateParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	createdBy := uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
 	result, err := h.service.Auth.CreateSignupInvite(param, createdBy)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -89,7 +89,7 @@ func (h *NuboAdminHandler) SignupInviteRevokeHandler(c fiber.Ctx) error {
 		return utils.Err(c, "invalid invitation id", models.CODE_INVALID_PARAMETER)
 	}
 	if err := h.service.Auth.RevokeSignupInvite(uint(uid)); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -106,7 +106,7 @@ func (h *NuboAdminHandler) MailDeliveryListHandler(c fiber.Ctx) error {
 		Limit: uint(limit),
 	})
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -115,7 +115,7 @@ func (h *NuboAdminHandler) MailCampaignListHandler(c fiber.Ctx) error {
 	limit, _ := strconv.ParseUint(c.Query("limit", "20"), 10, 32)
 	result, err := h.service.Admin.GetMailCampaigns(uint(limit))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -127,7 +127,7 @@ func (h *NuboAdminHandler) MailCampaignLoadHandler(c fiber.Ctx) error {
 	}
 	result, err := h.service.Admin.GetMailCampaign(uint(uid))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -135,11 +135,11 @@ func (h *NuboAdminHandler) MailCampaignLoadHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) MailCampaignPreviewHandler(c fiber.Ctx) error {
 	param := models.MailCampaignPreviewParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	result, err := h.service.Admin.PreviewMailCampaign(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	return utils.Ok(c, result)
 }
@@ -147,11 +147,11 @@ func (h *NuboAdminHandler) MailCampaignPreviewHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) MailCampaignSaveHandler(c fiber.Ctx) error {
 	param := models.MailCampaignSaveParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	result, err := h.service.Admin.SaveMailCampaign(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -159,10 +159,10 @@ func (h *NuboAdminHandler) MailCampaignSaveHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) MailCampaignTestHandler(c fiber.Ctx) error {
 	uid, err := mailCampaignUid(c)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	if err := h.service.Admin.SendMailCampaignTest(uid); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -170,11 +170,11 @@ func (h *NuboAdminHandler) MailCampaignTestHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) MailCampaignPrepareHandler(c fiber.Ctx) error {
 	uid, err := mailCampaignUid(c)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	result, err := h.service.Admin.PrepareMailCampaign(uid)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -182,11 +182,11 @@ func (h *NuboAdminHandler) MailCampaignPrepareHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) MailCampaignSendHandler(c fiber.Ctx) error {
 	uid, err := mailCampaignUid(c)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	result, err := h.service.Admin.SendMailCampaign(uid)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -202,7 +202,7 @@ func mailCampaignUid(c fiber.Ctx) (uint, error) {
 func (h *NuboAdminHandler) SkinSettingsLoadHandler(c fiber.Ctx) error {
 	setting, err := h.service.Admin.GetSkinSettings()
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	// 받은 맵은 여러 요청이 함께 쓰므로 고치지 않고 복사한다.
 	setting = maps.Clone(setting)
@@ -218,10 +218,10 @@ func (h *NuboAdminHandler) SkinSettingsLoadHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) SkinSettingModifyHandler(c fiber.Ctx) error {
 	param := models.AdminSkinSettingParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	if err := h.service.Admin.SetSkinSetting(param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	return utils.Ok(c, nil)
 }
@@ -229,10 +229,10 @@ func (h *NuboAdminHandler) SkinSettingModifyHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) ReportResolveHandler(c fiber.Ctx) error {
 	param := models.AdminReportResolveParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	if err := h.service.Admin.ResolveReport(param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -278,16 +278,16 @@ func (h *NuboAdminHandler) BoardGeneralLoadHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) ChangeGroupAdminHandler(c fiber.Ctx) error {
 	groupUid, err := strconv.ParseUint(c.FormValue("groupUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	newAdminUid, err := strconv.ParseUint(c.FormValue("targetUserUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	err = h.service.Admin.ChangeGroupAdmin(uint(groupUid), uint(newAdminUid))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -296,12 +296,12 @@ func (h *NuboAdminHandler) ChangeGroupAdminHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) ChangeGroupIdHandler(c fiber.Ctx) error {
 	param := models.AdminGroupChangeParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	err := h.service.Admin.ChangeGroupId(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -310,12 +310,12 @@ func (h *NuboAdminHandler) ChangeGroupIdHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) CreateBoardHandler(c fiber.Ctx) error {
 	param := models.AdminBoardCreateParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	boardUid, err := h.service.Admin.CreateNewBoard(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	return utils.Ok(c, boardUid)
 }
@@ -324,11 +324,11 @@ func (h *NuboAdminHandler) CreateBoardHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) CreateGroupHandler(c fiber.Ctx) error {
 	param := models.AdminGroupCreateParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	result, err := h.service.Admin.CreateNewGroup(param.NewGroupId)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	return utils.Ok(c, result)
 }
@@ -337,14 +337,14 @@ func (h *NuboAdminHandler) CreateGroupHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) CreateUserHandler(c fiber.Ctx) error {
 	param := models.AdminUserCreateParam{}
 	if err := c.Bind().Form(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	param.Name = utils.Escape(param.Name)
 	param.Signature = utils.Escape(param.Signature)
 
 	newUserUid, err := h.service.Admin.CreateNewUser(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, newUserUid)
 }
@@ -360,7 +360,7 @@ func (h *NuboAdminHandler) DashboardUploadUsageHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) DashboardItemLoadHandler(c fiber.Ctx) error {
 	bunch, err := strconv.ParseUint(c.Query("limit"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	items := h.service.Admin.GetDashboardItems(uint(bunch))
@@ -371,7 +371,7 @@ func (h *NuboAdminHandler) DashboardItemLoadHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) DashboardStatisticLoadHandler(c fiber.Ctx) error {
 	bunch, err := strconv.ParseUint(c.Query("limit"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	statistics := h.service.Admin.GetDashboardStatistics(uint(bunch))
@@ -382,7 +382,7 @@ func (h *NuboAdminHandler) DashboardStatisticLoadHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) GetAdminCandidatesHandler(c fiber.Ctx) error {
 	name, err := url.QueryUnescape(c.FormValue("name"))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	name = utils.Escape(name)
 	if len(name) < 2 {
@@ -390,12 +390,12 @@ func (h *NuboAdminHandler) GetAdminCandidatesHandler(c fiber.Ctx) error {
 	}
 	bunch, err := strconv.ParseUint(c.FormValue("limit"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	candidates, err := h.service.Admin.GetBoardAdminCandidates(name, uint(bunch))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, candidates)
 }
@@ -406,7 +406,7 @@ func (h *NuboAdminHandler) GroupGeneralLoadHandler(c fiber.Ctx) error {
 	config := h.service.Admin.GetGroupConfig(groupId)
 	boards, err := h.service.Admin.GetBoardList(config.Uid)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	return utils.Ok(c, models.AdminGroupListResult{
@@ -425,19 +425,19 @@ func (h *NuboAdminHandler) GroupListLoadHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) LatestCommentSearchHandler(c fiber.Ctx) error {
 	page, err := strconv.ParseUint(c.Query("page"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	limit, err := strconv.ParseUint(c.Query("limit"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	option, err := strconv.ParseUint(c.Query("option"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	keyword, err := url.QueryUnescape(c.Query("keyword"))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	keyword = utils.Escape(keyword)
 
@@ -455,19 +455,19 @@ func (h *NuboAdminHandler) LatestCommentSearchHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) LatestPostSearchHandler(c fiber.Ctx) error {
 	option, err := strconv.ParseUint(c.Query("option"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	page, err := strconv.ParseUint(c.Query("page"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	limit, err := strconv.ParseUint(c.Query("limit"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	keyword, err := url.QueryUnescape(c.FormValue("keyword"))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	keyword = utils.Escape(keyword)
 
@@ -485,10 +485,10 @@ func (h *NuboAdminHandler) LatestPostSearchHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) ModifyBoardHandler(c fiber.Ctx) error {
 	param := models.AdminBoardModifyParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	if err := h.service.Admin.ModifyExistBoard(param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -497,12 +497,12 @@ func (h *NuboAdminHandler) ModifyBoardHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) RemoveBoardHandler(c fiber.Ctx) error {
 	boardUid, err := strconv.ParseUint(c.Query("boardUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	err = h.service.Admin.RemoveBoard(uint(boardUid))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -513,7 +513,7 @@ func (h *NuboAdminHandler) RemoveCommentHandler(c fiber.Ctx) error {
 	for _, target := range targets {
 		commentUid, err := strconv.ParseUint(target, 10, 32)
 		if err != nil {
-			return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+			return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 		}
 		h.service.Admin.RemoveComment(uint(commentUid))
 	}
@@ -526,10 +526,10 @@ func (h *NuboAdminHandler) RemovePostHandler(c fiber.Ctx) error {
 	for _, target := range targets {
 		postUid, err := strconv.ParseUint(target, 10, 32)
 		if err != nil {
-			return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+			return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 		}
 		if err := h.service.Manage.TrashPost(uint(postUid), uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))); err != nil {
-			return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+			return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 		}
 	}
 	return utils.Ok(c, nil)
@@ -539,11 +539,11 @@ func (h *NuboAdminHandler) RemovePostHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) RemoveGroupHandler(c fiber.Ctx) error {
 	groupUid, err := strconv.ParseUint(c.Query("groupUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	if err := h.service.Admin.RemoveGroup(uint(groupUid)); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -552,11 +552,11 @@ func (h *NuboAdminHandler) RemoveGroupHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) RemoveUserHandler(c fiber.Ctx) error {
 	userUid, err := strconv.ParseUint(c.Query("userUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	if err := h.service.Admin.RemoveUser(uint(userUid)); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -565,7 +565,7 @@ func (h *NuboAdminHandler) RemoveUserHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) ReportListSearchHandler(c fiber.Ctx) error {
 	param := models.AdminReportSearchParam{}
 	if err := c.Bind().Query(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	if param.Page < 1 {
 		param.Page = 1
@@ -583,7 +583,7 @@ func (h *NuboAdminHandler) ShowSimilarBoardIdHandler(c fiber.Ctx) error {
 	boardId := c.FormValue("id")
 	bunch, err := strconv.ParseUint(c.FormValue("limit"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	list := h.service.Admin.GetExistBoardIds(boardId, uint(bunch))
@@ -595,7 +595,7 @@ func (h *NuboAdminHandler) ShowSimilarGroupIdHandler(c fiber.Ctx) error {
 	groupId := c.FormValue("id")
 	bunch, err := strconv.ParseUint(c.FormValue("limit"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	list := h.service.Admin.GetExistGroupIds(groupId, uint(bunch))
@@ -606,7 +606,7 @@ func (h *NuboAdminHandler) ShowSimilarGroupIdHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) UserInfoLoadHandler(c fiber.Ctx) error {
 	userUid, err := strconv.ParseUint(c.Query("userUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	info := h.service.Admin.GetUserInfo(uint(userUid))
@@ -616,7 +616,7 @@ func (h *NuboAdminHandler) UserInfoLoadHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) BadgeDefinitionListHandler(c fiber.Ctx) error {
 	definitions, err := h.service.Admin.GetBadgeDefinitions()
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, definitions)
 }
@@ -624,11 +624,11 @@ func (h *NuboAdminHandler) BadgeDefinitionListHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) BadgeDefinitionCreateHandler(c fiber.Ctx) error {
 	param := models.AdminBadgeDefinitionParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	definition, err := h.service.Admin.CreateBadgeDefinition(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	return utils.Ok(c, definition)
 }
@@ -636,11 +636,11 @@ func (h *NuboAdminHandler) BadgeDefinitionCreateHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) BadgeDefinitionModifyHandler(c fiber.Ctx) error {
 	param := models.AdminBadgeDefinitionParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	definition, err := h.service.Admin.ModifyBadgeDefinition(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	return utils.Ok(c, definition)
 }
@@ -648,11 +648,11 @@ func (h *NuboAdminHandler) BadgeDefinitionModifyHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) UserBadgeListHandler(c fiber.Ctx) error {
 	userUid, err := strconv.ParseUint(c.Query("userUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	badges, err := h.service.Admin.GetUserBadges(uint(userUid))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	return utils.Ok(c, badges)
 }
@@ -660,12 +660,12 @@ func (h *NuboAdminHandler) UserBadgeListHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) BadgeGrantHandler(c fiber.Ctx) error {
 	param := models.AdminBadgeGrantParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	actionUserUid := uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
 	granted, err := h.service.Admin.GrantBadge(param, actionUserUid)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	return utils.Ok(c, granted)
 }
@@ -674,13 +674,13 @@ func (h *NuboAdminHandler) BadgeGrantHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) UserInfoModifyHandler(c fiber.Ctx) error {
 	param := models.AdminUserModifyParam{}
 	if err := c.Bind().Form(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	param.Name = utils.Escape(param.Name)
 	param.Signature = utils.Escape(param.Signature)
 
 	if err := h.service.Admin.ModifyUserAccount(param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -689,7 +689,7 @@ func (h *NuboAdminHandler) UserInfoModifyHandler(c fiber.Ctx) error {
 func (h *NuboAdminHandler) UserListLoadHandler(c fiber.Ctx) error {
 	param := models.AdminUserParam{}
 	if err := c.Bind().Query(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	if param.Page < 1 {
 		param.Page = 1

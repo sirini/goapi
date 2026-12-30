@@ -70,17 +70,17 @@ func (h *NuboBoardHandler) BoardListHandler(c fiber.Ctx) error {
 	id := c.Query("id")
 	option, err := strconv.ParseUint(c.Query("option"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	keyword, err := url.QueryUnescape(c.Query("keyword"))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	keyword = utils.Escape(keyword)
 
 	page, err := strconv.ParseUint(c.Query("page"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	parameter := models.BoardListParam{}
@@ -97,18 +97,18 @@ func (h *NuboBoardHandler) BoardListHandler(c fiber.Ctx) error {
 	parameter.Page = uint(page)
 	if config.Type == models.BOARD_TRADE {
 		if parameter.Trade, err = utils.CheckTradeFilter(c); err != nil {
-			return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+			return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 		}
 		result, err := h.service.Trade.GetList(parameter)
 		if err != nil {
-			return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+			return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 		}
 		return utils.Ok(c, result)
 	}
 
 	result, err := h.service.Board.GetListItem(parameter)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -156,7 +156,7 @@ func (h *NuboBoardHandler) MyStudioHandler(c fiber.Ctx) error {
 		Sort:     sort,
 	})
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -165,7 +165,7 @@ func (h *NuboBoardHandler) MyStudioHandler(c fiber.Ctx) error {
 func (h *NuboBoardHandler) BoardRecentTagListHandler(c fiber.Ctx) error {
 	boardUid, err := strconv.ParseUint(c.FormValue("boardUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	limit, err := strconv.ParseUint(c.FormValue("limit"), 10, 32)
 	if err != nil {
@@ -174,7 +174,7 @@ func (h *NuboBoardHandler) BoardRecentTagListHandler(c fiber.Ctx) error {
 
 	result, err := h.service.Board.GetRecentTags(uint(boardUid), viewerUid(c, h.service), uint(limit))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -196,14 +196,14 @@ func (h *NuboBoardHandler) BoardViewHandler(c fiber.Ctx) error {
 	if h.service.Board.GetBoardConfig(boardUid).Type == models.BOARD_TRADE {
 		result, err := h.service.Trade.GetView(param)
 		if err != nil {
-			return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+			return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 		}
 		return utils.Ok(c, result)
 	}
 
 	result, err := h.service.Board.GetViewItem(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -222,7 +222,7 @@ func (h *NuboBoardHandler) BoardHitHandler(c fiber.Ctx) error {
 		return utils.Err(c, "Invalid board id, cannot find a board", models.CODE_INVALID_PARAMETER)
 	}
 	if err := h.service.Board.RecordView(boardUid, param.PostUid, viewerUid(c, h.service)); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -232,7 +232,7 @@ func (h *NuboBoardHandler) DownloadHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	boardUid, err := strconv.ParseUint(c.Query("boardUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	fileUid, err := strconv.ParseUint(c.Query("fileUid"), 10, 32)
 	if err != nil {
@@ -240,7 +240,7 @@ func (h *NuboBoardHandler) DownloadHandler(c fiber.Ctx) error {
 	}
 	result, err := h.service.Board.Download(uint(boardUid), uint(fileUid), uint(actionUserUid))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 
 	// 일회용 토큰 발급 (5분 동안 접근 가능)
@@ -271,7 +271,7 @@ func (h *NuboBoardHandler) OriginalImageHandler(c fiber.Ctx) error {
 	}
 	result, err := h.service.Board.GetOriginalImage(uint(boardUid), uint(fileUid), uint(actionUserUid))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 
 	token := uuid.New().String()
@@ -287,11 +287,11 @@ func (h *NuboBoardHandler) OriginalImageHandler(c fiber.Ctx) error {
 func (h *NuboBoardHandler) LatestUserContentHandler(c fiber.Ctx) error {
 	uid, err := strconv.ParseUint(c.FormValue("targetUserUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	limit, err := strconv.ParseUint(c.FormValue("limit"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	result := h.service.Board.GetLatestUserContents(uint(uid), viewerUid(c, h.service), uint(limit))
@@ -303,11 +303,11 @@ func (h *NuboBoardHandler) LikePostHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	param := models.BoardViewLikeParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	param.UserUid = uint(actionUserUid)
 	if err := h.service.Board.LikeThisPost(param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	changedPost(c, h.service, param.BoardUid, param.PostUid)
 	return utils.Ok(c, nil)
@@ -318,14 +318,14 @@ func (h *NuboBoardHandler) SetReactionHandler(c fiber.Ctx) error {
 	// reaction 필드의 누락과 명시적 null을 구분한다. 누락은 거부하고 null만 취소한다.
 	fields := make(map[string]json.RawMessage)
 	if err := json.Unmarshal(c.Body(), &fields); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	if _, present := fields["reaction"]; !present {
 		return utils.Err(c, "reaction field is required", models.CODE_INVALID_PARAMETER)
 	}
 	body := models.BoardReactionBody{}
 	if err := c.Bind().Body(&body); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	if body.BoardUid == 0 || body.PostUid == 0 {
 		return utils.Err(c, "boardUid and postUid are required", models.CODE_INVALID_PARAMETER)
@@ -340,7 +340,7 @@ func (h *NuboBoardHandler) SetReactionHandler(c fiber.Ctx) error {
 		Reaction: reaction, ReactionIsNull: body.Reaction == nil,
 	})
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	changedPost(c, h.service, body.BoardUid, body.PostUid)
 	return utils.Ok(c, state)
@@ -351,12 +351,12 @@ func (h *NuboBoardHandler) ListForMoveHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	boardUid, err := strconv.ParseUint(c.FormValue("boardUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	boards, err := h.service.Board.GetBoardList(uint(boardUid), uint(actionUserUid))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, boards)
 }
@@ -366,7 +366,7 @@ func (h *NuboBoardHandler) MovePostHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	boardUid, err := strconv.ParseUint(c.FormValue("boardUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	targetBoardUid, err := strconv.ParseUint(c.FormValue("targetBoardUid"), 10, 32)
 	if err != nil {
@@ -385,7 +385,7 @@ func (h *NuboBoardHandler) MovePostHandler(c fiber.Ctx) error {
 		},
 		TargetBoardUid: uint(targetBoardUid),
 	}); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -399,7 +399,7 @@ func (h *NuboBoardHandler) RemovePostHandler(c fiber.Ctx) error {
 	}
 
 	if err := h.service.Board.RemovePost(uint(param.BoardUid), uint(param.PostUid), uint(actionUserUid)); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }

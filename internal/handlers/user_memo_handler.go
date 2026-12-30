@@ -40,7 +40,7 @@ func (h *NuboUserMemoHandler) SaveMemoHandler(c fiber.Ctx) error {
 	case err == nil:
 		return utils.Ok(c, memo)
 	case errors.Is(err, services.ErrMemoInvalid), errors.Is(err, repositories.ErrMemoTarget), errors.Is(err, repositories.ErrMemoLimit):
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	default:
 		return utils.Err(c, "member memo could not be saved", models.CODE_FAILED_OPERATION)
 	}

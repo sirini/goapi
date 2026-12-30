@@ -33,13 +33,13 @@ func NewNuboCommentHandler(service *services.Service) *NuboCommentHandler {
 func (h *NuboCommentHandler) CommentListHandler(c fiber.Ctx) error {
 	param := models.CommentListParam{}
 	if err := c.Bind().Query(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	param.UserUid = viewerUid(c, h.service)
 	result, err := h.service.Comment.List(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -48,14 +48,14 @@ func (h *NuboCommentHandler) CommentListHandler(c fiber.Ctx) error {
 func (h *NuboCommentHandler) LikeCommentHandler(c fiber.Ctx) error {
 	param := models.CommentLikeParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	param.UserUid = uint(actionUserUid)
 
 	if err := h.service.Comment.Like(param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	changedComment(c, h.service, param.BoardUid, param.CommentUid)
 	return utils.Ok(c, nil)
@@ -66,14 +66,14 @@ func (h *NuboCommentHandler) SetReactionHandler(c fiber.Ctx) error {
 	// reaction 필드의 누락과 명시적 null을 구분한다. 누락은 거부하고 null만 취소한다.
 	fields := make(map[string]json.RawMessage)
 	if err := json.Unmarshal(c.Body(), &fields); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	if _, present := fields["reaction"]; !present {
 		return utils.Err(c, "reaction field is required", models.CODE_INVALID_PARAMETER)
 	}
 	body := models.CommentReactionBody{}
 	if err := c.Bind().Body(&body); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	if body.BoardUid == 0 || body.CommentUid == 0 {
 		return utils.Err(c, "boardUid and commentUid are required", models.CODE_INVALID_PARAMETER)
@@ -88,7 +88,7 @@ func (h *NuboCommentHandler) SetReactionHandler(c fiber.Ctx) error {
 		Reaction: reaction, ReactionIsNull: body.Reaction == nil,
 	})
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	changedComment(c, h.service, body.BoardUid, body.CommentUid)
 	return utils.Ok(c, state)
@@ -98,7 +98,7 @@ func (h *NuboCommentHandler) SetReactionHandler(c fiber.Ctx) error {
 func (h *NuboCommentHandler) ModifyCommentHandler(c fiber.Ctx) error {
 	param := models.CommentModifyParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
@@ -110,7 +110,7 @@ func (h *NuboCommentHandler) ModifyCommentHandler(c fiber.Ctx) error {
 	}
 
 	if err := h.service.Comment.Modify(param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	changedPost(c, h.service, param.BoardUid, param.PostUid)
 	return utils.Ok(c, nil)
@@ -121,11 +121,11 @@ func (h *NuboCommentHandler) RemoveCommentHandler(c fiber.Ctx) error {
 	param := models.CommentRemoveParam{}
 	boardUid, err := strconv.ParseUint(c.Query("boardUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	removeTargetUid, err := strconv.ParseUint(c.Query("removeTargetUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
@@ -134,7 +134,7 @@ func (h *NuboCommentHandler) RemoveCommentHandler(c fiber.Ctx) error {
 	param.RemoveTargetUid = uint(removeTargetUid)
 
 	if err := h.service.Comment.Remove(param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	changedComment(c, h.service, param.BoardUid, param.RemoveTargetUid)
 	return utils.Ok(c, nil)
@@ -144,7 +144,7 @@ func (h *NuboCommentHandler) RemoveCommentHandler(c fiber.Ctx) error {
 func (h *NuboCommentHandler) ReplyCommentHandler(c fiber.Ctx) error {
 	param := models.CommentReplyParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
@@ -157,7 +157,7 @@ func (h *NuboCommentHandler) ReplyCommentHandler(c fiber.Ctx) error {
 
 	insertId, err := h.service.Comment.Reply(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	changedPost(c, h.service, param.BoardUid, param.PostUid)
 	return utils.Ok(c, insertId)
@@ -167,7 +167,7 @@ func (h *NuboCommentHandler) ReplyCommentHandler(c fiber.Ctx) error {
 func (h *NuboCommentHandler) WriteCommentHandler(c fiber.Ctx) error {
 	param := models.CommentWriteParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
@@ -180,7 +180,7 @@ func (h *NuboCommentHandler) WriteCommentHandler(c fiber.Ctx) error {
 
 	insertId, err := h.service.Comment.Write(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	changedPost(c, h.service, param.BoardUid, param.PostUid)
 	return utils.Ok(c, insertId)

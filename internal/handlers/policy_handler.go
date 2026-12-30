@@ -23,7 +23,7 @@ func NewNuboPolicyHandler(service *services.Service) *NuboPolicyHandler {
 func (h *NuboPolicyHandler) LoadPolicyHandler(c fiber.Ctx) error {
 	policy, err := h.service.Policy.GetPolicy()
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, policy)
 }
@@ -31,11 +31,11 @@ func (h *NuboPolicyHandler) LoadPolicyHandler(c fiber.Ctx) error {
 func (h *NuboPolicyHandler) UpdatePolicyHandler(c fiber.Ctx) error {
 	var param models.CommunityPolicyParam
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	policy, err := h.service.Policy.UpdatePolicy(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	return utils.Ok(c, policy)
 }

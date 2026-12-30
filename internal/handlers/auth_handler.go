@@ -50,7 +50,7 @@ func NewNuboAuthHandler(service *services.Service) *NuboAuthHandler {
 func (h *NuboAuthHandler) CheckEmailHandler(c fiber.Ctx) error {
 	param := models.CheckEmailParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	id := param.Email
@@ -66,7 +66,7 @@ func (h *NuboAuthHandler) CheckEmailHandler(c fiber.Ctx) error {
 func (h *NuboAuthHandler) CheckNameHandler(c fiber.Ctx) error {
 	param := models.CheckNameParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	name := param.Name
@@ -113,7 +113,7 @@ func (h *NuboAuthHandler) SessionListHandler(c fiber.Ctx) error {
 	token := c.Get(models.AUTH_KEY)
 	items, err := h.service.Auth.GetSessions(uint(utils.ExtractUserUid(token)), utils.ExtractSession(token))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, items)
 }
@@ -132,7 +132,7 @@ func (h *NuboAuthHandler) SessionRemoveHandler(c fiber.Ctx) error {
 func (h *NuboAuthHandler) RequestResetPasswordHandler(c fiber.Ctx) error {
 	param := models.ResetPasswordParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	if len(param.Email) < 6 || !utils.IsValidEmail(param.Email) {
@@ -140,7 +140,7 @@ func (h *NuboAuthHandler) RequestResetPasswordHandler(c fiber.Ctx) error {
 	}
 	if err := h.service.Auth.ResetPassword(param); err != nil {
 		if errors.Is(err, services.ErrMailNotConfigured) {
-			return utils.Err(c, err.Error(), models.CODE_MAIL_NOT_CONFIGURED)
+			return utils.Fail(c, err, models.CODE_MAIL_NOT_CONFIGURED)
 		}
 		// Keep the public response indistinguishable from an unknown email address.
 		return utils.Ok(c, true)
@@ -162,7 +162,7 @@ func (h *NuboAuthHandler) RefreshAccessTokenHandler(c fiber.Ctx) error {
 
 	newAuthToken, err := h.service.Auth.RotateTokensInCookie(c, uint(actionUserUid), refreshToken)
 	if err != nil {
-		return utils.Err(c, "Failed to save tokens: "+err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Err(c, "Failed to save tokens: "+utils.PublicError(err), models.CODE_FAILED_OPERATION)
 	}
 
 	return utils.Ok(c, newAuthToken)
@@ -182,7 +182,7 @@ func (h *NuboAuthHandler) MobileRefreshAccessTokenHandler(c fiber.Ctx) error {
 
 	tokens, err := h.service.Auth.RotateTokens(uint(userUid), param.Refresh)
 	if err != nil {
-		return utils.Err(c, "Failed to rotate tokens: "+err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Err(c, "Failed to rotate tokens: "+utils.PublicError(err), models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, tokens)
 }
@@ -252,7 +252,7 @@ func (h *NuboAuthHandler) SigninHandler(c fiber.Ctx) error {
 func (h *NuboAuthHandler) SignupHandler(c fiber.Ctx) error {
 	param := models.SignupParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	if !utils.IsValidEmail(param.ID) {
 		return utils.Err(c, "invalid id, not an email address", models.CODE_INVALID_PARAMETER)
@@ -263,18 +263,18 @@ func (h *NuboAuthHandler) SignupHandler(c fiber.Ctx) error {
 	result, err := h.service.Auth.Signup(param)
 	if err != nil {
 		if errors.Is(err, services.ErrMailNotConfigured) {
-			return utils.Err(c, err.Error(), models.CODE_MAIL_NOT_CONFIGURED)
+			return utils.Fail(c, err, models.CODE_MAIL_NOT_CONFIGURED)
 		}
 		if errors.Is(err, services.ErrMailRateLimited) {
-			return utils.Err(c, err.Error(), models.CODE_RATE_LIMITED)
+			return utils.Fail(c, err, models.CODE_RATE_LIMITED)
 		}
 		if errors.Is(err, services.ErrSignupDisabled) {
-			return utils.Err(c, err.Error(), models.CODE_SIGNUP_DISABLED)
+			return utils.Fail(c, err, models.CODE_SIGNUP_DISABLED)
 		}
 		if errors.Is(err, services.ErrInvalidInvite) {
-			return utils.Err(c, err.Error(), models.CODE_INVALID_INVITE)
+			return utils.Fail(c, err, models.CODE_INVALID_INVITE)
 		}
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -283,7 +283,7 @@ func (h *NuboAuthHandler) SignupHandler(c fiber.Ctx) error {
 func (h *NuboAuthHandler) VerifyCodeHandler(c fiber.Ctx) error {
 	param := models.VerifyParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	if !utils.IsValidEmail(param.ID) {
 		return utils.Err(c, "invalid id, not an email address", models.CODE_INVALID_PARAMETER)
@@ -299,7 +299,7 @@ func (h *NuboAuthHandler) VerifyCodeHandler(c fiber.Ctx) error {
 	}
 	result, err := h.service.Auth.VerifyEmail(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_SIGNUP_DISABLED)
+		return utils.Fail(c, err, models.CODE_SIGNUP_DISABLED)
 	}
 	return utils.Ok(c, result)
 }
@@ -392,7 +392,7 @@ func (h *NuboAuthHandler) UpdateMyLocaleHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	param := models.UpdateUserLocaleParam{}
 	if err := c.Bind().Body(&param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	normalized, ok := utils.NormalizeLocale(param.Locale)
 	if !ok {

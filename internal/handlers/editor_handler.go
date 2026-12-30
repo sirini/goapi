@@ -48,15 +48,15 @@ func (h *NuboEditorHandler) LoadInsertImageHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	boardUid, err := strconv.ParseUint(c.FormValue("boardUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	lastUid, err := strconv.ParseUint(c.FormValue("lastUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	bunch, err := strconv.ParseUint(c.FormValue("bunch"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	parameter := models.EditorInsertImageParam{
@@ -67,7 +67,7 @@ func (h *NuboEditorHandler) LoadInsertImageHandler(c fiber.Ctx) error {
 	}
 	result, err := h.service.Board.GetInsertedImages(parameter)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -77,16 +77,16 @@ func (h *NuboEditorHandler) LoadPostHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	boardUid, err := strconv.ParseUint(c.FormValue("boardUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	postUid, err := strconv.ParseUint(c.FormValue("postUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	result, err := h.service.Board.LoadPost(uint(boardUid), uint(postUid), uint(actionUserUid))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -96,11 +96,11 @@ func (h *NuboEditorHandler) LoadThumbnailImageHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	fileUid, err := strconv.ParseUint(c.FormValue("fileUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	thumb, err := h.service.Board.GetThumbnailImage(uint(fileUid), uint(actionUserUid))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, thumb)
 }
@@ -109,11 +109,11 @@ func (h *NuboEditorHandler) LoadThumbnailImageHandler(c fiber.Ctx) error {
 func (h *NuboEditorHandler) ModifyPostHandler(c fiber.Ctx) error {
 	postUid, err := strconv.ParseUint(c.FormValue("postUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	parameter, err := utils.CheckWriteParams(c)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 
 	err = h.service.Board.ModifyPost(models.EditorModifyParam{
@@ -121,7 +121,7 @@ func (h *NuboEditorHandler) ModifyPostHandler(c fiber.Ctx) error {
 		PostUid:          uint(postUid),
 	})
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	changedPost(c, h.service, parameter.BoardUid, uint(postUid))
 	return utils.Ok(c, nil)
@@ -132,7 +132,7 @@ func (h *NuboEditorHandler) RemoveInsertImageHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	imageUid, err := strconv.ParseUint(c.FormValue("imageUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	h.service.Board.RemoveInsertedImage(uint(imageUid), uint(actionUserUid))
@@ -144,15 +144,15 @@ func (h *NuboEditorHandler) RemoveAttachedFileHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	boardUid, err := strconv.ParseUint(c.FormValue("boardUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	postUid, err := strconv.ParseUint(c.FormValue("postUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	fileUid, err := strconv.ParseUint(c.FormValue("fileUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	if err := h.service.Board.RemoveAttachedFile(models.EditorRemoveAttachedParam{
@@ -161,7 +161,7 @@ func (h *NuboEditorHandler) RemoveAttachedFileHandler(c fiber.Ctx) error {
 		FileUid:  uint(fileUid),
 		UserUid:  uint(actionUserUid),
 	}); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -170,11 +170,11 @@ func (h *NuboEditorHandler) RemoveAttachedFileHandler(c fiber.Ctx) error {
 func (h *NuboEditorHandler) SuggestionTitleHandler(c fiber.Ctx) error {
 	input, err := url.QueryUnescape(c.FormValue("title"))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	bunch, err := strconv.ParseUint(c.FormValue("limit"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	titles := h.service.Board.GetSuggestionTitles(input, viewerUid(c, h.service), uint(bunch))
@@ -185,11 +185,11 @@ func (h *NuboEditorHandler) SuggestionTitleHandler(c fiber.Ctx) error {
 func (h *NuboEditorHandler) SuggestionHashtagHandler(c fiber.Ctx) error {
 	input, err := url.QueryUnescape(c.FormValue("tag"))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	bunch, err := strconv.ParseUint(c.FormValue("limit"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	suggestions := h.service.Board.GetSuggestionTags(input, uint(bunch))
@@ -201,12 +201,12 @@ func (h *NuboEditorHandler) UploadInsertImageHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	boardUid, err := strconv.ParseUint(c.FormValue("boardUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	fileSizeLimit, _ := strconv.ParseInt(configs.Env.FileSizeLimit, 10, 32)
 	form, err := c.MultipartForm()
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	images := form.File["images[]"]
 	if len(images) < 1 {
@@ -223,7 +223,7 @@ func (h *NuboEditorHandler) UploadInsertImageHandler(c fiber.Ctx) error {
 
 	uploadedImages, err := h.service.Board.UploadInsertImage(uint(boardUid), uint(actionUserUid), images)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, uploadedImages)
 }
@@ -232,12 +232,12 @@ func (h *NuboEditorHandler) UploadInsertImageHandler(c fiber.Ctx) error {
 func (h *NuboEditorHandler) WritePostHandler(c fiber.Ctx) error {
 	parameter, err := utils.CheckWriteParams(c)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 
 	postUid, err := h.service.Board.WritePost(parameter)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	changedPost(c, h.service, parameter.BoardUid, postUid)
 	return utils.Ok(c, postUid)

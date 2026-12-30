@@ -50,7 +50,7 @@ func (h *NuboTradeHandler) TradeListHandler(c fiber.Ctx) error {
 	}
 	filter, err := utils.CheckTradeFilter(c)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	boardUid := h.service.Board.GetBoardUid(c.Query("id"))
 	config := h.service.Board.GetBoardConfig(boardUid)
@@ -59,7 +59,7 @@ func (h *NuboTradeHandler) TradeListHandler(c fiber.Ctx) error {
 		Keyword: utils.Escape(keyword), Page: uint(page), Limit: config.RowCount, Trade: filter,
 	})
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -77,7 +77,7 @@ func (h *NuboTradeHandler) TradeViewHandler(c fiber.Ctx) error {
 	}
 	result, err := h.service.Trade.GetView(param)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -94,7 +94,7 @@ func (h *NuboTradeHandler) TradeLoadPostHandler(c fiber.Ctx) error {
 	}
 	result, err := h.service.Trade.LoadPost(uint(boardUid), uint(postUid), uint(actionUserUid))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -102,15 +102,15 @@ func (h *NuboTradeHandler) TradeLoadPostHandler(c fiber.Ctx) error {
 func (h *NuboTradeHandler) TradeWriteHandler(c fiber.Ctx) error {
 	post, err := utils.CheckWriteParams(c)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	trade, err := utils.CheckTradeParams(c)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	result, err := h.service.Trade.WriteTradePost(models.TradeWriteParam{EditorWriteParam: post, TradeCommonItem: trade})
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -122,18 +122,18 @@ func (h *NuboTradeHandler) TradeModifyHandler(c fiber.Ctx) error {
 	}
 	post, err := utils.CheckWriteParams(c)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	trade, err := utils.CheckTradeParams(c)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	err = h.service.Trade.ModifyTradePost(models.TradeModifyParam{
 		EditorModifyParam: models.EditorModifyParam{EditorWriteParam: post, PostUid: uint(postUid)},
 		TradeCommonItem:   trade,
 	})
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -156,7 +156,7 @@ func (h *NuboTradeHandler) UpdateStatusHandler(c fiber.Ctx) error {
 		BoardUid: uint(boardUid), PostUid: uint(postUid), UserUid: uint(actionUserUid), Status: models.TradeStatus(status),
 	})
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)
 }
@@ -166,11 +166,11 @@ func tradeResult(c fiber.Ctx, result any, err error) error {
 	case err == nil:
 		return utils.Ok(c, result)
 	case errors.Is(err, repositories.ErrTradeContractExists), errors.Is(err, repositories.ErrTradeReviewExists):
-		return utils.Err(c, err.Error(), models.CODE_DUPLICATED_VALUE)
+		return utils.Fail(c, err, models.CODE_DUPLICATED_VALUE)
 	case errors.Is(err, services.ErrTradeNotAllowed):
-		return utils.Err(c, err.Error(), models.CODE_NO_PERMISSION)
+		return utils.Fail(c, err, models.CODE_NO_PERMISSION)
 	default:
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 }
 

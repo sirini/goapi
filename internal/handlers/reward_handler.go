@@ -35,7 +35,7 @@ func (h *NuboRewardHandler) MyPointSummaryHandler(c fiber.Ctx) error {
 	}
 	summary, err := h.service.Reward.GetUserPointSummary(uint(actionUserUid), limit)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, summary)
 }
@@ -49,9 +49,9 @@ func (h *NuboRewardHandler) MarkCommentHelpfulHandler(c fiber.Ctx) error {
 	result, err := h.service.Reward.MarkCommentHelpful(uint(actionUserUid), param.CommentUid)
 	if err != nil {
 		if errors.Is(err, services.ErrSelfHelpful) || errors.Is(err, services.ErrCommentMissing) {
-			return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+			return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 		}
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }
@@ -88,7 +88,7 @@ func (h *NuboRewardHandler) SaveKeywordsHandler(c fiber.Ctx) error {
 	}
 	keywords, err := h.service.Reward.SaveKeywords(uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))), param.Keywords)
 	if errors.Is(err, services.ErrKeywordInvalid) {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	if err != nil {
 		return utils.Err(c, "interest keywords could not be saved", models.CODE_FAILED_OPERATION)

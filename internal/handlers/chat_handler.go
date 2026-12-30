@@ -38,7 +38,7 @@ func (h *NuboChatHandler) LoadChatListHandler(c fiber.Ctx) error {
 
 	chatItems, err := h.service.Chat.GetChattingList(uint(actionUserUid), uint(limit))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, chatItems)
 }
@@ -48,7 +48,7 @@ func (h *NuboChatHandler) LoadChatHistoryHandler(c fiber.Ctx) error {
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	targetUserUid, err := strconv.ParseUint(c.FormValue("targetUserUid"), 10, 32)
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	limit, err := strconv.ParseUint(c.FormValue("limit"), 10, 32)
@@ -58,7 +58,7 @@ func (h *NuboChatHandler) LoadChatHistoryHandler(c fiber.Ctx) error {
 
 	chatHistories, err := h.service.Chat.GetChattingHistory(uint(actionUserUid), uint(targetUserUid), uint(limit))
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, chatHistories)
 }
@@ -85,12 +85,12 @@ func (h *NuboChatHandler) SaveChatHandler(c fiber.Ctx) error {
 	insertId, err := h.service.Chat.SaveChatMessage(uint(actionUserUid), payload)
 	switch {
 	case errors.Is(err, services.ErrChatFlood), errors.Is(err, services.ErrNewMemberChat):
-		return utils.Err(c, err.Error(), models.CODE_RATE_LIMITED)
+		return utils.Fail(c, err, models.CODE_RATE_LIMITED)
 	case errors.Is(err, services.ErrChatBlocked):
 		// 차단 사실을 상대에게 알리지 않도록 일반적인 실패로만 답한다.
 		return utils.Err(c, "Failed to send a message", models.CODE_FAILED_OPERATION)
 	case err != nil:
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, insertId)
 }
@@ -108,10 +108,10 @@ func (h *NuboChatHandler) ReadChatHandler(c fiber.Ctx) error {
 
 	result, err := h.service.Chat.MarkChatRead(actionUserUid, payload.TargetUserUid, payload.ThroughUid)
 	if errors.Is(err, services.ErrChatBlocked) {
-		return utils.Err(c, err.Error(), models.CODE_NO_PERMISSION)
+		return utils.Fail(c, err, models.CODE_NO_PERMISSION)
 	}
 	if err != nil {
-		return utils.Err(c, err.Error(), models.CODE_FAILED_OPERATION)
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)
 }

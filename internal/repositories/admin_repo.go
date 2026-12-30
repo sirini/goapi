@@ -34,7 +34,6 @@ type AdminRepository interface {
 	GetCommentList(param models.AdminLatestParam) []models.AdminLatestComment
 	GetGroupBoardList(table models.Table, bunch uint) []models.Pair
 	GetGroupList() []models.AdminGroupConfig
-	GetLowestCategoryUid(boardUid uint) uint
 	GetMemberList(bunch uint) []models.BoardWriter
 	GetOldCategories(boardUid uint) []models.Pair
 	GetPostList(param models.AdminLatestParam) []models.AdminLatestPost
@@ -71,7 +70,6 @@ type AdminRepository interface {
 	UpdateGroupBoardAdmin(table models.Table, targetUid uint, newAdminUid uint) error
 	UpdateGroupId(groupUid uint, newGroupId string) error
 	UpdateGroupUid(newGroupUid uint, oldGroupUid uint) error
-	UpdatePostCategory(boardUid uint, oldCatUid uint, newCatUid uint) error
 }
 
 func boardRemovalStatements(prefix string) []string {
@@ -99,6 +97,9 @@ func boardRemovalStatements(prefix string) []string {
 		fmt.Sprintf("DELETE FROM %scomment WHERE board_uid = ?", prefix),
 		fmt.Sprintf("DELETE FROM %spost WHERE board_uid = ?", prefix),
 		fmt.Sprintf("DELETE FROM %spoint_history WHERE board_uid = ?", prefix),
+		// 다른 게시판의 글이 이 게시판의 분류로 잘못 저장돼 있으면 제자리로 보낸다.
+		fmt.Sprintf(`UPDATE %spost p SET p.category_uid = (SELECT MIN(c.uid) FROM %sboard_category c WHERE c.board_uid = p.board_uid)
+			WHERE p.category_uid IN (SELECT uid FROM %sboard_category WHERE board_uid = ?)`, prefix, prefix, prefix),
 		fmt.Sprintf("DELETE FROM %sboard_category WHERE board_uid = ?", prefix),
 		fmt.Sprintf("DELETE FROM %sboard WHERE uid = ? LIMIT 1", prefix),
 	}
@@ -576,15 +577,6 @@ func (r *NuboAdminRepository) GetGroupList() []models.AdminGroupConfig {
 	}
 
 	return items
-}
-
-// 가장 낮은 카테고리 고유 번호값 가져오기
-func (r *NuboAdminRepository) GetLowestCategoryUid(boardUid uint) uint {
-	var uid uint
-	query := fmt.Sprintf("SELECT uid FROM %s%s WHERE board_uid = ? ORDER BY uid ASC LIMIT 1",
-		configs.Env.Prefix, models.TABLE_BOARD_CAT)
-	r.db.QueryRow(query, boardUid).Scan(&uid)
-	return uid
 }
 
 // 신고 목록 가져오기
@@ -1184,11 +1176,33 @@ func (r *NuboAdminRepository) RemoveBoardData(boardUid uint) error {
 	return tx.Commit()
 }
 
-// 카테고리 삭제하기
+// 분류를 지운다. 이 분류를 쓰던 글은 먼저 저마다 속한 게시판의 첫 분류로 옮긴다.
 func (r *NuboAdminRepository) RemoveCategory(boardUid uint, catUid uint) error {
-	query := fmt.Sprintf("DELETE FROM %s%s WHERE uid = ? LIMIT 1", configs.Env.Prefix, models.TABLE_BOARD_CAT)
-	_, err := r.db.Exec(query, catUid)
-	return err
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var others int
+	if err := tx.QueryRow(withPrefix("SELECT COUNT(*) FROM {p}board_category WHERE board_uid = ? AND uid <> ?"), boardUid, catUid).Scan(&others); err != nil {
+		return err
+	}
+	if others < 1 {
+		return fmt.Errorf("a board needs at least one category")
+	}
+	// 예전 웹은 분류를 고르지 않은 글을 다른 게시판의 분류로 저장했다. 그런 글도 함께 제자리로 보낸다.
+	if _, err := tx.Exec(withPrefix(`UPDATE {p}post p SET p.category_uid =
+		(SELECT MIN(c.uid) FROM {p}board_category c WHERE c.board_uid = p.board_uid AND c.uid <> ?) WHERE p.category_uid = ?`), catUid, catUid); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(withPrefix("DELETE FROM {p}board_category WHERE uid = ? AND board_uid = ? LIMIT 1"), catUid, boardUid); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	postsChanged(r.db)
+	return nil
 }
 
 // 게시판 삭제 시 관련 게시글 영구적으로 삭제
@@ -1301,13 +1315,5 @@ func (r *NuboAdminRepository) UpdateGroupId(groupUid uint, newGroupId string) er
 func (r *NuboAdminRepository) UpdateGroupUid(newGroupUid uint, oldGroupUid uint) error {
 	query := fmt.Sprintf("UPDATE %s%s SET group_uid = ? WHERE group_uid = ?", configs.Env.Prefix, models.TABLE_BOARD)
 	_, err := r.db.Exec(query, newGroupUid, oldGroupUid)
-	return err
-}
-
-// 카테고리 삭제 후 게시글들의 카테고리 번호를 기본값으로 변경하기
-func (r *NuboAdminRepository) UpdatePostCategory(boardUid uint, oldCatUid uint, newCatUid uint) error {
-	query := fmt.Sprintf("UPDATE %s%s SET category_uid = ? WHERE board_uid = ? AND category_uid = ?",
-		configs.Env.Prefix, models.TABLE_POST)
-	_, err := r.db.Exec(query, newCatUid, boardUid, oldCatUid)
 	return err
 }

@@ -124,7 +124,7 @@ func (r *NuboBoardRepository) GetBoardUidById(id string) uint {
 // 지정된 게시판에서 사용중인 카테고리 목록들 반환
 func (r *NuboBoardRepository) GetBoardCategories(boardUid uint) []models.Pair {
 	items := make([]models.Pair, 0)
-	query := fmt.Sprintf("SELECT uid, name FROM %s%s WHERE board_uid = ?", configs.Env.Prefix, models.TABLE_BOARD_CAT)
+	query := fmt.Sprintf("SELECT uid, name FROM %s%s WHERE board_uid = ? ORDER BY uid", configs.Env.Prefix, models.TABLE_BOARD_CAT)
 
 	rows, err := r.db.Query(query, boardUid)
 	if err != nil {

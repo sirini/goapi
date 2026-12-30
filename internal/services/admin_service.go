@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"net/mail"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -674,25 +675,41 @@ func (s *NuboAdminService) ModifyExistBoard(param models.AdminBoardModifyParam) 
 	if param.Type.HasPostDetail() && (param.SkinKey == "" || param.SkinKey == "nubo-basic-board") {
 		param.SkinKey = param.Type.DefaultSkin()
 	}
-	oldCats := s.repos.Admin.GetOldCategories(boardUid)
+	if err := s.saveBoardCategories(boardUid, param.Categories); err != nil {
+		return err
+	}
+	return s.repos.Admin.ModifyBoard(param)
+}
 
-	// 이전에 쓴 분류명이 없어진 경우 삭제 처리
-	for _, oldCat := range oldCats {
-		if !strings.Contains(param.Categories, oldCat.Name) {
-			if err := s.RemoveBoardCategory(boardUid, oldCat.Uid); err != nil {
+// 쉼표로 적은 목록에 맞춰 분류를 더하고 뺀다. 글을 옮길 곳이 있도록 더하는 일을 먼저 한다.
+func (s *NuboAdminService) saveBoardCategories(boardUid uint, list string) error {
+	wanted := make([]string, 0)
+	for name := range strings.SplitSeq(list, ",") {
+		if name = strings.TrimSpace(name); name != "" && !slices.Contains(wanted, name) {
+			wanted = append(wanted, name)
+		}
+	}
+	// 글마다 분류가 하나 있어야 하므로 목록을 비워 보내면 쓰던 분류를 그대로 둔다.
+	if len(wanted) < 1 {
+		return nil
+	}
+	olds := s.repos.Admin.GetOldCategories(boardUid)
+	named := func(name string) func(models.Pair) bool {
+		return func(old models.Pair) bool { return strings.TrimSpace(old.Name) == name }
+	}
+	for _, name := range wanted {
+		if !slices.ContainsFunc(olds, named(name)) && s.repos.Admin.InsertCategory(boardUid, name) == models.FAILED {
+			return fmt.Errorf("category could not be added")
+		}
+	}
+	for _, old := range olds {
+		if !slices.Contains(wanted, strings.TrimSpace(old.Name)) {
+			if err := s.RemoveBoardCategory(boardUid, old.Uid); err != nil {
 				return err
 			}
 		}
 	}
-
-	// 새로 추가된 분류명이 생겼을 경우 추가 (중복은 무시)
-	newCats := strings.Split(param.Categories, ",")
-	for _, newCat := range newCats {
-		s.AddBoardCategory(boardUid, newCat)
-	}
-
-	err := s.repos.Admin.ModifyBoard(param)
-	return err
+	return nil
 }
 
 func validateBoardModifyTarget(param models.AdminBoardModifyParam, boardUid uint, groupExists bool) error {
@@ -739,12 +756,7 @@ func (s *NuboAdminService) RemoveBoardCategory(boardUid uint, catUid uint) error
 		return fmt.Errorf("category is not belong to this board")
 	}
 
-	err := s.repos.Admin.RemoveCategory(boardUid, catUid)
-	if err != nil {
-		return err
-	}
-	defCatUid := s.repos.Admin.GetLowestCategoryUid(boardUid)
-	return s.repos.Admin.UpdatePostCategory(boardUid, catUid, defCatUid)
+	return s.repos.Admin.RemoveCategory(boardUid, catUid)
 }
 
 // 게시판 삭제하기

@@ -27,7 +27,7 @@ func (h *NuboPushHandler) RegisterDeviceHandler(c fiber.Ctx) error {
 	}
 	userUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	if err := h.service.Push.RegisterDevice(uint(userUid), param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	return utils.Ok(c, nil)
 }
@@ -39,7 +39,7 @@ func (h *NuboPushHandler) UnregisterDeviceHandler(c fiber.Ctx) error {
 	}
 	userUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	if err := h.service.Push.UnregisterDevice(uint(userUid), param); err != nil {
-		return utils.Err(c, err.Error(), models.CODE_INVALID_PARAMETER)
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 	return utils.Ok(c, nil)
 }
