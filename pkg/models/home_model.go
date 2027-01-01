@@ -102,6 +102,14 @@ type SitemapResult struct {
 
 // 옮겨 온 글의 지금 위치
 type ImportedPostResult struct {
-	BoardId string `json:"boardId"`
-	PostUid uint   `json:"postUid"`
+	BoardId     string `json:"boardId"`
+	PostUid     uint   `json:"postUid"`
+	CategoryUid uint   `json:"categoryUid,omitempty"` // 분류의 옛 주소였다
+	Page        string `json:"page,omitempty"`        // 사이트 화면의 옛 주소였다
 }
+
+// imported_post에서 글이 아닌 것을 가리키는 이름. 게시판 이름으로는 쓸 수 없는 글자를 넣었다.
+const (
+	ImportedPage     = "~page"
+	ImportedCategory = "~category"
+)

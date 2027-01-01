@@ -147,11 +147,15 @@ func (h *NuboHomeHandler) LoadSitemapHandler(c fiber.Ctx) error {
 func (h *NuboHomeHandler) ImportedPostHandler(c fiber.Ctx) error {
 	board, slug := c.Query("board"), c.Query("slug")
 	oldId, _ := strconv.ParseUint(c.Query("id", "0"), 10, 32)
-	if len(board) > 40 || len(slug) > 1000 || (board == "" && oldId < 1) {
+	if len(board) > 40 || len(slug) > 1000 || (board == "" && slug == "" && oldId < 1) {
 		return utils.Err(c, "Invalid old address", models.CODE_INVALID_PARAMETER)
 	}
 	result, found := h.service.Home.FindImportedPost(board, uint(oldId), slug)
 	if !found {
+		// 옮겨 온 것이 없는 사이트면 웹이 다시 묻지 않는다.
+		if !h.service.Home.HasImportedPosts() {
+			return utils.Err(c, "Nothing was imported", models.CODE_FAILED_OPERATION)
+		}
 		return utils.Err(c, "Not found", models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, result)

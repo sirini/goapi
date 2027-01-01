@@ -445,26 +445,34 @@ func SaveThumbnailImage(inputPath string) (models.BoardThumbnail, error) {
 	result.Small = fmt.Sprintf("%s/t%s.webp", savePath, randName)
 	result.Large = fmt.Sprintf("%s/f%s.webp", savePath, randName)
 
-	err = defaultImageProcessor.ProcessFile(inputPath, []imageprocessor.Variant{
+	if err := SaveThumbnails(inputPath, result.Small, result.Large); err != nil {
+		return result, err
+	}
+	return result, nil
+}
+
+// SaveThumbnails는 정해 둔 이름으로 작은 사진, 큰 사진, 가운데 사진을 만든다. 실패하면 하나도 남기지 않는다.
+func SaveThumbnails(inputPath, small, large string) error {
+	err := defaultImageProcessor.ProcessFile(inputPath, []imageprocessor.Variant{
 		{
-			Path:    result.Small,
+			Path:    small,
 			Width:   configs.SIZE_THUMBNAIL.Number(),
 			Quality: 90,
 			Format:  imageprocessor.FormatWebP,
 		},
 		{
-			Path:    result.Large,
+			Path:    large,
 			Width:   configs.SIZE_FULL.Number(),
 			Quality: 90,
 			Format:  imageprocessor.FormatWebP,
 		},
-		mediumPhoto(MediumPhotoPath(result.Small)),
+		mediumPhoto(MediumPhotoPath(small)),
 	})
 	if err != nil {
-		_ = os.Remove(result.Small)
-		_ = os.Remove(MediumPhotoPath(result.Small))
-		_ = os.Remove(result.Large)
-		return result, err
+		_ = os.Remove(small)
+		_ = os.Remove(MediumPhotoPath(small))
+		_ = os.Remove(large)
+		return err
 	}
-	return result, nil
+	return nil
 }

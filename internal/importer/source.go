@@ -1,6 +1,6 @@
 // Package importer는 다른 프로그램으로 만든 사이트를 새로 설치한 NUBO로 옮길 때 함께 쓰는 것들이다.
 //
-// 그누보드5(internal/gnuboard)와 라이믹스(internal/rhymix)가 쓴다. 원본의 DB와 파일은 읽기만 한다.
+// 그누보드5(internal/gnuboard), 라이믹스(internal/rhymix), 워드프레스(internal/wordpress)가 쓴다. 원본의 DB와 파일은 읽기만 한다.
 package importer
 
 import (
@@ -141,6 +141,24 @@ func (s *Source) Count(table, where string) int {
 	}
 	_ = s.DB.QueryRow(query).Scan(&count)
 	return count
+}
+
+// Each는 한 줄씩 읽는다. 표가 없으면 아무 일도 하지 않는다.
+func (s *Source) Each(table, query string, scan func(row func(...any) error) error, args ...any) error {
+	if !s.Has(table) {
+		return nil
+	}
+	rows, err := s.DB.Query(query, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if err := scan(rows.Scan); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }
 
 // Fill은 비어 있는 값을 차례로 채운다.

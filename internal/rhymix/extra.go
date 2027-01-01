@@ -262,7 +262,7 @@ func (w *writer) readVotes(srl string, use func(user uint32, item int, second in
 		if user := w.people.Uid(member); user > 0 {
 			seen := make(map[string]bool)
 			for _, item := range strings.Split(items, ",") {
-				if number, ok := phpInt(item); ok && !seen[item] {
+				if number, ok := importer.PHPInt(item); ok && !seen[item] {
 					seen[item] = true
 					use(user, number, parseTime(date))
 				}
@@ -282,52 +282,27 @@ func questionText(q question) string {
 
 // writeTags는 글마다 쉼표로 적어 둔 태그를 옮긴다.
 func (w *writer) writeTags() error {
-	type link struct{ post, board, tag uint32 }
-	uids, used, names, links := make(map[string]uint32), make([]int, 0), make([]string, 0), make([]link, 0)
 	if !w.src.HasColumn("documents", "tags") {
 		return nil
 	}
+	list := importer.NewTags()
 	if err := w.plan.each("documents", "SELECT document_srl, tags FROM "+w.src.Table("documents")+" WHERE tags IS NOT NULL AND tags <> ''", func(row func(...any) error) error {
 		var srl uint32
 		var tags string
 		if err := row(&srl, &tags); err != nil {
 			return err
 		}
-		at, found := w.plan.findDocument(srl)
-		if !found {
-			return nil
-		}
-		d, seen := &w.plan.documents[at], make(map[uint32]bool)
-		for _, tag := range strings.Split(html.UnescapeString(tags), ",") {
-			if tag = utils.CutString(utils.Purify(tag), 30); tag == "" {
-				continue
-			}
-			uid := uids[tag]
-			if uid == 0 {
-				names, used = append(names, tag), append(used, 0)
-				uid = uint32(len(names))
-				uids[tag] = uid
-			}
-			if !seen[uid] {
-				seen[uid] = true
-				used[uid-1]++
-				links = append(links, link{d.uid, w.plan.boards[d.board].uid, uid})
+		if at, found := w.plan.findDocument(srl); found {
+			d := &w.plan.documents[at]
+			for _, tag := range strings.Split(html.UnescapeString(tags), ",") {
+				list.Add(d.uid, w.plan.boards[d.board].uid, tag)
 			}
 		}
 		return nil
 	}); err != nil {
 		return err
 	}
-	now := time.Now().UnixMilli()
-	hashtags, posts := w.Bulk("INSERT", "hashtag", "uid", "name", "used", "timestamp"), w.Bulk("INSERT", "post_hashtag", "board_uid", "post_uid", "hashtag_uid")
-	for i, name := range names {
-		hashtags.Add(i+1, name, used[i], now)
-	}
-	for _, l := range links {
-		posts.Add(l.board, l.post, l.tag)
-	}
-	w.Written.Add(int64(len(names)))
-	return importer.SaveAll(w.DB, hashtags, posts)
+	return w.WriteTags(list)
 }
 
 func (w *writer) writeScraps() error {

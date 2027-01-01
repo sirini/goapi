@@ -22,15 +22,15 @@ func TestParseConfigReadsOnlyTheMasterDatabase(t *testing.T) {
 }
 
 func TestUnserializeReadsSettings(t *testing.T) {
-	values, _ := unserialize(`O:8:"stdClass":4:{s:11:"able_module";s:1:"Y";s:15:"insert_document";s:2:"10";s:13:"download_file";i:-5;s:3:"이";a:1:{i:1;N;}}`).(map[string]any)
-	if number, ok := phpInt(values["insert_document"]); !ok || number != 10 || values["able_module"] != "Y" {
+	values, _ := importer.Unserialize(`O:8:"stdClass":4:{s:11:"able_module";s:1:"Y";s:15:"insert_document";s:2:"10";s:13:"download_file";i:-5;s:3:"이";a:1:{i:1;N;}}`).(map[string]any)
+	if number, ok := importer.PHPInt(values["insert_document"]); !ok || number != 10 || values["able_module"] != "Y" {
 		t.Errorf("%v", values)
 	}
-	if number, _ := phpInt(values["download_file"]); number != -5 {
+	if number, _ := importer.PHPInt(values["download_file"]); number != -5 {
 		t.Errorf("%v", values)
 	}
 	for _, broken := range []string{"", "s:99:\"a\";", "a:1:{", "a:1:{i:0;", "O:-1:\"\":0:{}", "x", "i:", "a:3:{i:1;i:1;}", `s:2:"가`} {
-		if unserialize(broken) != nil {
+		if importer.Unserialize(broken) != nil {
 			t.Errorf("%q was read", broken)
 		}
 	}

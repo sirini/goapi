@@ -30,7 +30,7 @@ var (
 
 // KnownPasswordHash는 예전 사이트의 비밀번호 해시를 MatchPassword가 확인할 수 있는 형식인지 알려 준다.
 func KnownPasswordHash(stored string) bool {
-	for _, pattern := range []*regexp.Regexp{bcryptPattern, argonPattern, pbkdf2Pattern, portablePattern, hexPattern, mysqlPattern} {
+	for _, pattern := range []*regexp.Regexp{bcryptPattern, wordpressPattern, argonPattern, pbkdf2Pattern, portablePattern, hexPattern, mysqlPattern} {
 		if pattern.MatchString(stored) {
 			return true
 		}

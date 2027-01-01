@@ -122,22 +122,8 @@ func look(src *importer.Source, rep *importer.Report, galleries ...string) (impo
 
 func (p *plan) Counts() (posts, comments int) { return p.posts, p.comments }
 
-// each는 한 줄씩 읽는다. 표가 없으면 아무 일도 하지 않는다.
 func (p *plan) each(table, query string, scan func(row func(...any) error) error, args ...any) error {
-	if !p.src.Has(table) {
-		return nil
-	}
-	rows, err := p.src.DB.Query(query, args...)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		if err := scan(rows.Scan); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+	return p.src.Each(table, query, scan, args...)
 }
 
 func (p *plan) loadSite() error {
@@ -163,7 +149,7 @@ func (p *plan) loadSite() error {
 	if p.title == "" {
 		var raw string
 		_ = src.DB.QueryRow("SELECT config FROM " + src.Table("module_config") + " WHERE module = 'module' LIMIT 1").Scan(&raw)
-		config, _ := unserialize(raw).(map[string]any)
+		config, _ := importer.Unserialize(raw).(map[string]any)
 		title, _ := config["siteTitle"].(string)
 		p.title = p.text(title)
 	}
@@ -418,14 +404,14 @@ func (p *plan) loadPoints() error {
 	names := [4]string{"read_document", "insert_document", "insert_comment", "download_file"}
 	var raw string
 	_ = p.src.DB.QueryRow("SELECT config FROM " + p.src.Table("module_config") + " WHERE module = 'point' LIMIT 1").Scan(&raw)
-	global, _ := unserialize(raw).(map[string]any)
+	global, _ := importer.Unserialize(raw).(map[string]any)
 	p.usePoint = global["able_module"] == "Y"
 	if !p.usePoint {
 		return nil
 	}
 	for _, b := range p.boards {
 		for i, name := range names {
-			b.points[i], _ = phpInt(global[name])
+			b.points[i], _ = importer.PHPInt(global[name])
 		}
 	}
 	return p.each("module_part_config", "SELECT module_srl, COALESCE(config, '') FROM "+p.src.Table("module_part_config")+" WHERE module = 'point'", func(row func(...any) error) error {
@@ -434,12 +420,12 @@ func (p *plan) loadPoints() error {
 			return err
 		}
 		at, found := p.places[srl]
-		own, _ := unserialize(raw).(map[string]any)
+		own, _ := importer.Unserialize(raw).(map[string]any)
 		if !found {
 			return nil
 		}
 		for i, name := range names {
-			if number, ok := phpInt(own[name]); ok {
+			if number, ok := importer.PHPInt(own[name]); ok {
 				p.boards[at].points[i] = number
 			}
 		}

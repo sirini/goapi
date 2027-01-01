@@ -29,6 +29,7 @@ import (
 	"github.com/sirini/goapi/internal/routers"
 	"github.com/sirini/goapi/internal/securitylog"
 	"github.com/sirini/goapi/internal/services"
+	"github.com/sirini/goapi/internal/wordpress"
 	"github.com/sirini/goapi/pkg/models"
 )
 
@@ -43,6 +44,10 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "import-rhymix" {
 		importSite(rhymix.Run, os.Args[2:])
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "import-wordpress" {
+		importSite(wordpress.Run, os.Args[2:])
 		return
 	}
 

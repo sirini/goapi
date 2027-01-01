@@ -544,7 +544,10 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 			result.WriterPosts = []models.BoardWriterLatestPost{}
 			return
 		}
-		result.WriterPosts, _ = s.repos.BoardView.GetWriterLatestPost(post.Writer.UserUid, viewer, latestLimit)
+		// 지금 보는 글은 빼고 보여 주므로 하나 더 찾는다.
+		posts, _ := s.repos.BoardView.GetWriterLatestPost(post.Writer.UserUid, viewer, latestLimit+1)
+		posts = slices.DeleteFunc(posts, func(other models.BoardWriterLatestPost) bool { return other.PostUid == post.Uid })
+		result.WriterPosts = posts[:min(len(posts), int(latestLimit))]
 	})
 	metaWg.Go(func() {
 		if config.Anonymous {

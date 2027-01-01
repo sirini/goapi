@@ -25,6 +25,7 @@ const (
 	FileInline  = 2 // 본문 사진. NUBO 편집기처럼 webp로 줄인다.
 	FileLink    = 3 // 본문에서 링크한 파일
 	FileProfile = 4 // 회원 사진
+	FileCover   = 5 // 표지. 첨부 사진처럼 세 가지 크기를 만든다.
 
 	// 본문 사진은 편집기 설정이 이보다 작아도 이 너비까지는 지킨다. 예전 사이트에서 보던 것보다 작아지지 않게 한다.
 	inlineWidth = 1200
@@ -73,13 +74,17 @@ func (j FileJob) Target() string {
 		}
 	case FileProfile:
 		category, ext = models.UPLOAD_PROFILE, ".webp"
+	case FileCover:
+		// 본문에도 같은 사진이 있으면 화면이 이름의 앞 여덟 글자로 알아본다(웹의 app/utils/postMeta.ts).
+		return "/upload/" + string(models.UPLOAD_THUMB) + "/" + j.day() + "/t" + hashName(key)[:8] + ".webp"
 	case FileAttach:
 		// 같은 파일을 여러 글에 첨부했더라도 글을 지울 때 함께 지워지지 않게 따로 둔다.
 		key = fmt.Sprintf("%s|%d", j.Source, j.Post)
 	}
-	day := time.Unix(j.Second, 0).In(Seoul).Format("2006/01/02")
-	return "/upload/" + string(category) + "/" + day + "/" + hashName(key) + ext
+	return "/upload/" + string(category) + "/" + j.day() + "/" + hashName(key) + ext
 }
+
+func (j FileJob) day() string { return time.Unix(j.Second, 0).In(Seoul).Format("2006/01/02") }
 
 // Queue는 파일을 할 일 목록에 더한다.
 func (w *Writer) Queue(list *Bulk, job FileJob) {
@@ -218,6 +223,13 @@ func (w *photoWorker) move(job FileJob) error {
 		// 움직이는 사진은 그대로 두고, 읽지 못하는 사진은 원본을 복사한다.
 		if path.Ext(job.saved) == ".gif" || resize(source, target, width) != nil {
 			err = copyFile(source, target)
+		}
+	case FileCover:
+		if broken := utils.SaveThumbnails(source, target, filepath.Join(filepath.Dir(target), "f"+filepath.Base(target)[1:])); broken != nil {
+			w.report.Warn("표지를 만들지 못했습니다: %s (%v)", job.Source, broken)
+			if _, err := w.db.Exec(w.q("UPDATE {p}post_meta SET cover = '' WHERE cover = ?"), job.saved); err != nil {
+				return err
+			}
 		}
 	default:
 		err = copyFile(source, target)

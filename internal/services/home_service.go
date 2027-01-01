@@ -10,6 +10,7 @@ import (
 
 type HomeService interface {
 	FindImportedPost(board string, oldId uint, slug string) (models.ImportedPostResult, bool)
+	HasImportedPosts() bool
 	AddVisitorLog(userUid uint)
 	GetLatestPosts(param models.HomePostParam) ([]models.BoardHomePostItem, error)
 	SearchLatestPosts(param models.HomePostParam) ([]models.BoardHomePostItem, bool, error)
@@ -247,6 +248,8 @@ func (s *NuboHomeService) GetSidebarLinks() ([]models.HomeSidebarGroupResult, er
 }
 
 // 옮겨 오기 전의 주소로 지금 글 찾기
+func (s *NuboHomeService) HasImportedPosts() bool { return s.repos.Home.HasImportedPosts() }
+
 func (s *NuboHomeService) FindImportedPost(board string, oldId uint, slug string) (models.ImportedPostResult, bool) {
 	slugKey := ""
 	if oldId < 1 && slug != "" {

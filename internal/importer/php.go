@@ -1,4 +1,4 @@
-package rhymix
+package importer
 
 import (
 	"fmt"
@@ -6,9 +6,9 @@ import (
 	"strings"
 )
 
-// unserialize는 라이믹스가 설정을 저장하는 PHP serialize 값을 읽는다. 배열과 객체는 모두 map[string]any가 된다.
+// Unserialize는 라이믹스와 워드프레스가 설정을 저장하는 PHP serialize 값을 읽는다. 배열과 객체는 모두 map[string]any가 된다.
 // 실행하는 것은 없다. 읽을 수 없으면 nil이다.
-func unserialize(text string) any {
+func Unserialize(text string) any {
 	reader := &phpReader{text: text}
 	value, err := reader.value(0)
 	if err != nil {
@@ -115,8 +115,8 @@ func (r *phpReader) value(depth int) (any, error) {
 	return values, r.skip("}")
 }
 
-// phpInt는 숫자로도 글자로도 저장된 설정을 읽는다.
-func phpInt(value any) (int, bool) {
+// PHPInt는 숫자로도 글자로도 저장된 설정을 읽는다.
+func PHPInt(value any) (int, bool) {
 	switch value := value.(type) {
 	case float64:
 		return int(value), true

@@ -29,6 +29,7 @@ type HomeRepository interface {
 	FindLatestPostsByTitleContent(param models.HomePostParam) ([]models.HomePostItem, bool, error)
 	FindLatestPostsByUserUidCatUid(param models.HomePostParam) ([]models.HomePostItem, error)
 	FindImportedPost(board string, oldId uint, slugKey string) (models.ImportedPostResult, bool)
+	HasImportedPosts() bool
 	FindLatestPostsByTag(param models.HomePostParam) ([]models.HomePostItem, error)
 	GetBoardBasicSettings(boardUid uint) models.BoardBasicSettingResult
 	GetBoardIDs() []string
@@ -602,11 +603,18 @@ func (r *NuboHomeRepository) loadWritersBatch(userUids []uint) (map[uint]models.
 	return result, rows.Err()
 }
 
+// HasImportedPosts는 다른 프로그램에서 옮겨 온 사이트인지 알려 준다.
+func (r *NuboHomeRepository) HasImportedPosts() bool {
+	var found bool
+	// 읽지 못했으면 옮겨 온 사이트로 보고 평소처럼 찾는다.
+	return r.db.QueryRow(withPrefix("SELECT EXISTS(SELECT 1 FROM {p}imported_post)")).Scan(&found) != nil || found
+}
+
 // 옮겨 오기 전의 주소로 지금 글을 찾는다. 번호가 없으면 제목으로 된 주소를, 둘 다 없으면 게시판을 찾는다.
-// 라이믹스의 글 번호는 사이트 전체에서 하나뿐이라 게시판 이름 없이 저장했다.
+// 라이믹스와 워드프레스의 글 번호는 사이트 전체에서 하나뿐이라 게시판 이름 없이 저장했다.
 func (r *NuboHomeRepository) FindImportedPost(board string, oldId uint, slugKey string) (models.ImportedPostResult, bool) {
 	result := models.ImportedPostResult{}
-	condition, value := "i.old_id = ?", any(oldId)
+	column, value := "i.old_id", any(oldId)
 	if oldId < 1 {
 		if slugKey == "" {
 			// 라이믹스에서 옮긴 사이트만 해당한다. NUBO에서 쓸 수 없는 글자는 밑줄로 바꾸어 두었다.
@@ -614,11 +622,22 @@ func (r *NuboHomeRepository) FindImportedPost(board string, oldId uint, slugKey 
 				utils.ImportedBoardID(board)).Scan(&result.BoardId)
 			return result, err == nil && board != ""
 		}
-		condition, value = "i.slug_key = ?", slugKey
+		column, value = "i.slug_key", slugKey
 	}
-	query := fmt.Sprintf(`SELECT b.id, p.uid FROM %simported_post i JOIN %s%s p ON p.uid = i.post_uid JOIN %s%s b ON b.uid = p.board_uid
-		WHERE i.board IN (?, '') AND %s AND p.status <> ? LIMIT 1`,
-		configs.Env.Prefix, configs.Env.Prefix, models.TABLE_POST, configs.Env.Prefix, models.TABLE_BOARD, condition)
-	err := r.db.QueryRow(query, board, value, models.CONTENT_REMOVED).Scan(&result.BoardId, &result.PostUid)
+	if board == models.ImportedCategory {
+		err := r.db.QueryRow(withPrefix("SELECT b.id, c.uid FROM {p}imported_post i JOIN {p}board_category c ON c.uid = i.post_uid JOIN {p}board b ON b.uid = c.board_uid WHERE i.board = ? AND "+column+" = ? LIMIT 1"),
+			board, value).Scan(&result.BoardId, &result.CategoryUid)
+		return result, err == nil
+	}
+	if board != models.ImportedPage {
+		err := r.db.QueryRow(withPrefix("SELECT b.id, p.uid FROM {p}imported_post i JOIN {p}post p ON p.uid = i.post_uid JOIN {p}board b ON b.uid = p.board_uid WHERE i.board IN (?, '') AND "+column+" = ? AND p.status <> ? LIMIT 1"),
+			board, value, models.CONTENT_REMOVED).Scan(&result.BoardId, &result.PostUid)
+		if err == nil || oldId > 0 {
+			return result, err == nil
+		}
+	}
+	// 워드프레스는 글과 페이지의 주소 모양이 같다. 하위 페이지(/회사/연혁)는 앞부분이 게시판 이름으로 들어온다.
+	err := r.db.QueryRow(withPrefix("SELECT s.slug FROM {p}imported_post i JOIN {p}site_page s ON s.uid = i.post_uid WHERE i.board = ? AND "+column+" = ? AND s.hidden = 0 LIMIT 1"),
+		models.ImportedPage, value).Scan(&result.Page)
 	return result, err == nil
 }
