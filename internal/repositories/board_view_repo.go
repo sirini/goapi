@@ -797,9 +797,9 @@ func (r *NuboBoardViewRepository) MovePost(targetBoardUid uint, postUid uint) er
 		return err
 	}
 	// 자리를 옮긴 것은 글을 고친 것이 아니므로 수정 시각은 그대로 둔다.
-	query = fmt.Sprintf("UPDATE %s%s SET board_uid = ?, category_uid = ? WHERE uid = ? LIMIT 1",
-		configs.Env.Prefix, models.TABLE_POST)
-	if _, err := tx.Exec(query, targetBoardUid, targetCategoryUid, postUid); err != nil {
+	// 비밀글만 두는 게시판으로 가면 비밀글이 된다.
+	query = withPrefix("UPDATE {p}post SET board_uid = ?, category_uid = ?, status = IF(status = ? AND " + secretBoard + ", ?, status) WHERE uid = ? LIMIT 1")
+	if _, err := tx.Exec(query, targetBoardUid, targetCategoryUid, models.CONTENT_NORMAL, targetBoardUid, models.CONTENT_SECRET, postUid); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

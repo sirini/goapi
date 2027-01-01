@@ -222,6 +222,9 @@ func (s *NuboCommentService) Modify(param models.CommentModifyParam) error {
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("you have no permission to edit this comment")
 	}
+	if err := checkCommentLock(s.repos, param.BoardUid, param.ModifyTargetUid, isAdmin); err != nil {
+		return err
+	}
 	if s.repos.Comment.GetCommentStatus(param.ModifyTargetUid) == models.CONTENT_REMOVED {
 		return fmt.Errorf("comment has been removed")
 	}
@@ -258,6 +261,9 @@ func (s *NuboCommentService) Remove(param models.CommentRemoveParam) error {
 	isAuthor := s.repos.BoardView.IsWriter(models.TABLE_COMMENT, param.RemoveTargetUid, param.UserUid)
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("you have no permission to remove this comment")
+	}
+	if err := checkCommentLock(s.repos, param.BoardUid, param.RemoveTargetUid, isAdmin); err != nil {
+		return err
 	}
 
 	if hasReply := s.repos.Comment.HasReplyComment(param.RemoveTargetUid); hasReply {

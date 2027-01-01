@@ -262,6 +262,9 @@ type BoardConfig struct {
 	Level       BoardActionLevel `json:"level"`
 	Point       BoardActionPoint `json:"point"`
 	SkinKey     string           `json:"skinKey"`
+	Rule        BoardRule        `json:"rule"`
+	Header      string           `json:"header,omitempty"`
+	Footer      string           `json:"footer,omitempty"`
 }
 
 // 게시글 가져오기 시 필요한 파라미터 정의
@@ -279,6 +282,8 @@ type BoardListParam struct {
 	Trade *TradeFilter
 	// 게시판 관리자만 다른 회원의 비밀글까지 제목·본문·태그 검색 대상에 포함한다.
 	SearchAllSecrets bool
+	// 내 글만 보이는 게시판에서 관리자가 아닌 사람에게는 자기 글만 준다.
+	OwnOnly bool
 }
 
 // 목록을 늘어놓는 순서

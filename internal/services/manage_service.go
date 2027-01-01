@@ -63,7 +63,7 @@ func (s *NuboManageService) Manage(param models.ManagePostsParam) (models.Manage
 	}
 	param.Reason = reason
 	action := map[string]func(models.ManagePostsParam, uint) (bool, error){
-		models.MANAGE_MOVE: s.move, models.MANAGE_COPY: s.copy, models.MANAGE_TRASH: s.trash, models.MANAGE_RESTORE: s.restore, models.MANAGE_PURGE: s.purge,
+		models.MANAGE_MOVE: s.move, models.MANAGE_COPY: s.copy, models.MANAGE_TRASH: s.trash, models.MANAGE_RESTORE: s.restore, models.MANAGE_PURGE: s.purge, models.MANAGE_SORT: s.sort,
 	}[param.Action]
 	if action == nil {
 		return result, ErrManageParam
@@ -141,6 +141,11 @@ func (s *NuboManageService) copy(param models.ManagePostsParam, postUid uint) (b
 		return false, err
 	}
 	return true, nil
+}
+
+// 같은 게시판의 다른 분류로 옮긴다.
+func (s *NuboManageService) sort(param models.ManagePostsParam, postUid uint) (bool, error) {
+	return s.repos.Manage.SetCategory(postUid, param.CategoryUid)
 }
 
 func (s *NuboManageService) trash(param models.ManagePostsParam, postUid uint) (bool, error) {

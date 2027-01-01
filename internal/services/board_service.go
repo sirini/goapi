@@ -325,6 +325,7 @@ func (s *NuboBoardService) GetListItem(param models.BoardListParam) (models.Boar
 		return result, fmt.Errorf("level restriction")
 	}
 	param.SearchAllSecrets = isAdmin
+	param.OwnOnly = !isAdmin && s.repos.Board.GetBoardConfig(param.BoardUid).Rule.OwnOnly
 
 	// 거래 필터를 쓰거나 분류·순서를 고르면 조건에 맞는 글만 보여주도록 공지를 섞지 않는다.
 	notices := make([]models.BoardListItem, 0)
@@ -467,6 +468,11 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 	result.Images = make([]models.BoardAttachedImage, 0)
 
 	locked := !canReadSecret(post, param.UserUid, isAdmin)
+	// 내 글만 보이는 게시판에서는 남의 글이 있다는 것도 알리지 않는다.
+	ownOnly := config.Rule.OwnOnly && !isAdmin
+	if ownOnly && post.Status != models.CONTENT_NOTICE && (param.UserUid < 1 || post.Writer.UserUid != param.UserUid) {
+		return models.BoardViewResult{}, ErrOwnPostsOnly
+	}
 	if locked {
 		maskSecretPost(&result.Post)
 	} else {
@@ -519,9 +525,12 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 	result.Tags = make([]models.Pair, 0)
 	var metaWg sync.WaitGroup
 	metaWg.Go(func() {
+		if ownOnly {
+			return
+		}
 		result.PrevPostUid, result.NextPostUid = s.repos.BoardView.GetNeighborPostUids(param.BoardUid, param.PostUid)
 	})
-	if param.Nearby > 0 && (isAdmin || userLv >= config.Level.List) {
+	if param.Nearby > 0 && !ownOnly && (isAdmin || userLv >= config.Level.List) {
 		// 읽지 못하면 비워 둔다. 화면은 글만 보여 준다.
 		metaWg.Go(func() { result.Nearby = s.nearbyPosts(param, isAdmin) })
 	}
@@ -774,6 +783,9 @@ func (s *NuboBoardService) LoadPost(boardUid uint, postUid uint, userUid uint) (
 	if !isAdmin && !isAuthor {
 		return result, fmt.Errorf("you have no permission to edit this post")
 	}
+	if err := checkPostLock(s.repos, boardUid, postUid, isAdmin); err != nil {
+		return result, err
+	}
 
 	files, err := s.repos.BoardView.GetAttachments(postUid)
 	if err != nil {
@@ -857,6 +869,12 @@ func (s *NuboBoardService) ModifyPost(param models.EditorModifyParam) error {
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("only the author can edit this post")
 	}
+	if err := checkPostLock(s.repos, param.BoardUid, param.PostUid, isAdmin); err != nil {
+		return err
+	}
+	if err := applyBoardRule(s.repos, &param.EditorWriteParam, param.PostUid); err != nil {
+		return err
+	}
 	// 지운 글을 고치면 다시 나타나므로 막는다. 휴지통에 든 글은 관리자가 되살린 뒤에 고친다.
 	if s.repos.Comment != nil && s.repos.Comment.GetPostStatus(param.PostUid) == models.CONTENT_REMOVED {
 		return fmt.Errorf("post is not available")
@@ -913,6 +931,9 @@ func (s *NuboBoardService) RemoveAttachedFile(param models.EditorRemoveAttachedP
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("you have no permission to remove this file")
 	}
+	if err := checkPostLock(s.repos, param.BoardUid, param.PostUid, isAdmin); err != nil {
+		return err
+	}
 
 	filePath, err := s.repos.BoardEdit.FindAttachedPathByUid(param.FileUid)
 	if err != nil {
@@ -946,6 +967,9 @@ func (s *NuboBoardService) RemovePost(boardUid uint, postUid uint, userUid uint)
 	isAuthor := s.repos.BoardView.IsWriter(models.TABLE_POST, postUid, userUid)
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("you have no permission to remove this post")
+	}
+	if err := checkPostLock(s.repos, boardUid, postUid, isAdmin); err != nil {
+		return err
 	}
 	// 남의 글을 지운 관리자는 정한 날 안에 되돌릴 수 있다. 글쓴이가 지운 자기 글은 바로 없앤다.
 	if !isAuthor && s.repos.Manage != nil {
@@ -1281,6 +1305,9 @@ func (s *NuboBoardService) WritePost(param models.EditorWriteParam) (uint, error
 	}
 	if needPt < 0 && userPt < utils.Abs(needPt) {
 		return models.FAILED, fmt.Errorf("not enough point")
+	}
+	if err := applyBoardRule(s.repos, &param, 0); err != nil {
+		return models.FAILED, err
 	}
 	if err := checkPostExtras(s.repos, &param); err != nil {
 		return models.FAILED, err

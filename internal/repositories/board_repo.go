@@ -110,6 +110,12 @@ func (r *NuboBoardRepository) loadBoardConfig(boardUid uint) (models.BoardConfig
 	config.UseCategory = useCategory > 0
 	config.Category = r.GetBoardCategories(boardUid)
 	config.Admin.Group = r.GetGroupAdminUid(boardUid)
+	if err != nil {
+		return config, false
+	}
+	// 규칙을 읽지 못한 설정은 저장해 두지 않고 다음에 다시 읽는다.
+	rule, err := loadBoardRule(r.db, boardUid)
+	config.Rule, config.Header, config.Footer = rule.Rule, rule.Header, rule.Footer
 	return config, err == nil
 }
 
@@ -443,6 +449,9 @@ func (r *NuboBoardRepository) loadNoticePosts(boardUid uint) ([]models.BoardList
 
 // 검색 조건에 따른 총 게시글 수 반환
 func (r *NuboBoardRepository) GetTotalCount(param models.BoardListParam) uint {
+	if param.OwnOnly {
+		return r.countOwnPosts(param)
+	}
 	if len(param.Keyword) == 0 && !param.Trade.Active() {
 		if param.CategoryUid > 0 {
 			count, _ := rememberList(r.db, "category count", []any{param.BoardUid, param.CategoryUid}, func() (uint, error) {
@@ -571,6 +580,12 @@ var likeEscaper = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
 // 게시글 내용으로 검색할 때는 열람할 수 없는 비밀글을 제외한다.
 // 제목을 가리더라도 검색 결과 유무만으로 비밀글의 내용을 추측할 수 있기 때문이다.
 func searchableStatus(param models.BoardListParam, alias string) (string, []any) {
+	if param.OwnOnly {
+		if param.UserUid < 1 {
+			return "1 = 0", nil
+		}
+		return fmt.Sprintf("%[1]sstatus IN (?, ?) AND %[1]suser_uid = ?", alias), []any{models.CONTENT_NORMAL, models.CONTENT_SECRET, param.UserUid}
+	}
 	inspectsContent := len(param.Keyword) > 0 &&
 		param.Option != models.SEARCH_WRITER && param.Option != models.SEARCH_CATEGORY
 	// 거래 필터와 가격순 정렬도 결과 유무와 순서로 비밀글의 가격을 드러낼 수 있다.
@@ -593,6 +608,10 @@ func (r *NuboBoardRepository) FindPosts(param models.BoardListParam) ([]models.B
 
 // 오래 걸리는 제목·본문 검색은 찾은 만큼만 돌려주고, 더 나올 수 있으면 true를 함께 돌려준다.
 func (r *NuboBoardRepository) FindPostsSoFar(param models.BoardListParam) ([]models.BoardListItem, bool, error) {
+	if param.OwnOnly {
+		items, err := r.findOwnPosts(param)
+		return items, false, err
+	}
 	searching := false
 	items := make([]models.BoardListItem, 0)
 	normalLimit := param.Limit

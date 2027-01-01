@@ -13,6 +13,7 @@ type ManageRepository interface {
 	FindFiles(postUid uint) ([]models.PostFile, error)
 	Trash(postUid uint, userUid uint, reason string) (bool, error)
 	Restore(postUid uint) (bool, error)
+	SetCategory(postUid uint, categoryUid uint) (bool, error)
 	IsTrashed(postUid uint) bool
 	FindTrash(boardUid uint, page uint) (models.TrashList, error)
 	FindExpired(before uint64, limit int) ([]uint, error)

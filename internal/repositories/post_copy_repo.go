@@ -39,8 +39,8 @@ func (r *NuboManageRepository) CopyPost(postUid uint, targetBoardUid uint, files
 	}
 	now := time.Now().UnixMilli()
 	result, err := tx.Exec(withPrefix(`INSERT INTO {p}post (board_uid, user_uid, category_uid, title, content, submitted, modified, hit, status, comments_closed)
-		SELECT ?, user_uid, ?, title, content, ?, 0, 0, IF(status = ?, status, ?), comments_closed FROM {p}post WHERE uid = ? AND status <> ?`),
-		targetBoardUid, category, now, models.CONTENT_SECRET, models.CONTENT_NORMAL, postUid, models.CONTENT_REMOVED)
+		SELECT ?, user_uid, ?, title, content, ?, 0, 0, IF(status = ? OR `+secretBoard+`, ?, ?), comments_closed FROM {p}post WHERE uid = ? AND status <> ?`),
+		targetBoardUid, category, now, models.CONTENT_SECRET, targetBoardUid, models.CONTENT_SECRET, models.CONTENT_NORMAL, postUid, models.CONTENT_REMOVED)
 	if copied, err := changedRows(result, err); err != nil || !copied {
 		return 0, err
 	}

@@ -460,6 +460,22 @@ var communityTables = []struct {
 	PRIMARY KEY (board_uid),
 	FOREIGN KEY (board_uid) REFERENCES {p}board(uid) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 게시판마다 정하는 글쓰기 규칙과 위아래 안내 글
+	{"board_rule", `CREATE TABLE IF NOT EXISTS {p}board_rule (
+	board_uid INT UNSIGNED NOT NULL,
+	lock_commented TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	lock_days INT UNSIGNED NOT NULL DEFAULT 0,
+	own_only TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	always_secret TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	min_length INT UNSIGNED NOT NULL DEFAULT 0,
+	max_length INT UNSIGNED NOT NULL DEFAULT 0,
+	max_files INT UNSIGNED NOT NULL DEFAULT 0,
+	max_file_mb INT UNSIGNED NOT NULL DEFAULT 0,
+	header MEDIUMTEXT NOT NULL,
+	footer MEDIUMTEXT NOT NULL,
+	PRIMARY KEY (board_uid),
+	FOREIGN KEY (board_uid) REFERENCES {p}board(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
 	// 회원이 받지 않기로 한 알림 종류
 	{"noti_mute", `CREATE TABLE IF NOT EXISTS {p}noti_mute (
 	user_uid INT UNSIGNED NOT NULL,

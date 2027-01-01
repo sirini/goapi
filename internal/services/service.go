@@ -22,6 +22,7 @@ type Service struct {
 	Chat       ChatService
 	Comment    CommentService
 	Draft      DraftService
+	Rule       BoardRuleService
 	Feed       FeedService
 	FollowUp   FollowUpService
 	Game       GameService
@@ -108,6 +109,7 @@ func NewService(repos *repositories.Repository) *Service {
 		Chat:       chat,
 		Comment:    comment,
 		Draft:      NewNuboDraftService(repos),
+		Rule:       NewNuboBoardRuleService(repos),
 		Feed:       NewNuboFeedService(repos),
 		FollowUp:   NewNuboFollowUpService(repos, home, policy, notifications),
 		Game:       NewNuboGameService(repos),

@@ -13,6 +13,7 @@ const (
 	MANAGE_RESTORE = "restore"
 	MANAGE_PURGE   = "purge"
 	MANAGE_COPY    = "copy"
+	MANAGE_SORT    = "category"
 )
 
 // 글에 붙은 파일. 사진이 아니면 Photo가 비어 있다.
@@ -29,6 +30,7 @@ type ManagePostsParam struct {
 	PostUids       []uint `json:"postUids"`
 	Action         string `json:"action"`
 	TargetBoardUid uint   `json:"targetBoardUid"`
+	CategoryUid    uint   `json:"categoryUid"`
 	Reason         string `json:"reason"`
 }
 
