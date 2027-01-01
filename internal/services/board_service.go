@@ -106,6 +106,7 @@ func (s *NuboBoardService) GetOriginalImage(boardUid uint, fileUid uint, userUid
 }
 
 type NuboBoardService struct {
+	managers               *managerMail
 	repos                  *repositories.Repository
 	notifications          *notificationPublisher
 	ai                     AiService
@@ -1351,6 +1352,7 @@ func (s *NuboBoardService) WritePost(param models.EditorWriteParam) (uint, error
 		log.Printf("board: failed to save attachments for post %d: %v", postUid, err)
 	}
 	grantAchievement(s.repos.Badge, param.UserUid, models.BADGE_FIRST_POST, "post", postUid)
+	s.managers.OnPostCreated(param, postUid)
 	if s.reward != nil {
 		hasPhoto := (attachmentsSaved && containsImage(param.Files)) || strings.Contains(param.Content, "<img")
 		s.reward.OnPostCreated(param.UserUid, postUid, hasPhoto)

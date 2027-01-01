@@ -36,6 +36,7 @@ type ModerationService interface {
 	GetUserModeration(userUid uint) (models.UserModerationResult, error)
 	ReportContent(param models.ContentReportParam) error
 	RevokeSanction(sanctionUid uint, adminUid uint) error
+	SanctionedUser(sanctionUid uint) (uint, error)
 }
 
 type NuboModerationService struct {
@@ -175,6 +176,11 @@ func (s *NuboModerationService) CreateSanctions(param models.SanctionCreateParam
 
 func (s *NuboModerationService) RevokeSanction(sanctionUid uint, adminUid uint) error {
 	return s.repos.Moderation.RevokeSanction(sanctionUid, adminUid, uint64(time.Now().UnixMilli()))
+}
+
+// 이 이용 제한을 받은 회원
+func (s *NuboModerationService) SanctionedUser(sanctionUid uint) (uint, error) {
+	return s.repos.Moderation.SanctionedUser(sanctionUid)
 }
 
 // 거래 이용이 제한된 회원인지 확인한다. 이미 올린 판매글의 상태 변경은 막지 않는다.

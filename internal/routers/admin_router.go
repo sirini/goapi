@@ -10,7 +10,7 @@ import (
 // 관리화면과 상호작용에 필요한 라우터들 등록
 func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 	api.Get("/skin/settings", h.Admin.SkinSettingsLoadHandler)
-	admin := api.Group("/admin", middlewares.AdminMiddleware(h.CanAuthenticate), securitylog.AuditMiddleware)
+	admin := api.Group("/admin", middlewares.AdminMiddleware(h.CanAuthenticate, h.StaffCanOpen), securitylog.AuditMiddleware)
 	board := admin.Group("/board")
 	dashboard := admin.Group("/dashboard")
 	group := admin.Group("/group")
@@ -42,6 +42,19 @@ func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 		system.Get("/ip-block", h.IpBlock.IpBlockListHandler)
 		system.Put("/ip-block", h.IpBlock.IpBlockSaveHandler)
 		system.Delete("/ip-block", h.IpBlock.IpBlockRemoveHandler)
+	}
+	if h.Site != nil {
+		site := admin.Group("/site")
+		site.Get("/pages", h.Site.AdminPageListHandler)
+		site.Get("/page", h.Site.AdminPageLoadHandler)
+		site.Put("/page", h.Site.AdminPageSaveHandler)
+		site.Delete("/page", h.Site.AdminPageRemoveHandler)
+		site.Get("/popups", h.Site.PopupListHandler)
+		site.Put("/popups", h.Site.PopupSaveHandler)
+		site.Put("/menu", h.Site.MenuSaveHandler)
+		admin.Get("/staff", h.Site.StaffListHandler)
+		admin.Put("/staff", h.Site.StaffSaveHandler)
+		user.Get("/export", h.Site.MemberExportHandler)
 	}
 	if h.Consent != nil {
 		system.Get("/notice", h.Consent.LoadNoticeSettingsHandler)

@@ -28,6 +28,7 @@ type ModerationRepository interface {
 	InsertContentReport(param models.ContentReportParam, target models.ReportTargetInfo) (uint, error)
 	InsertSanctions(param models.SanctionCreateParam, now uint64) error
 	RevokeSanction(sanctionUid uint, adminUid uint, now uint64) error
+	SanctionedUser(sanctionUid uint) (uint, error)
 }
 
 type NuboModerationRepository struct {
@@ -177,6 +178,15 @@ func (r *NuboModerationRepository) RevokeSanction(sanctionUid uint, adminUid uin
 		return ErrSanctionNotFound
 	}
 	return nil
+}
+
+func (r *NuboModerationRepository) SanctionedUser(sanctionUid uint) (uint, error) {
+	var userUid uint
+	err := r.db.QueryRow(withPrefix("SELECT user_uid FROM {p}user_sanction WHERE uid = ?"), sanctionUid).Scan(&userUid)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrSanctionNotFound
+	}
+	return userUid, err
 }
 
 func (r *NuboModerationRepository) FindReportsAboutUser(userUid uint, limit uint) ([]models.AdminReportItem, error) {

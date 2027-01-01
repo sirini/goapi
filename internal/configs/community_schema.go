@@ -471,6 +471,7 @@ var communityTables = []struct {
 	max_length INT UNSIGNED NOT NULL DEFAULT 0,
 	max_files INT UNSIGNED NOT NULL DEFAULT 0,
 	max_file_mb INT UNSIGNED NOT NULL DEFAULT 0,
+	mail_new_post TINYINT UNSIGNED NOT NULL DEFAULT 0,
 	header MEDIUMTEXT NOT NULL,
 	footer MEDIUMTEXT NOT NULL,
 	PRIMARY KEY (board_uid),
@@ -487,6 +488,26 @@ var communityTables = []struct {
 	PRIMARY KEY (uid),
 	KEY idx_post_revision_post (post_uid, uid),
 	FOREIGN KEY (post_uid) REFERENCES {p}post(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 소개, 자주 묻는 질문처럼 주소가 정해진 화면
+	{"site_page", `CREATE TABLE IF NOT EXISTS {p}site_page (
+	uid INT UNSIGNED NOT NULL auto_increment,
+	slug VARCHAR(50) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	title VARCHAR(600) NOT NULL DEFAULT '',
+	content MEDIUMTEXT NOT NULL,
+	folded TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	hidden TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	modified BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (uid),
+	UNIQUE KEY uk_site_page_slug (slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 관리 메뉴의 일부를 맡은 회원
+	{"admin_staff", `CREATE TABLE IF NOT EXISTS {p}admin_staff (
+	user_uid INT UNSIGNED NOT NULL,
+	menus VARCHAR(300) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	PRIMARY KEY (user_uid),
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
 	// 가입, 로그인, 글쓰기를 막은 접속 주소
 	{"ip_block", `CREATE TABLE IF NOT EXISTS {p}ip_block (

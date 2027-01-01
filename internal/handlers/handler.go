@@ -9,46 +9,50 @@ import (
 // 모든 핸들러들을 관리
 type Handler struct {
 	CanAuthenticate func(uint) bool
-	Admin           AdminHandler
-	Ai              AiHandler
-	Auth            AuthHandler
-	Board           BoardHandler
-	Blog            BlogHandler
-	Chat            ChatHandler
-	Comment         CommentHandler
-	Editor          EditorHandler
-	Draft           DraftHandler
-	Rule            BoardRuleHandler
-	Revision        RevisionHandler
-	IpBlock         IpBlockHandler
-	Feed            FeedHandler
-	FollowUp        FollowUpHandler
-	Game            GameHandler
-	Home            HomeHandler
-	Deal            DealHandler
-	Item            ItemHandler
-	Moderation      ModerationHandler
-	Manage          ManageHandler
-	Noti            NotiHandler
-	PostExtra       PostExtraHandler
-	Scrap           ScrapHandler
-	OAuth2          OAuth2Handler
-	Policy          PolicyHandler
-	Push            PushHandler
-	Reward          RewardHandler
-	Status          StatusHandler
-	Sticker         StickerHandler
-	Trade           TradeHandler
-	User            UserHandler
-	UserMemo        UserMemoHandler
-	Withdrawn       WithdrawnHandler
-	Consent         ConsentHandler
+	// 최고 관리자가 아닌 회원이 이 관리 요청을 쓸 수 있는지
+	StaffCanOpen func(userUid uint, path string) bool
+	Admin        AdminHandler
+	Ai           AiHandler
+	Auth         AuthHandler
+	Board        BoardHandler
+	Blog         BlogHandler
+	Chat         ChatHandler
+	Comment      CommentHandler
+	Editor       EditorHandler
+	Draft        DraftHandler
+	Rule         BoardRuleHandler
+	Revision     RevisionHandler
+	IpBlock      IpBlockHandler
+	Site         SiteHandler
+	Feed         FeedHandler
+	FollowUp     FollowUpHandler
+	Game         GameHandler
+	Home         HomeHandler
+	Deal         DealHandler
+	Item         ItemHandler
+	Moderation   ModerationHandler
+	Manage       ManageHandler
+	Noti         NotiHandler
+	PostExtra    PostExtraHandler
+	Scrap        ScrapHandler
+	OAuth2       OAuth2Handler
+	Policy       PolicyHandler
+	Push         PushHandler
+	Reward       RewardHandler
+	Status       StatusHandler
+	Sticker      StickerHandler
+	Trade        TradeHandler
+	User         UserHandler
+	UserMemo     UserMemoHandler
+	Withdrawn    WithdrawnHandler
+	Consent      ConsentHandler
 }
 
 // 모든 핸들러들을 생성
 func NewHandler(s *services.Service, db *sql.DB) *Handler {
 	return &Handler{
 		CanAuthenticate: s.Auth.CanAuthenticate,
+		StaffCanOpen:    s.Staff.CanOpen,
 		Admin:           NewNuboAdminHandler(s),
 		Ai:              NewNuboAiHandler(s),
 		Auth:            NewNuboAuthHandler(s),
@@ -61,6 +65,7 @@ func NewHandler(s *services.Service, db *sql.DB) *Handler {
 		Rule:            NewNuboBoardRuleHandler(s),
 		Revision:        NewNuboRevisionHandler(s),
 		IpBlock:         NewNuboIpBlockHandler(s),
+		Site:            NewNuboSiteHandler(s),
 		Feed:            NewNuboFeedHandler(s),
 		FollowUp:        NewNuboFollowUpHandler(s),
 		Game:            NewNuboGameHandler(s),

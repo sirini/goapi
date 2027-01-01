@@ -94,6 +94,7 @@ func (s *NuboUserService) DeleteAccount(userUid uint, confirmation string) error
 }
 
 type NuboUserService struct {
+	staff  *NuboStaffService
 	repos  *repositories.Repository
 	policy PolicyService
 }
@@ -178,8 +179,13 @@ func (s *NuboUserService) ChangeUserLocale(userUid uint, locale string) (string,
 
 // 사용자 권한 변경하기
 func (s *NuboUserService) ChangeUserPermission(actionUserUid uint, param models.UserPermissionManageParam) error {
-	if isAdmin := s.repos.Auth.CheckPermissionByUid(actionUserUid, 0); !isAdmin {
+	if !s.canManageMembers(actionUserUid) {
 		return fmt.Errorf("unauthorized access")
+	}
+	if s.staff != nil {
+		if err := s.staff.CanManage(actionUserUid, param.UserUid); err != nil {
+			return err
+		}
 	}
 
 	isPermAdded := s.repos.User.IsPermissionAdded(param.UserUid)
@@ -267,10 +273,15 @@ func (s *NuboUserService) GetUserLevelPoint(userUid uint) (int, int) {
 	return s.repos.User.GetUserLevelPoint(userUid)
 }
 
+// 최고 관리자이거나 회원 관리를 맡은 회원인지
+func (s *NuboUserService) canManageMembers(userUid uint) bool {
+	return s.repos.Auth.CheckPermissionByUid(userUid, 0) || (s.staff != nil && s.staff.Has(userUid, "User"))
+}
+
 // 사용자의 권한 조회
 func (s *NuboUserService) GetUserPermission(actionUserUid uint, targetUserUid uint) models.UserPermissionManageParam {
 	result := models.UserPermissionManageParam{}
-	if isAdmin := s.repos.Auth.CheckPermissionByUid(actionUserUid, 0); !isAdmin {
+	if !s.canManageMembers(actionUserUid) {
 		return result
 	}
 

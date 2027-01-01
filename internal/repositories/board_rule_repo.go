@@ -34,9 +34,9 @@ func (r *NuboBoardRuleRepository) GetRule(boardUid uint) (models.BoardRuleParam,
 func loadBoardRule(db *sql.DB, boardUid uint) (models.BoardRuleParam, error) {
 	found := models.BoardRuleParam{BoardUid: boardUid}
 	rule := &found.Rule
-	err := db.QueryRow(withPrefix(`SELECT lock_commented, lock_days, own_only, always_secret, min_length, max_length, max_files, max_file_mb, header, footer
+	err := db.QueryRow(withPrefix(`SELECT lock_commented, lock_days, own_only, always_secret, min_length, max_length, max_files, max_file_mb, mail_new_post, header, footer
 		FROM {p}board_rule WHERE board_uid = ?`), boardUid).Scan(&rule.LockCommented, &rule.LockDays, &rule.OwnOnly, &rule.AlwaysSecret,
-		&rule.MinLength, &rule.MaxLength, &rule.MaxFiles, &rule.MaxFileMb, &found.Header, &found.Footer)
+		&rule.MinLength, &rule.MaxLength, &rule.MaxFiles, &rule.MaxFileMb, &rule.MailNewPost, &found.Header, &found.Footer)
 	if errors.Is(err, sql.ErrNoRows) {
 		return found, nil
 	}
@@ -52,9 +52,9 @@ func (r *NuboBoardRuleRepository) SaveRule(param models.BoardRuleParam) error {
 	defer tx.Rollback()
 	rule := param.Rule
 	if _, err := tx.Exec(withPrefix(`REPLACE INTO {p}board_rule
-		(board_uid, lock_commented, lock_days, own_only, always_secret, min_length, max_length, max_files, max_file_mb, header, footer)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), param.BoardUid, rule.LockCommented, rule.LockDays, rule.OwnOnly, rule.AlwaysSecret,
-		rule.MinLength, rule.MaxLength, rule.MaxFiles, rule.MaxFileMb, param.Header, param.Footer); err != nil {
+		(board_uid, lock_commented, lock_days, own_only, always_secret, min_length, max_length, max_files, max_file_mb, mail_new_post, header, footer)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), param.BoardUid, rule.LockCommented, rule.LockDays, rule.OwnOnly, rule.AlwaysSecret,
+		rule.MinLength, rule.MaxLength, rule.MaxFiles, rule.MaxFileMb, rule.MailNewPost, param.Header, param.Footer); err != nil {
 		return err
 	}
 	if rule.OwnOnly {
@@ -116,8 +116,8 @@ func (r *NuboBoardRuleRepository) CopyBoard(param models.BoardCopyParam) (uint, 
 		"INSERT INTO {p}board_category (board_uid, name, sort) SELECT ?, name, sort FROM {p}board_category WHERE board_uid = ? ORDER BY sort, uid",
 		"INSERT INTO {p}board_field (board_uid, name, kind, options, hint, required, sort) SELECT ?, name, kind, options, hint, required, sort FROM {p}board_field WHERE board_uid = ? ORDER BY sort, uid",
 		"INSERT INTO {p}board_template (board_uid, content) SELECT ?, content FROM {p}board_template WHERE board_uid = ?",
-		`INSERT INTO {p}board_rule (board_uid, lock_commented, lock_days, own_only, always_secret, min_length, max_length, max_files, max_file_mb, header, footer)
-			SELECT ?, lock_commented, lock_days, own_only, always_secret, min_length, max_length, max_files, max_file_mb, header, footer FROM {p}board_rule WHERE board_uid = ?`,
+		`INSERT INTO {p}board_rule (board_uid, lock_commented, lock_days, own_only, always_secret, min_length, max_length, max_files, max_file_mb, mail_new_post, header, footer)
+			SELECT ?, lock_commented, lock_days, own_only, always_secret, min_length, max_length, max_files, max_file_mb, mail_new_post, header, footer FROM {p}board_rule WHERE board_uid = ?`,
 	} {
 		if _, err := tx.Exec(withPrefix(query), insertId, param.BoardUid); err != nil {
 			return 0, err

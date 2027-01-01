@@ -22,6 +22,8 @@ type BoardRule struct {
 	MaxLength    uint `json:"maxLength"`
 	MaxFiles     uint `json:"maxFiles"`
 	MaxFileMb    uint `json:"maxFileMb"`
+	// 새 글이 올라오면 게시판 관리자에게 메일을 보낸다.
+	MailNewPost bool `json:"mailNewPost"`
 }
 
 // 새 글을 비밀글로 두어야 하는지

@@ -212,6 +212,9 @@ func (h *NuboAdminHandler) SkinSettingsLoadHandler(c fiber.Ctx) error {
 	if h.service.Consent != nil {
 		maps.Copy(setting, h.service.Consent.PublicSettings())
 	}
+	if h.service.Site != nil {
+		maps.Copy(setting, h.service.Site.PublicSettings())
+	}
 	return utils.Ok(c, setting)
 }
 
@@ -684,6 +687,20 @@ func (h *NuboAdminHandler) UserInfoModifyHandler(c fiber.Ctx) error {
 	param.Name = utils.Escape(param.Name)
 	param.Signature = utils.Escape(param.Signature)
 
+	if actor := signedInUid(c); actor != 1 {
+		if err := h.service.Staff.CanManage(actor, param.UserUid); err != nil {
+			return utils.Fail(c, err, models.CODE_NO_PERMISSION)
+		}
+		// 비밀번호를 바꾸면 그 회원으로 로그인할 수 있으므로 최고 관리자만 한다.
+		if strings.TrimSpace(param.Password) != "" {
+			return utils.Err(c, services.ErrStaffPassword.Error(), models.CODE_NO_PERMISSION)
+		}
+		info, err := h.service.User.GetUserInfo(param.UserUid)
+		if err != nil {
+			return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
+		}
+		param.OldProfile = info.Profile
+	}
 	if err := h.service.Admin.ModifyUserAccount(param); err != nil {
 		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}

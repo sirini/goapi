@@ -97,6 +97,7 @@ type SitemapResult struct {
 	Boards []SitemapBoard `json:"boards"`
 	Posts  []SitemapPost  `json:"posts"`
 	Items  []SitemapItem  `json:"items"`
+	Pages  []SitemapItem  `json:"pages"`
 }
 
 // 옮겨 온 글의 지금 위치

@@ -78,6 +78,9 @@ func (h *NuboModerationHandler) CreateSanctionHandler(c fiber.Ctx) error {
 		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
 	}
 	param.AdminUid = uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
+	if err := h.service.Staff.CanManage(param.AdminUid, param.UserUid); err != nil {
+		return utils.Fail(c, err, models.CODE_NO_PERMISSION)
+	}
 	if err := h.service.Moderation.CreateSanctions(param); err != nil {
 		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
@@ -91,6 +94,11 @@ func (h *NuboModerationHandler) RevokeSanctionHandler(c fiber.Ctx) error {
 		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
 	}
 	adminUid := uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY)))
+	if target, err := h.service.Moderation.SanctionedUser(param.SanctionUid); err != nil {
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
+	} else if err := h.service.Staff.CanManage(adminUid, target); err != nil {
+		return utils.Fail(c, err, models.CODE_NO_PERMISSION)
+	}
 	if err := h.service.Moderation.RevokeSanction(param.SanctionUid, adminUid); err != nil {
 		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}

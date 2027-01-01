@@ -19,6 +19,7 @@ type Repository struct {
 	Rule          BoardRuleRepository
 	Revision      RevisionRepository
 	IpBlock       IpBlockRepository
+	Site          SiteRepository
 	Feed          FeedRepository
 	FollowUp      FollowUpRepository
 	Game          GameRepository
@@ -64,6 +65,7 @@ func NewRepository(db *sql.DB) *Repository {
 		Draft:         NewNuboDraftRepository(db),
 		Rule:          NewNuboBoardRuleRepository(db),
 		Revision:      NewNuboRevisionRepository(db),
+		Site:          NewNuboSiteRepository(db),
 		IpBlock:       NewNuboIpBlockRepository(db),
 		Feed:          NewNuboFeedRepository(db),
 		FollowUp:      NewNuboFollowUpRepository(db),

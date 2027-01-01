@@ -95,6 +95,7 @@ func (s *NuboAuthService) RotateTokens(userUid uint, oldRefreshToken string) (mo
 }
 
 type NuboAuthService struct {
+	staff   *NuboStaffService
 	repos   *repositories.Repository
 	mailer  utils.Mailer
 	consent ConsentService
@@ -168,7 +169,9 @@ func (s *NuboAuthService) ChangeHashForPassword(userUid uint, newBcryptHash stri
 
 // 로그인 한 내 정보 가져오기
 func (s *NuboAuthService) GetMyInfo(userUid uint) models.MyInfoResult {
-	return s.repos.Auth.FindMyInfoByUid(userUid)
+	info := s.repos.Auth.FindMyInfoByUid(userUid)
+	info.AdminMenus = s.staff.Menus(userUid)
+	return info
 }
 
 // 사용자의 정보와 함께 기존에 저장된 비밀번호 해시값 가져오기
@@ -276,6 +279,7 @@ func (s *NuboAuthService) Signin(id string, pw string, device string) models.MyI
 
 	user.Token = accessToken
 	user.Refresh = refreshToken
+	user.AdminMenus = s.staff.Menus(user.Uid)
 	s.repos.Auth.SaveRefreshToken(user.Uid, refreshToken, device)
 	s.repos.Auth.UpdateUserSignin(user.Uid)
 	return user

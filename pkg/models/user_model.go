@@ -27,6 +27,8 @@ type MyInfoResult struct {
 	Locale  string `json:"locale"`
 	Token   string `json:"token"`
 	Refresh string `json:"refresh"`
+	// 최고 관리자가 맡긴 관리 메뉴
+	AdminMenus []string `json:"adminMenus,omitempty"`
 }
 
 // 내 정보와 최근 알림

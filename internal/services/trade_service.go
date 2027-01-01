@@ -29,6 +29,7 @@ type TradeService interface {
 }
 
 type NuboTradeService struct {
+	managers      *managerMail
 	repos         *repositories.Repository
 	board         BoardService
 	home          *NuboHomeService
@@ -225,6 +226,7 @@ func (s *NuboTradeService) WriteTradePost(param models.TradeWriteParam) (models.
 	if s.reward != nil {
 		s.reward.OnPostCreated(param.UserUid, postUid, true)
 	}
+	s.managers.OnPostCreated(param.EditorWriteParam, postUid)
 	result.PostUid = postUid
 	return result, nil
 }

@@ -27,6 +27,9 @@ func RegisterHomeRouters(api fiber.Router, h *handlers.Handler) {
 	home.Get("/sitemap", limiter.New(limiter.Config{Max: 30, Expiration: time.Minute, KeyGenerator: securitylog.RequestPeer}), h.Home.LoadSitemapHandler)
 	home.Get("/imported-post", h.Home.ImportedPostHandler)
 	home.Get("/sidebar/links", h.Home.LoadSidebarLinkHandler)
+	if h.Site != nil {
+		home.Get("/page/:slug", h.Site.PageLoadHandler)
+	}
 
 	// 알림용 라우터들
 	noti := home.Group("/noti", middlewares.JWTMiddleware(h.CanAuthenticate))

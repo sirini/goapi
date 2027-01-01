@@ -338,7 +338,7 @@ func (r *NuboHomeRepository) latestPosts(param models.HomePostParam, title strin
 
 // 로그인하지 않은 방문자가 본문까지 볼 수 있는 게시판과 글만 최근 순으로 가져오기
 func (r *NuboHomeRepository) GetSitemap(limit uint) (models.SitemapResult, error) {
-	result := models.SitemapResult{Boards: []models.SitemapBoard{}, Posts: []models.SitemapPost{}, Items: []models.SitemapItem{}}
+	result := models.SitemapResult{Boards: []models.SitemapBoard{}, Posts: []models.SitemapPost{}, Items: []models.SitemapItem{}, Pages: []models.SitemapItem{}}
 	public := "b.level_list = 0 AND b.level_view = 0 AND b.point_view >= 0"
 
 	rows, err := r.db.Query(fmt.Sprintf(`SELECT b.uid, b.id, b.name, b.info FROM %s%s b WHERE %s ORDER BY b.uid`,
@@ -411,7 +411,16 @@ func (r *NuboHomeRepository) GetSitemap(limit uint) (models.SitemapResult, error
 		}
 		result.Items = append(result.Items, item)
 	}
-	return result, items.Err()
+	if err := items.Err(); err != nil {
+		return result, err
+	}
+	pages, err := (&NuboSiteRepository{db: r.db}).FindPages()
+	for _, page := range pages {
+		if !page.Hidden {
+			result.Pages = append(result.Pages, models.SitemapItem{Slug: page.Slug, Name: page.Title, Modified: page.Modified})
+		}
+	}
+	return result, err
 }
 
 // 방문자 기록하기

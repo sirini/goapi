@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 
 	"github.com/sirini/goapi/internal/configs"
@@ -25,6 +26,8 @@ type Service struct {
 	Rule       BoardRuleService
 	Revision   RevisionService
 	IpBlock    IpBlockService
+	Site       SiteService
+	Staff      StaffService
 	Feed       FeedService
 	FollowUp   FollowUpService
 	Game       GameService
@@ -46,7 +49,11 @@ type Service struct {
 	UserMemo   UserMemoService
 	Withdrawn  WithdrawnService
 	Consent    ConsentService
+	repos      *repositories.Repository
 }
+
+// ExportMembers는 회원 목록을 엑셀 파일로 쓴다.
+func (s *Service) ExportMembers(out io.Writer) error { return WriteMemberWorkbook(out, s.repos.Site) }
 
 func applyPointChange(repo repositories.UserRepository, param models.UpdatePointParam) error {
 	if err := repo.ApplyPointChange(param); err != nil {
@@ -84,6 +91,11 @@ func NewService(repos *repositories.Repository) *Service {
 	policy := NewNuboPolicyService(repos)
 	reward.policy = policy
 	auth.policy = policy
+	staff := NewNuboStaffService(repos)
+	auth.staff = staff
+	user.staff = staff
+	managers := newManagerMail(repos, transactionalMailer, consent)
+	board.managers = managers
 	user.policy = policy
 	board.notifications = notifications
 	board.ai = ai
@@ -94,6 +106,7 @@ func NewService(repos *repositories.Repository) *Service {
 	home := NewNuboHomeService(repos)
 	trade := NewNuboTradeService(repos, board)
 	trade.home = home
+	trade.managers = managers
 	trade.policy = policy
 	trade.reward = reward
 	trade.notifications = notifications
@@ -116,6 +129,9 @@ func NewService(repos *repositories.Repository) *Service {
 		Rule:       NewNuboBoardRuleService(repos),
 		Revision:   NewNuboRevisionService(repos, policy),
 		IpBlock:    NewNuboIpBlockService(repos),
+		Site:       NewNuboSiteService(repos),
+		Staff:      staff,
+		repos:      repos,
 		Feed:       NewNuboFeedService(repos),
 		FollowUp:   NewNuboFollowUpService(repos, home, policy, notifications),
 		Game:       NewNuboGameService(repos),
