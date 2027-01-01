@@ -287,7 +287,7 @@ func TestDailyActivityMySQL(t *testing.T) {
 	if missionPoints() != 10 {
 		t.Fatalf("missions = %d", missionPoints())
 	}
-	if err := service.Board.RemovePost(boardUid, mine, user); err != nil {
+	if err := service.Board.RemovePost(boardUid, mine, user, ""); err != nil {
 		t.Fatal(err)
 	}
 	if status, err = service.Reward.GetDailyStatus(user); err != nil || !status.Missions[0].Done || status.Missions[1].Done || !status.Missions[2].Done {

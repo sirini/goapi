@@ -103,6 +103,7 @@ func (h *NuboCommentHandler) ModifyCommentHandler(c fiber.Ctx) error {
 
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	param.UserUid = uint(actionUserUid)
+	param.AnonymousKey = anonymousKey(c)
 	param.Content = utils.Sanitize(param.Content)
 
 	if len(param.Content) < 10 {
@@ -132,6 +133,7 @@ func (h *NuboCommentHandler) RemoveCommentHandler(c fiber.Ctx) error {
 	param.UserUid = uint(actionUserUid)
 	param.BoardUid = uint(boardUid)
 	param.RemoveTargetUid = uint(removeTargetUid)
+	param.AnonymousKey = anonymousKey(c)
 
 	if err := h.service.Comment.Remove(param); err != nil {
 		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
@@ -149,6 +151,7 @@ func (h *NuboCommentHandler) ReplyCommentHandler(c fiber.Ctx) error {
 
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	param.UserUid = uint(actionUserUid)
+	param.AnonymousKey = anonymousKey(c)
 	param.Content = utils.Sanitize(param.Content)
 
 	if len(param.Content) < 10 && param.StickerUid == 0 {
@@ -172,6 +175,7 @@ func (h *NuboCommentHandler) WriteCommentHandler(c fiber.Ctx) error {
 
 	actionUserUid := utils.ExtractUserUid(c.Get(models.AUTH_KEY))
 	param.UserUid = uint(actionUserUid)
+	param.AnonymousKey = anonymousKey(c)
 	param.Content = utils.Sanitize(param.Content)
 
 	if len(param.Content) < 10 && param.StickerUid == 0 {

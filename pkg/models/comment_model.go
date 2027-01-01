@@ -28,6 +28,8 @@ type CommentItem struct {
 	Content    string            `json:"content"`
 	// 비밀 댓글이라 내용을 가렸다.
 	Hidden bool `json:"hidden,omitempty"`
+	// 익명 댓글에 붙인 번호. 0은 글쓴이다.
+	Alias *uint `json:"alias,omitempty"`
 }
 
 // 댓글 목록 가져오기 결과 정의
@@ -54,9 +56,10 @@ type CommentModifyParam struct {
 
 // 댓글 삭제하기에 필요한 파라미터 정의
 type CommentRemoveParam struct {
-	BoardUid        uint `json:"boardUid"`
-	UserUid         uint `json:"userUid"`
-	RemoveTargetUid uint `json:"removeTargetUid"`
+	BoardUid        uint   `json:"boardUid"`
+	UserUid         uint   `json:"userUid"`
+	RemoveTargetUid uint   `json:"removeTargetUid"`
+	AnonymousKey    string `json:"-"`
 }
 
 // 댓글의 스레드 정보: ReplyUid는 스레드 루트 uid, Depth는 루트부터의 깊이다.
@@ -81,4 +84,7 @@ type CommentWriteParam struct {
 	StickerUid uint `json:"stickerUid"`
 	// 비밀 댓글로 남길지. 이 항목을 모르는 앱은 보내지 않으며, 그때 답글은 원래 댓글을 따르고 수정은 지금 상태를 그대로 둔다.
 	IsSecret *bool `json:"isSecret"`
+	// 익명 댓글이다. 이때 UserUid는 저장하기 직전에 공용 회원으로 바뀐다. 열쇠는 요청 헤더로만 받는다.
+	Anonymous    bool   `json:"-"`
+	AnonymousKey string `json:"-"`
 }

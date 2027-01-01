@@ -33,7 +33,16 @@ var Visits *Store
 var pagePath = regexp.MustCompile(`^/[a-zA-Z0-9/%_-]*$`)
 
 // Page paths exclude query strings, fragments and arbitrary text.
-func VisitHandler(canAuthenticate func(uint) bool) fiber.Handler {
+// 익명 게시판의 방문은 게시판 주소까지만, 회원 번호와 IP 없이 남긴다. 글쓰기 화면을 연 시각도 드러나지 않는다.
+func anonymousPath(path string, isAnonymous func(boardId string) bool) (string, bool) {
+	parts := strings.Split(path, "/")
+	if isAnonymous == nil || len(parts) < 3 || !strings.EqualFold(parts[1], "board") || parts[2] == "" || !isAnonymous(parts[2]) {
+		return path, false
+	}
+	return strings.Join(parts[:3], "/"), true
+}
+
+func VisitHandler(canAuthenticate func(uint) bool, isAnonymous func(boardId string) bool) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		c.Set("Cache-Control", "no-store")
 		var payload struct {
@@ -56,6 +65,10 @@ func VisitHandler(canAuthenticate func(uint) bool) fiber.Handler {
 			}
 		}
 
+		path, anonymous := anonymousPath(payload.Path, isAnonymous)
+		if anonymous {
+			Hide(c)
+		}
 		actor := uint(0)
 		if uid := utils.ExtractUserUid(c.Get(models.AUTH_KEY)); uid > 0 && canAuthenticate != nil && canAuthenticate(uint(uid)) {
 			actor = uint(uid)
@@ -67,6 +80,9 @@ func VisitHandler(canAuthenticate func(uint) bool) fiber.Handler {
 			return c.SendStatus(503)
 		}
 		entry := Entry{Method: "PAGE", Route: payload.Path, Actor: actor, Peer: RequestPeer(c), PeerSource: PeerSource(c), Status: 200}
+		if anonymous {
+			entry = Entry{Method: "PAGE", Route: path, Status: 200}
+		}
 		if err := Visits.Append(entry); err != nil {
 			return c.SendStatus(503)
 		}

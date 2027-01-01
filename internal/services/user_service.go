@@ -256,6 +256,11 @@ func (s *NuboUserService) GetUserInfo(userUid uint) (models.UserInfoResult, erro
 	if err != nil {
 		return info, err
 	}
+	if s.repos.Anonymous != nil {
+		if info.Anonymous, err = s.repos.Anonymous.IsSharedWriter(userUid); err != nil {
+			return info, err
+		}
+	}
 	if s.repos.Badge == nil {
 		return info, nil
 	}

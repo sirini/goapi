@@ -547,6 +547,24 @@ var communityTables = []struct {
 	FOREIGN KEY (board_uid) REFERENCES {p}board(uid) ON DELETE CASCADE,
 	FOREIGN KEY (group_uid) REFERENCES {p}member_group(uid)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 누가 썼는지 저장하지 않는 게시판과 그 글에 적는 공용 회원
+	{"anonymous_board", `CREATE TABLE IF NOT EXISTS {p}anonymous_board (
+	board_uid INT UNSIGNED NOT NULL,
+	user_uid INT UNSIGNED NOT NULL,
+	PRIMARY KEY (board_uid),
+	FOREIGN KEY (board_uid) REFERENCES {p}board(uid) ON DELETE CASCADE,
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 익명 글과 댓글을 쓴 브라우저만 가진 열쇠의 해시. comment_uid가 0이면 글의 열쇠다.
+	{"anonymous_key", `CREATE TABLE IF NOT EXISTS {p}anonymous_key (
+	post_uid INT UNSIGNED NOT NULL,
+	comment_uid INT UNSIGNED NOT NULL DEFAULT 0,
+	alias INT UNSIGNED NOT NULL DEFAULT 0,
+	key_hash BINARY(32) NOT NULL,
+	PRIMARY KEY (post_uid, comment_uid),
+	KEY idx_anonymous_key_comment (comment_uid),
+	FOREIGN KEY (post_uid) REFERENCES {p}post(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
 	// 가입, 로그인, 글쓰기를 막은 접속 주소
 	{"ip_block", `CREATE TABLE IF NOT EXISTS {p}ip_block (
 	uid INT UNSIGNED NOT NULL auto_increment,

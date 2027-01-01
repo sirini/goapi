@@ -93,6 +93,13 @@ func (p *GovipsProcessor) process(source *vips.ImageRef, variants []Variant) err
 			}
 		}
 
+		if variant.Strip {
+			if err := image.RemoveMetadata(); err != nil {
+				image.Close()
+				return fmt.Errorf("strip image for %q: %w", variant.Path, err)
+			}
+		}
+
 		output, err := exportGovipsImage(image, variant)
 		image.Close()
 		if err != nil {

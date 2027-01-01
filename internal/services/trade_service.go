@@ -132,7 +132,7 @@ func (s *NuboTradeService) LoadPost(boardUid uint, postUid uint, userUid uint) (
 	if _, err := s.requireTradeBoard(boardUid); err != nil {
 		return result, err
 	}
-	boardResult, err := s.board.LoadPost(boardUid, postUid, userUid)
+	boardResult, err := s.board.LoadPost(boardUid, postUid, userUid, "")
 	if err != nil {
 		return result, err
 	}

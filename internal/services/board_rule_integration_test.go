@@ -57,10 +57,10 @@ func TestBoardLocksMySQL(t *testing.T) {
 	if err := edit(writer); !errors.Is(err, ErrPostCommented) {
 		t.Fatalf("edit = %v", err)
 	}
-	if err := p.service.Board.RemovePost(p.board, post, writer); !errors.Is(err, ErrPostCommented) {
+	if err := p.service.Board.RemovePost(p.board, post, writer, ""); !errors.Is(err, ErrPostCommented) {
 		t.Fatalf("remove = %v", err)
 	}
-	if _, err := p.service.Board.LoadPost(p.board, post, writer); !errors.Is(err, ErrPostCommented) {
+	if _, err := p.service.Board.LoadPost(p.board, post, writer, ""); !errors.Is(err, ErrPostCommented) {
 		t.Fatalf("load = %v", err)
 	}
 	p.must(edit(1)) // 관리자는 고칠 수 있다.

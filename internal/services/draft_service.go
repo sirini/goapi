@@ -50,6 +50,9 @@ func (s *NuboDraftService) SaveDraft(param models.PostDraftParam) (models.PostDr
 	if len(param.Data) > models.MaxDraftLength || !strings.HasPrefix(param.Data, "{") || !json.Valid([]byte(param.Data)) || !s.repos.BoardView.BoardExists(param.BoardUid) {
 		return models.PostDraft{}, ErrDraftInvalid
 	}
+	if err := refuseAnonymous(s.repos, param.BoardUid); err != nil {
+		return models.PostDraft{}, err
+	}
 	title := []rune(strings.Join(strings.Fields(param.Title), " "))
 	param.Title, _ = utils.CleanLine(string(title[:min(len(title), draftTitleLimit)]), draftTitleLimit)
 	return s.repos.Draft.SaveDraft(param)

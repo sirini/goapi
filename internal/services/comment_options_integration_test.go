@@ -88,7 +88,7 @@ func TestSecretAndClosedCommentsMySQL(t *testing.T) {
 	}
 	change(ptr(true))
 	change(nil)
-	view, err := service.Board.LoadPost(boardUid, post, users["writer"])
+	view, err := service.Board.LoadPost(boardUid, post, users["writer"], "")
 	if err != nil || !view.Post.CommentsClosed {
 		t.Fatalf("closed = %v, %v", view.Post.CommentsClosed, err)
 	}

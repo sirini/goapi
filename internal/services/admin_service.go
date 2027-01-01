@@ -665,7 +665,15 @@ func (s *NuboAdminService) ModifyExistBoard(param models.AdminBoardModifyParam) 
 		return err
 	}
 	// 가격 같은 추가 정보가 없는 글이 섞이면 목록을 만들 수 없으므로 글이 있는 게시판은 거래 종류를 바꾸지 않는다.
-	currentType := s.repos.Board.GetBoardConfig(boardUid).Type
+	config := s.repos.Board.GetBoardConfig(boardUid)
+	currentType := config.Type
+	if config.Anonymous {
+		if !param.Type.CanBeAnonymous() {
+			return ErrAnonymousOff
+		}
+		// 포인트 내역에는 회원과 게시판, 시각이 함께 남는다.
+		param.PointView, param.PointWrite, param.PointComment, param.PointDownload = 0, 0, 0, 0
+	}
 	if currentType != param.Type && (currentType == models.BOARD_TRADE || param.Type == models.BOARD_TRADE) &&
 		s.repos.Board.GetTotalCount(models.BoardListParam{BoardUid: boardUid}) > 0 {
 		return fmt.Errorf("a board with posts cannot be changed to or from a trade board")
@@ -694,6 +702,9 @@ func validateBoardModifyTarget(param models.AdminBoardModifyParam, boardUid uint
 
 // 사용자 정보 수정하기
 func (s *NuboAdminService) ModifyUserAccount(param models.AdminUserModifyParam) error {
+	if err := s.checkSharedWriter(param.UserUid); err != nil {
+		return err
+	}
 	if isDupName := s.repos.User.IsNameDuplicated(param.Name, param.UserUid); isDupName {
 		return fmt.Errorf("duplicated name")
 	}
@@ -718,6 +729,18 @@ func (s *NuboAdminService) ModifyUserAccount(param models.AdminUserModifyParam) 
 		return s.userService.ChangeUserProfile(param.UserUid, param.Profile, param.OldProfile)
 	}
 	return nil
+}
+
+// 익명 글에 함께 쓰는 회원으로 로그인할 수 있게 되거나 이름이 바뀌지 않게 한다.
+func (s *NuboAdminService) checkSharedWriter(userUid uint) error {
+	if s.repos.Anonymous == nil {
+		return nil
+	}
+	shared, err := s.repos.Anonymous.IsSharedWriter(userUid)
+	if err == nil && shared {
+		err = ErrAnonymousWriter
+	}
+	return err
 }
 
 // 게시판 삭제하기
@@ -756,5 +779,8 @@ func (s *NuboAdminService) RemoveGroup(groupUid uint) error {
 
 // 사용자 삭제하기
 func (s *NuboAdminService) RemoveUser(userUid uint) error {
+	if err := s.checkSharedWriter(userUid); err != nil {
+		return err
+	}
 	return s.repos.Admin.RemoveUser(userUid)
 }

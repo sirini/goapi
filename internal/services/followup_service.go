@@ -46,6 +46,9 @@ func (s *NuboFollowUpService) now() uint64 { return uint64(s.nowFn().UnixMilli()
 
 func (s *NuboFollowUpService) access(userUid uint, postUid uint) (uint, error) {
 	boardUid := s.repos.Noti.FindBoardUidByPostUid(postUid)
+	if err := refuseAnonymous(s.repos, boardUid); err != nil {
+		return boardUid, err
+	}
 	return boardUid, checkPostAccess(s.repos, boardUid, postUid, userUid)
 }
 

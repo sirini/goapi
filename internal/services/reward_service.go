@@ -308,7 +308,7 @@ func (s *NuboRewardService) MarkCommentHelpful(actorUid uint, commentUid uint) (
 	}
 	// 읽을 수 없는 글의 댓글은 존재 여부도 알리지 않는다.
 	if s.repos.Comment.GetCommentStatus(commentUid) == models.CONTENT_REMOVED ||
-		checkPostAccess(s.repos, boardUid, postUid, actorUid) != nil {
+		refuseAnonymous(s.repos, boardUid) != nil || checkPostAccess(s.repos, boardUid, postUid, actorUid) != nil {
 		return models.CommentHelpfulResult{}, ErrCommentMissing
 	}
 	added, err := s.repos.Reward.InsertCommentHelpful(commentUid, actorUid)

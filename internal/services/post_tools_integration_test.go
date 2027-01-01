@@ -171,7 +171,7 @@ func TestTrashAndBulkManageMySQL(t *testing.T) {
 	if len(result.Done) != 1 || !p.repos.BoardView.IsPostInBoard(moved, p.other) {
 		t.Fatal("the post was not moved")
 	}
-	p.must(p.service.Board.RemovePost(p.board, own, p.users["writer"]))
+	p.must(p.service.Board.RemovePost(p.board, own, p.users["writer"], ""))
 	if p.repos.Manage.IsTrashed(own) {
 		t.Fatal("a post removed by its author went to the trash")
 	}

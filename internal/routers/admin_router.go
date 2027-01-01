@@ -69,6 +69,10 @@ func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 		board.Get("/gate", h.Groups.BoardGateLoadHandler)
 		board.Put("/gate", h.Groups.BoardGateSaveHandler)
 	}
+	if h.Anonymous != nil {
+		board.Get("/anonymous", h.Anonymous.AnonymousLoadHandler)
+		board.Put("/anonymous", h.Anonymous.AnonymousEnableHandler)
+	}
 	if h.Consent != nil {
 		system.Get("/notice", h.Consent.LoadNoticeSettingsHandler)
 		system.Put("/notice", h.Consent.SaveNoticeSettingsHandler)

@@ -412,7 +412,7 @@ func (h *NuboBoardHandler) RemovePostHandler(c fiber.Ctx) error {
 		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
 	}
 
-	if err := h.service.Board.RemovePost(uint(param.BoardUid), uint(param.PostUid), uint(actionUserUid)); err != nil {
+	if err := h.service.Board.RemovePost(uint(param.BoardUid), uint(param.PostUid), uint(actionUserUid), anonymousKey(c)); err != nil {
 		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, nil)

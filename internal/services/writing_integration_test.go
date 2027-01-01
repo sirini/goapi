@@ -145,7 +145,7 @@ func TestCopyPostMySQL(t *testing.T) {
 	paths, err := p.repos.Manage.FindFiles(copied)
 	p.must(err)
 	medium := utils.MediumPhotoPath(paths[0].Photo.Small)
-	p.must(p.service.Board.RemovePost(p.board, post, p.users["writer"]))
+	p.must(p.service.Board.RemovePost(p.board, post, p.users["writer"], ""))
 	for _, path := range []string{paths[0].Path, paths[0].Photo.Small, paths[0].Photo.Large, medium} {
 		if utils.GetFileSize(path) == 0 {
 			t.Fatalf("removing the first post also removed %q of the copy", path)

@@ -31,6 +31,9 @@ func (b Board) Valid() bool { return b <= lastBoardType }
 // 게시글마다 추가 정보가 따로 저장되는 종류다. 일반 이동 기능으로 옮기면 정보가 사라진다.
 func (b Board) HasPostDetail() bool { return b == BOARD_TRADE || b == BOARD_DEAL }
 
+// 익명 게시판은 회원 정보와 이어진 기능이 없는 종류만 될 수 있다.
+func (b Board) CanBeAnonymous() bool { return b == BOARD_BOARD || b == BOARD_GALLERY }
+
 // 관리자가 스킨을 고르지 않았을 때 쓰는 기본 스킨
 func (b Board) DefaultSkin() string {
 	if b == BOARD_TRADE {
@@ -265,8 +268,10 @@ type BoardConfig struct {
 	Point       BoardActionPoint `json:"point"`
 	SkinKey     string           `json:"skinKey"`
 	Rule        BoardRule        `json:"rule"`
-	Header      string           `json:"header,omitempty"`
-	Footer      string           `json:"footer,omitempty"`
+	// 누가 썼는지 저장하지 않는 게시판
+	Anonymous bool   `json:"anonymous"`
+	Header    string `json:"header,omitempty"`
+	Footer    string `json:"footer,omitempty"`
 }
 
 // 게시글 가져오기 시 필요한 파라미터 정의
@@ -615,6 +620,8 @@ type EditorSaveFileParam struct {
 	PostUid  uint
 	Name     string
 	Path     string
+	// 올린 시각을 한 시간 단위로만 남긴다.
+	Anonymous bool
 }
 
 // 썸네일 이미지 저장할 때 필요한 파라미터 정의
@@ -661,6 +668,8 @@ type EditorRemoveAttachedParam struct {
 	PostUid  uint
 	FileUid  uint
 	UserUid  uint
+	// 익명 글을 쓴 브라우저가 보낸 열쇠
+	AnonymousKey string
 }
 
 // 첨부파일을 저장할때 필요한 파라미터 정의
@@ -669,6 +678,8 @@ type EditorSaveAttachedParam struct {
 	BoardUid uint
 	PostUid  uint
 	Files    []*multipart.FileHeader
+	// 사진만 받고 촬영 정보와 파일 이름, 올린 시각을 남기지 않는다.
+	Anonymous bool
 }
 
 // 태그 자동완성 결과 타입 정의
@@ -701,6 +712,9 @@ type EditorWriteParam struct {
 	Fields *map[uint]string
 	// 붙일 투표. nil이면 그대로 둔다.
 	Poll *PollParam
+	// 익명 글이다. 이때 UserUid는 저장하기 직전에 공용 회원으로 바뀐다.
+	Anonymous    bool
+	AnonymousKey string
 }
 
 // 갤러리 그리드형 반환타입 정의

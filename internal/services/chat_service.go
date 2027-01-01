@@ -80,6 +80,9 @@ func (s *NuboChatService) checkChatPost(actionUserUid uint, targetUserUid uint, 
 	if boardUid < 1 {
 		return errors.New("post is not available")
 	}
+	if err := refuseAnonymous(s.repos, boardUid); err != nil {
+		return err
+	}
 	if err := checkPostAccess(s.repos, boardUid, postUid, actionUserUid); err != nil {
 		return err
 	}

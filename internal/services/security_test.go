@@ -229,7 +229,7 @@ func TestBoardMutationsRejectCrossBoardIdentifiers(t *testing.T) {
 	}
 	s := NewNuboBoardService(&repositories.Repository{BoardView: boardView})
 
-	if _, err := s.LoadPost(2, 10, 7); err == nil {
+	if _, err := s.LoadPost(2, 10, 7, ""); err == nil {
 		t.Fatal("cross-board post edit load was accepted")
 	}
 	if err := s.ModifyPost(models.EditorModifyParam{
@@ -238,7 +238,7 @@ func TestBoardMutationsRejectCrossBoardIdentifiers(t *testing.T) {
 	}); err == nil {
 		t.Fatal("cross-board post modification was accepted")
 	}
-	if err := s.RemovePost(2, 10, 7); err == nil {
+	if err := s.RemovePost(2, 10, 7, ""); err == nil {
 		t.Fatal("cross-board post removal was accepted")
 	}
 	if err := s.MovePost(models.BoardMovePostParam{

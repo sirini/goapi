@@ -283,7 +283,7 @@ func saveSiteImage(image *multipart.FileHeader) (string, error) {
 		return "", err
 	}
 	defer os.Remove(tempPath)
-	savedPath, err := utils.SaveInsertImage(tempPath)
+	savedPath, err := utils.SaveInsertImage(tempPath, false)
 	if err != nil {
 		return "", err
 	}

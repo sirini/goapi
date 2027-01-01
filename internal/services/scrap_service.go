@@ -42,7 +42,11 @@ func (s *NuboScrapService) GetList(userUid uint, folderUid int, page uint) (mode
 // 스크랩을 지울 때는 글을 더는 볼 수 없어도 된다.
 func (s *NuboScrapService) Save(param models.ScrapParam) error {
 	if param.On {
-		if err := checkPostAccess(s.repos, s.repos.Noti.FindBoardUidByPostUid(param.PostUid), param.PostUid, param.UserUid); err != nil {
+		boardUid := s.repos.Noti.FindBoardUidByPostUid(param.PostUid)
+		if err := refuseAnonymous(s.repos, boardUid); err != nil {
+			return err
+		}
+		if err := checkPostAccess(s.repos, boardUid, param.PostUid, param.UserUid); err != nil {
 			return err
 		}
 	}

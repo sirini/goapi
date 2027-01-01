@@ -46,6 +46,10 @@ func (s *NuboBoardRuleService) SaveRule(param models.BoardRuleParam) (models.Boa
 		max(rule.MinLength, rule.MaxLength) > models.MaxRuleLength || (rule.MaxLength > 0 && rule.MinLength > rule.MaxLength) {
 		return param, ErrRuleInvalid
 	}
+	if s.repos.Board.GetBoardConfig(param.BoardUid).Anonymous && (rule.Secret() || rule.MailNewPost) {
+		// 비밀글과 새 글 메일은 글쓴이나 쓴 시각을 알아야 쓸 수 있다.
+		return param, ErrAnonymousOff
+	}
 	param.Header, param.Footer = cleanNote(param.Header), cleanNote(param.Footer)
 	return param, s.repos.Rule.SaveRule(param)
 }

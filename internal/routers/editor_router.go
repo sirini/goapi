@@ -11,6 +11,9 @@ func RegisterEditorRouters(api fiber.Router, h *handlers.Handler) {
 	editor := api.Group("/editor")
 	editor.Get("/config", h.Editor.GetEditorConfigHandler)
 
+	if h.Anonymous != nil {
+		editor.Use(h.Anonymous.HideAnonymousHandler)
+	}
 	protected := editor.Group("/", middlewares.JWTMiddleware(h.CanAuthenticate))
 	protected.Get("/load/thumbnail", h.Editor.LoadThumbnailImageHandler)
 	protected.Get("/load/images", h.Editor.LoadInsertImageHandler)

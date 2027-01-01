@@ -102,7 +102,7 @@ func TestPostRevisionsMySQL(t *testing.T) {
 	if items = list(); len(items) != models.MaxPostRevisions || items[len(items)-1].Uid != first {
 		t.Fatalf("kept %d revisions, oldest %d", len(items), items[len(items)-1].Uid)
 	}
-	p.must(p.service.Board.RemovePost(p.board, post, writer))
+	p.must(p.service.Board.RemovePost(p.board, post, writer, ""))
 	if p.count("SELECT COUNT(*) FROM {p}post_revision WHERE post_uid = ?", post) != 0 {
 		t.Fatal("the history of an erased post is still stored")
 	}

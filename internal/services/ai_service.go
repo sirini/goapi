@@ -298,6 +298,10 @@ func (s *NuboAiService) Assist(ctx context.Context, userUid uint, req models.AiA
 	if userUid < 1 {
 		return models.AiAssistResponse{}, ErrAiInvalidRequest
 	}
+	// 사용 기록에는 회원과 게시판, 시각이 함께 남는다.
+	if err := refuseAnonymous(s.repos, req.BoardUid); err != nil {
+		return models.AiAssistResponse{}, err
+	}
 	req.Action = strings.ToLower(strings.TrimSpace(req.Action))
 	cfg := s.GetEffectiveConfig()
 	pointCost, err := pointCostForAction(cfg, req.Action)

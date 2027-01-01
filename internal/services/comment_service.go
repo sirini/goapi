@@ -128,6 +128,9 @@ func (s *NuboCommentService) checkCommentReactionAccess(commentUid uint, boardUi
 	if status := s.repos.Comment.GetCommentStatus(commentUid); status == models.CONTENT_REMOVED {
 		return fmt.Errorf("comment has been removed")
 	}
+	if err := refuseAnonymous(s.repos, boardUid); err != nil {
+		return err
+	}
 	postUid, _ := s.repos.Comment.FindPostUserUidByUid(commentUid)
 	if err := checkPostAccess(s.repos, boardUid, postUid, userUid); err != nil {
 		return err
@@ -161,6 +164,7 @@ func (s *NuboCommentService) List(param models.CommentListParam) (models.Comment
 		return result, err
 	}
 	hideSecretComments(s.repos, comments, param.BoardUid, param.PostUid, param.UserUid)
+	nameAnonymousComments(s.repos, param.BoardUid, param.PostUid, comments)
 	attachFeaturedBadgesToComments(s.repos.Badge, comments)
 	result.Comments = comments
 	return result, nil
@@ -218,7 +222,13 @@ func (s *NuboCommentService) Modify(param models.CommentModifyParam) error {
 		return fmt.Errorf("comment does not belong to this post")
 	}
 	isAdmin := s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid)
-	isAuthor := s.repos.BoardView.IsWriter(models.TABLE_COMMENT, param.ModifyTargetUid, param.UserUid)
+	isAuthor, anonymous, err := contentAuthor(s.repos, param.BoardUid, models.TABLE_COMMENT, param.ModifyTargetUid, param.UserUid, param.AnonymousKey)
+	if err != nil {
+		return err
+	}
+	if anonymous && !isAuthor {
+		return ErrAnonymousKey
+	}
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("you have no permission to edit this comment")
 	}
@@ -248,8 +258,8 @@ func (s *NuboCommentService) Modify(param models.CommentModifyParam) error {
 			return err
 		}
 	}
-	s.repos.Comment.UpdateComment(param.ModifyTargetUid, param.Content)
-	if param.IsSecret != nil {
+	s.repos.Comment.UpdateComment(param.ModifyTargetUid, param.Content, anonymous)
+	if param.IsSecret != nil && !anonymous {
 		return s.repos.Comment.UpdateCommentSecret(param.ModifyTargetUid, *param.IsSecret)
 	}
 	return nil
@@ -261,7 +271,13 @@ func (s *NuboCommentService) Remove(param models.CommentRemoveParam) error {
 		return fmt.Errorf("comment does not belong to this board")
 	}
 	isAdmin := s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid)
-	isAuthor := s.repos.BoardView.IsWriter(models.TABLE_COMMENT, param.RemoveTargetUid, param.UserUid)
+	isAuthor, anonymous, err := contentAuthor(s.repos, param.BoardUid, models.TABLE_COMMENT, param.RemoveTargetUid, param.UserUid, param.AnonymousKey)
+	if err != nil {
+		return err
+	}
+	if anonymous && !isAdmin && !isAuthor {
+		return ErrAnonymousKey
+	}
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("you have no permission to remove this comment")
 	}
@@ -270,9 +286,12 @@ func (s *NuboCommentService) Remove(param models.CommentRemoveParam) error {
 	}
 
 	if hasReply := s.repos.Comment.HasReplyComment(param.RemoveTargetUid); hasReply {
-		s.repos.Comment.UpdateComment(param.RemoveTargetUid, "(deleted)")
+		s.repos.Comment.UpdateComment(param.RemoveTargetUid, "(deleted)", anonymous)
 	} else {
 		s.repos.Comment.RemoveComment(param.RemoveTargetUid)
+		if anonymous && isAuthor {
+			return s.repos.Anonymous.Erase(models.TABLE_COMMENT, param.RemoveTargetUid)
+		}
 	}
 	return nil
 }
@@ -311,6 +330,21 @@ func (s *NuboCommentService) writeThread(param models.CommentWriteParam, replyUi
 	if s.repos.Comment.CommentsClosed(param.PostUid) {
 		return models.FAILED, ErrCommentsClosed
 	}
+	writerUid, err := anonymousWriter(s.repos, param.BoardUid)
+	if err != nil {
+		return models.FAILED, err
+	}
+	if writerUid > 0 {
+		if !anonymousKeyPattern.MatchString(param.AnonymousKey) {
+			return models.FAILED, ErrAnonymousNoKey
+		}
+		if param.StickerUid > 0 {
+			// 가진 이모티콘으로 누구인지 짐작할 수 있다.
+			return models.FAILED, ErrAnonymousOff
+		}
+		open := false
+		param.Anonymous, param.IsSecret = true, &open
+	}
 	if param.IsSecret == nil && parentUid > 0 {
 		// 답글에는 원래 댓글이 인용되므로 비밀 댓글의 내용이 드러나지 않게 한다.
 		secret := s.repos.Comment.GetCommentStatus(parentUid) == models.CONTENT_SECRET
@@ -337,14 +371,25 @@ func (s *NuboCommentService) writeThread(param models.CommentWriteParam, replyUi
 			return models.FAILED, err
 		}
 	}
-	insertId, err := s.repos.Comment.InsertComment(param, replyUid, parentUid, depth, models.UpdatePointParam{
+	point := models.UpdatePointParam{
 		UserUid:  param.UserUid,
 		BoardUid: param.BoardUid,
 		Action:   models.POINT_ACTION_COMMENT,
 		Point:    needPt,
-	})
+	}
+	if param.Anonymous {
+		if err := reserveAnonymous(anonymousComments, param.UserUid); err != nil {
+			return models.FAILED, err
+		}
+		// 여기부터는 누가 썼는지 알 수 없다. 알림을 받을 회원도 알 수 없다.
+		param.UserUid, point = writerUid, models.UpdatePointParam{}
+	}
+	insertId, err := s.repos.Comment.InsertComment(param, replyUid, parentUid, depth, point)
 	if err != nil {
 		return models.FAILED, err
+	}
+	if param.Anonymous {
+		return insertId, nil
 	}
 	grantAchievement(s.repos.Badge, param.UserUid, models.BADGE_FIRST_COMMENT, "comment", insertId)
 	// 같은 사람을 @멘션해도 알림이 겹치지 않도록 답글 알림을 멘션보다 먼저 남긴다.

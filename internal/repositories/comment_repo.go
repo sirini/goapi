@@ -27,7 +27,7 @@ type CommentRepository interface {
 	InsertComment(param models.CommentWriteParam, replyUid uint, parentUid uint, depth uint, point models.UpdatePointParam) (uint, error)
 	InsertLikeComment(param models.CommentLikeParam)
 	RemoveComment(commentUid uint) error
-	UpdateComment(commentUid uint, content string)
+	UpdateComment(commentUid uint, content string, anonymous bool)
 	UpdateCommentSecret(commentUid uint, secret bool) error
 	CommentsClosed(postUid uint) bool
 	UpdateLikeComment(param models.CommentLikeParam)
@@ -198,7 +198,7 @@ func (r *NuboCommentRepository) InsertComment(param models.CommentWriteParam, re
 		param.PostUid,
 		param.UserUid,
 		param.Content,
-		time.Now().UnixMilli(),
+		models.WrittenAt(time.Now(), param.Anonymous),
 		0,
 		status,
 	)
@@ -213,6 +213,11 @@ func (r *NuboCommentRepository) InsertComment(param models.CommentWriteParam, re
 		query = fmt.Sprintf("UPDATE %s%s SET reply_uid = ? WHERE uid = ? LIMIT 1",
 			configs.Env.Prefix, models.TABLE_COMMENT)
 		if _, err := tx.ExecContext(only, query, insertId, insertId); err != nil {
+			return models.FAILED, err
+		}
+	}
+	if param.Anonymous {
+		if err := saveCommentKeyTx(tx, param.PostUid, uint(insertId), param.AnonymousKey); err != nil {
 			return models.FAILED, err
 		}
 	}
@@ -244,11 +249,11 @@ func (r *NuboCommentRepository) RemoveComment(commentUid uint) error {
 }
 
 // 기존 댓글 수정하기
-func (r *NuboCommentRepository) UpdateComment(commentUid uint, content string) {
+func (r *NuboCommentRepository) UpdateComment(commentUid uint, content string, anonymous bool) {
 	query := fmt.Sprintf("UPDATE %s%s SET content = ?, modified = ? WHERE uid = ? LIMIT 1",
 		configs.Env.Prefix, models.TABLE_COMMENT)
 
-	r.db.Exec(query, content, time.Now().UnixMilli(), commentUid)
+	r.db.Exec(query, content, models.WrittenAt(time.Now(), anonymous), commentUid)
 	searches.resetComments(r.db)
 }
 

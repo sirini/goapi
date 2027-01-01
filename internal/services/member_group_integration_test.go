@@ -196,7 +196,7 @@ func TestGroupOnlyBoardIsInvisibleToOutsidersMySQL(t *testing.T) {
 	if err := p.service.Board.ModifyPost(change); !errors.Is(err, ErrGroupOnly) {
 		t.Errorf("modify after leaving: %v", err)
 	}
-	if _, err := p.service.Board.LoadPost(p.board, post, writer); !errors.Is(err, ErrGroupOnly) {
+	if _, err := p.service.Board.LoadPost(p.board, post, writer, ""); !errors.Is(err, ErrGroupOnly) {
 		t.Errorf("load after leaving: %v", err)
 	}
 	if err := p.service.Comment.Modify(models.CommentModifyParam{ModifyTargetUid: comment, CommentWriteParam: models.CommentWriteParam{BoardUid: p.board, PostUid: post, UserUid: writer, Content: "<p>고친 댓글입니다</p>"}}); !errors.Is(err, ErrGroupOnly) {

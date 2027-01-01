@@ -156,6 +156,11 @@ func (s *NuboModerationService) CreateSanctions(param models.SanctionCreateParam
 	if s.repos.Auth.FindMyInfoByUid(param.UserUid).Uid != param.UserUid {
 		return fmt.Errorf("user not found")
 	}
+	if s.repos.Anonymous != nil {
+		if shared, err := s.repos.Anonymous.IsSharedWriter(param.UserUid); err != nil || shared {
+			return errors.Join(ErrAnonymousWriter, err)
+		}
+	}
 	param.Reason = utils.CutString(utils.Escape(utils.CutString(param.Reason, 300)), 500)
 	now := time.Now()
 	if err := s.repos.Moderation.InsertSanctions(param, uint64(now.UnixMilli())); err != nil {

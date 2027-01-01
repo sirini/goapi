@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -279,8 +280,39 @@ func SaveImage(inputBuffer []byte, outputPath string, width uint) error {
 	}})
 }
 
-// 본문 삽입용 이미지 저장하고 경로 반환
-func SaveInsertImage(inputPath string) (string, error) {
+// SaveAnonymousPhoto는 올린 사진을 촬영 정보 없이 다시 만들어 저장한다. 원본은 디스크에 쓰지 않는다.
+func SaveAnonymousPhoto(file *multipart.FileHeader) (string, error) {
+	source, err := file.Open()
+	if err != nil {
+		return "", err
+	}
+	defer source.Close()
+	buffer, err := io.ReadAll(source)
+	if err != nil {
+		return "", err
+	}
+	savePath, err := MakeSavePath(models.UPLOAD_ATTACH)
+	if err != nil {
+		return "", err
+	}
+	result := fmt.Sprintf("%s/%s.webp", savePath, uuid.New().String()[:8])
+	return result, defaultImageProcessor.ProcessBuffer(buffer, []imageprocessor.Variant{{
+		Path: result, Quality: 92, Format: imageprocessor.FormatWebP, Strip: true,
+	}})
+}
+
+// RoundFileTime은 파일의 수정 시각을 한 시간 단위로 맞춘다. 웹 서버가 이 시각을 그대로 알려 준다.
+func RoundFileTime(paths ...string) {
+	at := time.Now().Truncate(time.Hour)
+	for _, path := range paths {
+		if path != "" {
+			_ = os.Chtimes(path, at, at)
+		}
+	}
+}
+
+// 본문 삽입용 이미지 저장하고 경로 반환. strip이면 촬영 정보를 남기지 않는다.
+func SaveInsertImage(inputPath string, strip bool) (string, error) {
 	result := ""
 	savePath, err := MakeSavePath(models.UPLOAD_IMAGE)
 	if err != nil {
@@ -288,7 +320,13 @@ func SaveInsertImage(inputPath string) (string, error) {
 	}
 
 	result = fmt.Sprintf("%s/%s.webp", savePath, uuid.New().String()[:8])
-	err = ResizeImage(inputPath, result, configs.SIZE_CONTENT_INSERT.Number())
+	err = defaultImageProcessor.ProcessFile(inputPath, []imageprocessor.Variant{{
+		Path:    result,
+		Width:   configs.SIZE_CONTENT_INSERT.Number(),
+		Quality: 90,
+		Format:  imageprocessor.FormatWebP,
+		Strip:   strip,
+	}})
 	if err != nil {
 		return result, err
 	}

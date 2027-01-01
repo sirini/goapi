@@ -31,7 +31,7 @@ func TestVisitorIdentityPagesAndAdminAudit(t *testing.T) {
 	}
 	app := fiber.New()
 	active := func(uid uint) bool { return uid != 3 }
-	app.Post("/visit", securitylog.VisitHandler(active))
+	app.Post("/visit", securitylog.VisitHandler(active, func(boardId string) bool { return boardId == "secret-talk" }))
 	app.Get("/admin/visits", middlewares.AdminMiddleware(active), securitylog.VisitsReadHandler)
 	app.Get("/admin/stats", middlewares.AdminMiddleware(active), securitylog.VisitStatisticsHandler)
 	for _, tc := range []struct {
@@ -139,7 +139,7 @@ func TestVisitSensitivePathRedaction(t *testing.T) {
 	}
 	securitylog.Visits = store
 	app := fiber.New()
-	app.Post("/visit", securitylog.VisitHandler(nil))
+	app.Post("/visit", securitylog.VisitHandler(nil, nil))
 	for _, path := range []string{"/search/0/private-search", "/board/news/search/0/private-search/1", "/auth/change-password/2/private-code", "/community/auth/change-password/2/private-code", "/community/%73earch/0/private-search", "/AUTH/CHANGE-PASSWORD/2/private-code", "/SEARCH/0/private-search"} {
 		req := httptest.NewRequest("POST", "/visit", strings.NewReader(`{"path":"`+path+`"}`))
 		req.Header.Set("Content-Type", "application/json")

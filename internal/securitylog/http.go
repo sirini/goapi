@@ -10,10 +10,15 @@ import (
 // Default is initialized before serving requests; files are never publicly served.
 var Default *Store
 
+const hiddenRequest = "securityLogHidden"
+
+// Hide는 이 요청을 운영 기록에 남기지 않는다. 회원 번호, IP, 정확한 시각이 함께 남으면 익명 글을 쓴 사람을 찾을 수 있다.
+func Hide(c fiber.Ctx) { c.Locals(hiddenRequest, true) }
+
 func Middleware(c fiber.Ctx) error {
 	started := time.Now()
 	err := c.Next()
-	if Default == nil {
+	if hidden, _ := c.Locals(hiddenRequest).(bool); hidden || Default == nil {
 		return err
 	}
 	route := c.Route().Path

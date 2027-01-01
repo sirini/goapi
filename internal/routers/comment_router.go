@@ -11,6 +11,9 @@ func RegisterCommentRouters(api fiber.Router, h *handlers.Handler) {
 	comment := api.Group("/comment")
 	comment.Get("/list", h.Comment.CommentListHandler)
 
+	if h.Anonymous != nil {
+		comment.Use(h.Anonymous.HideAnonymousHandler)
+	}
 	protected := comment.Group("/", middlewares.JWTMiddleware(h.CanAuthenticate))
 	protected.Patch("/like", h.Comment.LikeCommentHandler)
 	protected.Patch("/reaction", h.Comment.SetReactionHandler)

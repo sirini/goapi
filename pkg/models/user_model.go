@@ -17,6 +17,8 @@ type UserInfoResult struct {
 	Admin     bool        `json:"admin"`
 	Blocked   bool        `json:"blocked"`
 	Badges    []UserBadge `json:"badges,omitempty"`
+	// 익명 게시판의 글에 함께 쓰는 이름이다. 회원이 아니다.
+	Anonymous bool `json:"anonymous,omitempty"`
 }
 
 // (로그인 한) 내 정보

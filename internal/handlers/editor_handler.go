@@ -84,7 +84,7 @@ func (h *NuboEditorHandler) LoadPostHandler(c fiber.Ctx) error {
 		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
-	result, err := h.service.Board.LoadPost(uint(boardUid), uint(postUid), uint(actionUserUid))
+	result, err := h.service.Board.LoadPost(uint(boardUid), uint(postUid), uint(actionUserUid), anonymousKey(c))
 	if err != nil {
 		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
@@ -116,6 +116,7 @@ func (h *NuboEditorHandler) ModifyPostHandler(c fiber.Ctx) error {
 		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 
+	parameter.AnonymousKey = anonymousKey(c)
 	err = h.service.Board.ModifyPost(models.EditorModifyParam{
 		EditorWriteParam: parameter,
 		PostUid:          uint(postUid),
@@ -160,6 +161,8 @@ func (h *NuboEditorHandler) RemoveAttachedFileHandler(c fiber.Ctx) error {
 		PostUid:  uint(postUid),
 		FileUid:  uint(fileUid),
 		UserUid:  uint(actionUserUid),
+
+		AnonymousKey: anonymousKey(c),
 	}); err != nil {
 		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
@@ -235,6 +238,7 @@ func (h *NuboEditorHandler) WritePostHandler(c fiber.Ctx) error {
 		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 
+	parameter.AnonymousKey = anonymousKey(c)
 	postUid, err := h.service.Board.WritePost(parameter)
 	if err != nil {
 		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)

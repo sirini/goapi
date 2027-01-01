@@ -116,6 +116,12 @@ func (r *NuboBoardRepository) loadBoardConfig(boardUid uint) (models.BoardConfig
 	// 규칙을 읽지 못한 설정은 저장해 두지 않고 다음에 다시 읽는다.
 	rule, err := loadBoardRule(r.db, boardUid)
 	config.Rule, config.Header, config.Footer = rule.Rule, rule.Header, rule.Footer
+	if err != nil {
+		return config, false
+	}
+	writerUid, err := anonymousWriterOf(r.db, boardUid)
+	// 확인하지 못했으면 익명 게시판으로 보고 기록을 남기지 않는다.
+	config.Anonymous = writerUid > 0 || err != nil
 	return config, err == nil
 }
 

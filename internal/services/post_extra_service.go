@@ -200,6 +200,9 @@ func checkPostExtras(repos *repositories.Repository, param *models.EditorWritePa
 // 표를 저장하고 지금까지의 결과와 글이 있는 게시판을 돌려준다.
 func (s *NuboPostExtraService) Vote(param models.PollVoteParam) (*models.Poll, uint, error) {
 	boardUid := s.repos.Noti.FindBoardUidByPostUid(param.PostUid)
+	if err := refuseAnonymous(s.repos, boardUid); err != nil {
+		return nil, 0, err
+	}
 	if err := checkPostAccess(s.repos, boardUid, param.PostUid, param.UserUid); err != nil {
 		return nil, 0, err
 	}

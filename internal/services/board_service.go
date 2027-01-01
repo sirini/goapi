@@ -8,6 +8,7 @@ import (
 	"log"
 	"mime/multipart"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -48,12 +49,12 @@ type BoardService interface {
 	RecordView(boardUid uint, postUid uint, userUid uint) error
 	LikeThisPost(param models.BoardViewLikeParam) error
 	SetPostReaction(param models.BoardReactionParam) (models.ReactionState, error)
-	LoadPost(boardUid uint, postUid uint, userUid uint) (models.EditorLoadPostResult, error)
+	LoadPost(boardUid uint, postUid uint, userUid uint, key string) (models.EditorLoadPostResult, error)
 	ModifyPost(param models.EditorModifyParam) error
 	MovePost(param models.BoardMovePostParam) error
 	RemoveAttachedFile(param models.EditorRemoveAttachedParam) error
 	RemoveInsertedImage(imageUid uint, userUid uint)
-	RemovePost(boardUid uint, postUid uint, userUid uint) error
+	RemovePost(boardUid uint, postUid uint, userUid uint, key string) error
 	SaveAttachments(param models.EditorSaveAttachedParam) error
 	SaveTags(boardUid uint, postUid uint, tags []string) error
 	SaveThumbnail(fileUid uint, postUid uint, path string) models.BoardThumbnail
@@ -539,9 +540,15 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 		metaWg.Go(func() { result.Scrapped = s.repos.Scrap.IsScrapped(param.UserUid, param.PostUid) })
 	}
 	metaWg.Go(func() {
+		if config.Anonymous {
+			return
+		}
 		result.WriterPosts, _ = s.repos.BoardView.GetWriterLatestPost(post.Writer.UserUid, viewer, latestLimit)
 	})
 	metaWg.Go(func() {
+		if config.Anonymous {
+			return
+		}
 		result.WriterComments, _ = s.repos.BoardView.GetWriterLatestComment(post.Writer.UserUid, viewer, latestLimit)
 	})
 	if !locked && !post.Lacks.Tags {
@@ -600,6 +607,7 @@ func (s *NuboBoardService) firstComments(param models.BoardViewParam, total uint
 		return nil, err
 	}
 	hideSecretComments(s.repos, comments, param.BoardUid, param.PostUid, param.UserUid)
+	nameAnonymousComments(s.repos, param.BoardUid, param.PostUid, comments)
 	attachFeaturedBadgesToComments(s.repos.Badge, comments)
 	result.Comments = comments
 	return result, nil
@@ -733,6 +741,9 @@ func (s *NuboBoardService) SetPostReaction(param models.BoardReactionParam) (mod
 // 리액션 쓰기는 삭제된 글, 작성자 차단 관계, 열람 권한이 없는 비밀글, 게시판 열람 자격을 거부한다.
 // 포인트는 차감하지 않고 열람 가능 여부만 확인한다.
 func (s *NuboBoardService) checkPostReactionAccess(postUid uint, boardUid uint, userUid uint) error {
+	if err := refuseAnonymous(s.repos, boardUid); err != nil {
+		return err
+	}
 	if err := s.checkPostReadable(postUid, boardUid, userUid); err != nil {
 		return err
 	}
@@ -768,7 +779,7 @@ func (s *NuboBoardService) checkPostReadable(postUid uint, boardUid uint, userUi
 }
 
 // 게시글 수정 시 기존 정보들 가져오기
-func (s *NuboBoardService) LoadPost(boardUid uint, postUid uint, userUid uint) (models.EditorLoadPostResult, error) {
+func (s *NuboBoardService) LoadPost(boardUid uint, postUid uint, userUid uint, key string) (models.EditorLoadPostResult, error) {
 	result := models.EditorLoadPostResult{}
 	if !s.repos.BoardView.IsPostInBoard(postUid, boardUid) {
 		return result, fmt.Errorf("post does not belong to this board")
@@ -778,7 +789,14 @@ func (s *NuboBoardService) LoadPost(boardUid uint, postUid uint, userUid uint) (
 		return result, err
 	}
 	isAdmin := s.repos.Auth.CheckPermissionByUid(userUid, boardUid)
-	isAuthor := s.repos.BoardView.IsWriter(models.TABLE_POST, postUid, userUid)
+	isAuthor, anonymous, err := contentAuthor(s.repos, boardUid, models.TABLE_POST, postUid, userUid, key)
+	if err != nil {
+		return result, err
+	}
+	// 관리자도 남의 익명 글은 지울 수만 있고 고칠 수는 없다.
+	if anonymous && !isAuthor {
+		return result, ErrAnonymousKey
+	}
 	if !isAdmin && !isAuthor {
 		return result, fmt.Errorf("you have no permission to edit this post")
 	}
@@ -838,6 +856,9 @@ func (s *NuboBoardService) MovePost(param models.BoardMovePostParam) error {
 func (s *NuboBoardService) checkBoardChange(userUid uint, boardUid uint, targetBoardUid uint) error {
 	sourceConfig := s.repos.Board.GetBoardConfig(boardUid)
 	targetConfig := s.repos.Board.GetBoardConfig(targetBoardUid)
+	if sourceConfig.Anonymous || targetConfig.Anonymous {
+		return ErrAnonymousOff
+	}
 	if sourceConfig.Type.HasPostDetail() || targetConfig.Type.HasPostDetail() {
 		return fmt.Errorf("trade and deal posts cannot be moved through the generic board endpoint")
 	}
@@ -867,9 +888,24 @@ func (s *NuboBoardService) ModifyPost(param models.EditorModifyParam) error {
 		param.Deal = nil
 	}
 	isAdmin := s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid)
-	isAuthor := s.repos.BoardView.IsWriter(models.TABLE_POST, param.PostUid, param.UserUid)
+	isAuthor, anonymous, err := contentAuthor(s.repos, param.BoardUid, models.TABLE_POST, param.PostUid, param.UserUid, param.AnonymousKey)
+	if err != nil {
+		return err
+	}
+	if anonymous && !isAuthor {
+		return ErrAnonymousKey
+	}
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("only the author can edit this post")
+	}
+	onAnonymousBoard := s.repos.Board.GetBoardConfig(param.BoardUid).Anonymous
+	if anonymous {
+		if err := prepareAnonymousPost(&param.EditorWriteParam); err != nil {
+			return err
+		}
+	} else if onAnonymousBoard {
+		// 이름을 걸고 쓴 공지를 보통 글로 내리면 혼자 이름이 드러난 글이 된다.
+		param.IsNotice, param.Poll = true, nil
 	}
 	if err := checkGate(s.repos, param.BoardUid, param.UserUid, models.BOARD_ACTION_WRITE); err != nil {
 		return err
@@ -908,7 +944,7 @@ func (s *NuboBoardService) ModifyPost(param models.EditorModifyParam) error {
 		}
 	}
 	s.repos.BoardView.RemovePostTags(param.PostUid)
-	err := s.repos.BoardEdit.UpdatePost(param)
+	err = s.repos.BoardEdit.UpdatePost(param)
 	if err != nil {
 		return err
 	}
@@ -923,6 +959,8 @@ func (s *NuboBoardService) ModifyPost(param models.EditorModifyParam) error {
 		BoardUid: param.BoardUid,
 		PostUid:  param.PostUid,
 		Files:    param.Files,
+
+		Anonymous: onAnonymousBoard,
 	})
 }
 
@@ -932,7 +970,13 @@ func (s *NuboBoardService) RemoveAttachedFile(param models.EditorRemoveAttachedP
 		return fmt.Errorf("file does not belong to this post")
 	}
 	isAdmin := s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid)
-	isAuthor := s.repos.BoardView.IsWriter(models.TABLE_POST, param.PostUid, param.UserUid)
+	isAuthor, anonymous, err := contentAuthor(s.repos, param.BoardUid, models.TABLE_POST, param.PostUid, param.UserUid, param.AnonymousKey)
+	if err != nil {
+		return err
+	}
+	if anonymous && !isAuthor {
+		return ErrAnonymousKey
+	}
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("you have no permission to remove this file")
 	}
@@ -964,12 +1008,18 @@ func (s *NuboBoardService) RemoveInsertedImage(imageUid uint, userUid uint) {
 }
 
 // 게시글 삭제하기
-func (s *NuboBoardService) RemovePost(boardUid uint, postUid uint, userUid uint) error {
+func (s *NuboBoardService) RemovePost(boardUid uint, postUid uint, userUid uint, key string) error {
 	if !s.repos.BoardView.IsPostInBoard(postUid, boardUid) {
 		return fmt.Errorf("post does not belong to this board")
 	}
 	isAdmin := s.repos.Auth.CheckPermissionByUid(userUid, boardUid)
-	isAuthor := s.repos.BoardView.IsWriter(models.TABLE_POST, postUid, userUid)
+	isAuthor, anonymous, err := contentAuthor(s.repos, boardUid, models.TABLE_POST, postUid, userUid, key)
+	if err != nil {
+		return err
+	}
+	if anonymous && !isAdmin && !isAuthor {
+		return ErrAnonymousKey
+	}
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("you have no permission to remove this post")
 	}
@@ -986,6 +1036,13 @@ func (s *NuboBoardService) RemovePost(boardUid uint, postUid uint, userUid uint)
 
 // 글과 댓글을 지운 상태로 두고 첨부한 파일을 없앤다. 되돌릴 수 없다.
 func (s *NuboBoardService) erasePost(postUid uint) error {
+	anonymous := false
+	if s.repos.Anonymous != nil {
+		var err error
+		if anonymous, err = isAnonymousContent(s.repos, s.repos.Noti.FindBoardUidByPostUid(postUid), models.TABLE_POST, postUid); err != nil {
+			return err
+		}
+	}
 	if err := s.repos.BoardView.RemovePost(postUid); err != nil {
 		return err
 	}
@@ -995,6 +1052,9 @@ func (s *NuboBoardService) erasePost(postUid uint) error {
 
 	for _, path := range removes {
 		_ = utils.RemoveUploadFile(path)
+	}
+	if anonymous {
+		return s.repos.Anonymous.Erase(models.TABLE_POST, postUid)
 	}
 	return nil
 }
@@ -1033,12 +1093,20 @@ type savedAttachment struct {
 // 실패해도 호출자가 되돌릴 수 있도록 등록을 마친 파일은 바로 saved에 남긴다.
 func (s *NuboBoardService) saveAttachmentsInOrder(param models.EditorSaveAttachedParam, saved *[]*savedAttachment) error {
 	for _, file := range param.Files {
-		savedPath, err := utils.SaveAttachmentFile(file)
+		name := utils.CutString(file.Filename, 100)
+		save := utils.SaveAttachmentFile
+		if param.Anonymous {
+			save = utils.SaveAnonymousPhoto
+		}
+		savedPath, err := save(file)
 		if err != nil {
 			if savedPath != "" {
 				_ = os.Remove(savedPath)
 			}
 			return err
+		}
+		if param.Anonymous {
+			name = "photo-" + filepath.Base(savedPath)
 		}
 		publicPath, err := utils.PublicUploadPath(savedPath)
 		if err != nil {
@@ -1048,8 +1116,10 @@ func (s *NuboBoardService) saveAttachmentsInOrder(param models.EditorSaveAttache
 		fileUid, err := s.repos.BoardEdit.InsertFile(models.EditorSaveFileParam{
 			BoardUid: param.BoardUid,
 			PostUid:  param.PostUid,
-			Name:     utils.CutString(file.Filename, 100),
+			Name:     name,
 			Path:     publicPath,
+
+			Anonymous: param.Anonymous,
 		})
 		if err != nil {
 			_ = os.Remove(savedPath)
@@ -1062,7 +1132,7 @@ func (s *NuboBoardService) saveAttachmentsInOrder(param models.EditorSaveAttache
 
 	images := make([]*savedAttachment, 0, len(*saved))
 	for _, attachment := range *saved {
-		if utils.IsImage(attachment.file.Filename) {
+		if param.Anonymous || utils.IsImage(attachment.file.Filename) {
 			images = append(images, attachment)
 		}
 	}
@@ -1071,7 +1141,7 @@ func (s *NuboBoardService) saveAttachmentsInOrder(param models.EditorSaveAttache
 	for _, image := range images {
 		wg.Go(func() {
 			image.thumb, image.err = utils.SaveThumbnailImage(image.savedPath)
-			if image.err == nil {
+			if image.err == nil && !param.Anonymous {
 				image.exif = utils.ExtractExif(image.savedPath)
 			}
 		})
@@ -1096,6 +1166,10 @@ func (s *NuboBoardService) saveAttachmentsInOrder(param models.EditorSaveAttache
 			PostUid:        param.PostUid,
 		}); err != nil {
 			return err
+		}
+		if param.Anonymous {
+			utils.RoundFileTime(image.savedPath, image.thumb.Small, utils.MediumPhotoPath(image.thumb.Small), image.thumb.Large)
+			continue
 		}
 		if err := s.repos.BoardEdit.InsertExif(image.fileUid, param.PostUid, image.exif); err != nil {
 			return err
@@ -1202,6 +1276,17 @@ func (s *NuboBoardService) UploadInsertImage(boardUid uint, userUid uint, images
 		return imagePaths, fmt.Errorf("not enough point")
 	}
 
+	writerUid, err := anonymousWriter(s.repos, boardUid)
+	if err != nil {
+		return imagePaths, err
+	}
+	if writerUid > 0 {
+		if err := reserveAnonymous(anonymousImages, userUid); err != nil {
+			return imagePaths, err
+		}
+		userUid = writerUid
+	}
+
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	tempPaths := make([]string, 0)
@@ -1230,7 +1315,7 @@ func (s *NuboBoardService) UploadInsertImage(boardUid uint, userUid uint, images
 				return
 			}
 
-			imagePath, err := utils.SaveInsertImage(tempPath)
+			imagePath, err := utils.SaveInsertImage(tempPath, writerUid > 0)
 			if err != nil {
 				mu.Lock()
 				errors = append(errors, err)
@@ -1242,6 +1327,9 @@ func (s *NuboBoardService) UploadInsertImage(boardUid uint, userUid uint, images
 
 			mu.Lock()
 			tempPaths = append(tempPaths, tempPath)
+			if writerUid > 0 {
+				utils.RoundFileTime(imagePath)
+			}
 			publicImagePath, pathErr := utils.PublicUploadPath(imagePath)
 			if pathErr != nil {
 				errors = append(errors, pathErr)
@@ -1267,7 +1355,7 @@ func (s *NuboBoardService) UploadInsertImage(boardUid uint, userUid uint, images
 		return nil, errors[0]
 	}
 
-	if err := s.repos.BoardEdit.InsertImagePaths(boardUid, userUid, imagePaths); err != nil {
+	if err := s.repos.BoardEdit.InsertImagePaths(boardUid, userUid, imagePaths, writerUid > 0); err != nil {
 		for _, imagePath := range imagePaths {
 			_ = utils.RemoveUploadFile(imagePath)
 		}
@@ -1309,6 +1397,22 @@ func (s *NuboBoardService) WritePost(param models.EditorWriteParam) (uint, error
 	if needPt < 0 && userPt < utils.Abs(needPt) {
 		return models.FAILED, fmt.Errorf("not enough point")
 	}
+	writerUid, err := anonymousWriter(s.repos, param.BoardUid)
+	if err != nil {
+		return models.FAILED, err
+	}
+	onAnonymousBoard := writerUid > 0
+	if onAnonymousBoard {
+		if param.IsNotice && s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid) {
+			// 공지는 게시판 관리자가 이름을 걸고 쓴다.
+			writerUid, param.Poll = 0, nil
+			if err := checkAnonymousFiles(param.Files); err != nil {
+				return models.FAILED, err
+			}
+		} else if err := prepareAnonymousPost(&param); err != nil {
+			return models.FAILED, err
+		}
+	}
 	if err := applyBoardRule(s.repos, &param, 0); err != nil {
 		return models.FAILED, err
 	}
@@ -1331,12 +1435,20 @@ func (s *NuboBoardService) WritePost(param models.EditorWriteParam) (uint, error
 		}
 	}
 
-	postUid, err := s.repos.BoardEdit.InsertPost(param, models.UpdatePointParam{
+	point := models.UpdatePointParam{
 		UserUid:  param.UserUid,
 		BoardUid: param.BoardUid,
 		Action:   models.POINT_ACTION_WRITE,
 		Point:    needPt,
-	})
+	}
+	if param.Anonymous {
+		if err := reserveAnonymous(anonymousPosts, param.UserUid); err != nil {
+			return models.FAILED, err
+		}
+		// 여기부터는 누가 썼는지 알 수 없다. 포인트와 업적, 알림, 메일처럼 회원과 이어지는 일은 하지 않는다.
+		param.UserUid, point = writerUid, models.UpdatePointParam{}
+	}
+	postUid, err := s.repos.BoardEdit.InsertPost(param, point)
 	if err != nil {
 		return postUid, err
 	}
@@ -1349,9 +1461,14 @@ func (s *NuboBoardService) WritePost(param models.EditorWriteParam) (uint, error
 		BoardUid: param.BoardUid,
 		PostUid:  postUid,
 		Files:    param.Files,
+
+		Anonymous: onAnonymousBoard,
 	}); err != nil {
 		attachmentsSaved = false
 		log.Printf("board: failed to save attachments for post %d: %v", postUid, err)
+	}
+	if param.Anonymous {
+		return postUid, nil
 	}
 	grantAchievement(s.repos.Badge, param.UserUid, models.BADGE_FIRST_POST, "post", postUid)
 	s.managers.OnPostCreated(param, postUid)

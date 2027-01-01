@@ -19,6 +19,9 @@ func RegisterBoardRouters(api fiber.Router, h *handlers.Handler) {
 	board.Get("/user/summary", h.Board.PublicUserSummaryHandler)
 	board.Get("/transfer", h.Board.TransferHandler)
 
+	if h.Anonymous != nil {
+		board.Delete("/remove/post", h.Anonymous.HideAnonymousHandler)
+	}
 	protected := board.Group("/", middlewares.JWTMiddleware(h.CanAuthenticate))
 	protected.Get("/download", h.Board.DownloadHandler)
 	protected.Get("/my/studio", h.Board.MyStudioHandler)

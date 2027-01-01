@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -24,7 +25,7 @@ type BoardEditRepository interface {
 	InsertFile(param models.EditorSaveFileParam) (uint, error)
 	InsertFileThumbnail(param models.EditorSaveThumbnailParam) error
 	InsertImageDescription(fileUid uint, postUid uint, description string) error
-	InsertImagePaths(boardUid uint, userUid uint, paths []string) error
+	InsertImagePaths(boardUid uint, userUid uint, paths []string, anonymous bool) error
 	InsertPost(param models.EditorWriteParam, point models.UpdatePointParam) (uint, error)
 	InsertPostHashtag(boardUid uint, postUid uint, hashtagUid uint) error
 	InsertTag(boardUid uint, postUid uint, tag string) (uint, error)
@@ -189,7 +190,7 @@ func (r *NuboBoardEditRepository) InsertExif(fileUid uint, postUid uint, exif mo
 func (r *NuboBoardEditRepository) InsertFile(param models.EditorSaveFileParam) (uint, error) {
 	query := fmt.Sprintf(`INSERT INTO %s%s (board_uid, post_uid, name, path, timestamp) 
 												VALUES (?, ?, ?, ?, ?)`, configs.Env.Prefix, models.TABLE_FILE)
-	result, err := r.db.Exec(query, param.BoardUid, param.PostUid, param.Name, param.Path, time.Now().UnixMilli())
+	result, err := r.db.Exec(query, param.BoardUid, param.PostUid, param.Name, param.Path, models.WrittenAt(time.Now(), param.Anonymous))
 	if err != nil {
 		return models.FAILED, err
 	}
@@ -217,12 +218,12 @@ func (r *NuboBoardEditRepository) InsertImageDescription(fileUid uint, postUid u
 }
 
 // 게시글에 삽입한 이미지 정보들을 한 번에 저장하기
-func (r *NuboBoardEditRepository) InsertImagePaths(boardUid uint, userUid uint, paths []string) error {
+func (r *NuboBoardEditRepository) InsertImagePaths(boardUid uint, userUid uint, paths []string, anonymous bool) error {
 	query := fmt.Sprintf("INSERT INTO %s%s (board_uid, user_uid, path, timestamp) VALUES ",
 		configs.Env.Prefix, models.TABLE_IMAGE)
 
 	values := make([]any, 0)
-	now := time.Now().UnixMilli()
+	now := models.WrittenAt(time.Now(), anonymous)
 
 	for _, path := range paths {
 		query += "(?, ?, ?, ?),"
@@ -261,7 +262,7 @@ func (r *NuboBoardEditRepository) InsertPost(param models.EditorWriteParam, poin
 		categoryUid,
 		param.Title,
 		param.Content,
-		time.Now().UnixMilli(),
+		models.WrittenAt(time.Now(), param.Anonymous),
 		0,
 		0,
 		status,
@@ -273,6 +274,16 @@ func (r *NuboBoardEditRepository) InsertPost(param models.EditorWriteParam, poin
 	insertId, err := result.LastInsertId()
 	if err != nil {
 		return models.FAILED, err
+	}
+	if param.Anonymous {
+		if err := savePostKeyTx(tx, uint(insertId), param.AnonymousKey); err != nil {
+			return models.FAILED, err
+		}
+	} else if !param.IsNotice {
+		// 글을 쓰는 사이에 게시판이 익명으로 바뀌었으면 회원 번호를 남기지 않는다.
+		if writerUid, err := anonymousWriterOf(tx, param.BoardUid); err != nil || writerUid > 0 {
+			return models.FAILED, errors.Join(ErrAnonymousBoard, err)
+		}
 	}
 	if err := saveDealTx(tx, uint(insertId), param.Deal); err != nil {
 		return models.FAILED, err
@@ -305,7 +316,8 @@ func (r *NuboBoardEditRepository) InsertTag(boardUid uint, postUid uint, tag str
 	query := fmt.Sprintf("INSERT INTO %s%s (name, used, timestamp) VALUES (?, ?, ?)",
 		configs.Env.Prefix, models.TABLE_HASHTAG)
 
-	result, err := r.db.Exec(query, tag, 1, time.Now().UnixMilli())
+	// 태그가 처음 쓰인 시각으로 익명 글을 쓴 시각을 알 수 없게 한 시간 단위로만 남긴다.
+	result, err := r.db.Exec(query, tag, 1, models.WrittenAt(time.Now(), true))
 	if err != nil {
 		return models.FAILED, err
 	}
@@ -358,8 +370,11 @@ func (r *NuboBoardEditRepository) UpdatePost(param models.EditorModifyParam) err
 	if err != nil {
 		return err
 	}
-	if err := keepRevisionTx(tx, param.PostUid, param.UserUid, param.Title, param.Content); err != nil {
-		return err
+	// 고치기 전의 글과 고친 시각은 익명 글에는 남기지 않는다.
+	if !param.Anonymous {
+		if err := keepRevisionTx(tx, param.PostUid, param.UserUid, param.Title, param.Content); err != nil {
+			return err
+		}
 	}
 	query := fmt.Sprintf(`UPDATE %s%s SET category_uid = ?, title = ?, content = ?, modified = ?, status = ? 
 												WHERE uid = ? LIMIT 1`, configs.Env.Prefix, models.TABLE_POST)
@@ -370,7 +385,7 @@ func (r *NuboBoardEditRepository) UpdatePost(param models.EditorModifyParam) err
 		categoryUid,
 		param.Title,
 		param.Content,
-		time.Now().UnixMilli(),
+		models.WrittenAt(time.Now(), param.Anonymous),
 		status,
 		param.PostUid,
 	)
