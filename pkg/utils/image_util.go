@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/sirini/goapi/internal/configs"
 	"github.com/sirini/goapi/pkg/imageprocessor"
 	"github.com/sirini/goapi/pkg/models"
+	"golang.org/x/image/webp"
 )
 
 var defaultImageProcessor imageprocessor.Processor = newDefaultImageProcessor()
@@ -311,6 +313,41 @@ func RoundFileTime(paths ...string) {
 	}
 }
 
+// ShrinkImage는 이미지가 width보다 클 때만 줄여서 .webp 형식으로 저장한다.
+func ShrinkImage(inputPath string, outputPath string, width uint) error {
+	return defaultImageProcessor.ProcessFile(inputPath, []imageprocessor.Variant{{
+		Path: outputPath, Width: width, NoEnlarge: true, Quality: 90, Format: imageprocessor.FormatWebP,
+	}})
+}
+
+// 본문 사진은 이름에 가로 크기를 적는다(<8자리>-w<가로>.webp). 가로가 이 값보다 크면 짝인 작은 사진
+// <8자리>-w1024.webp도 함께 있다. 웹의 app/utils/bodyPhoto.ts가 같은 규칙으로 읽는다.
+const smallInsertOver = 1280
+
+var insertPhotoName = regexp.MustCompile(`^(.*/[0-9a-f]{8})-w([0-9]{1,5})\.webp$`)
+
+// SmallInsertPath는 본문 사진과 짝인 작은 사진의 경로를 돌려준다. 짝이 없으면 빈 값이다.
+func SmallInsertPath(path string) string {
+	parts := insertPhotoName.FindStringSubmatch(path)
+	if parts == nil {
+		return ""
+	}
+	if width, err := strconv.Atoi(parts[2]); err != nil || width <= smallInsertOver {
+		return ""
+	}
+	return fmt.Sprintf("%s-w%d.webp", parts[1], mediumPhotoWidth)
+}
+
+func webpWidth(path string) (int, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer file.Close()
+	config, err := webp.DecodeConfig(file)
+	return config.Width, err
+}
+
 // 본문 삽입용 이미지 저장하고 경로 반환. strip이면 촬영 정보를 남기지 않는다.
 func SaveInsertImage(inputPath string, strip bool) (string, error) {
 	result := ""
@@ -319,16 +356,36 @@ func SaveInsertImage(inputPath string, strip bool) (string, error) {
 		return result, err
 	}
 
-	result = fmt.Sprintf("%s/%s.webp", savePath, uuid.New().String()[:8])
-	err = defaultImageProcessor.ProcessFile(inputPath, []imageprocessor.Variant{{
-		Path:    result,
-		Width:   configs.SIZE_CONTENT_INSERT.Number(),
-		Quality: 90,
-		Format:  imageprocessor.FormatWebP,
-		Strip:   strip,
-	}})
+	base := fmt.Sprintf("%s/%s", savePath, uuid.New().String()[:8])
+	// 줄인 뒤에야 가로를 알 수 있으므로 저장한 다음 이름을 붙인다.
+	large, small := base+".webp", fmt.Sprintf("%s-w%d.webp", base, mediumPhotoWidth)
+	err = defaultImageProcessor.ProcessFile(inputPath, []imageprocessor.Variant{
+		{
+			Path: large, Width: configs.SIZE_CONTENT_INSERT.Number(), NoEnlarge: true,
+			Quality: 90, Format: imageprocessor.FormatWebP, Strip: strip,
+		},
+		{
+			Path: small, Width: mediumPhotoWidth, NoEnlarge: true,
+			Quality: mediumPhotoQuality, Format: imageprocessor.FormatWebP, Strip: true,
+		},
+	})
+	width := 0
+	if err == nil {
+		width, err = webpWidth(large)
+	}
 	if err != nil {
-		return result, err
+		_ = os.Remove(large)
+		_ = os.Remove(small)
+		return "", err
+	}
+	result = fmt.Sprintf("%s-w%d.webp", base, width)
+	if SmallInsertPath(result) == "" {
+		_ = os.Remove(small)
+	}
+	if err := os.Rename(large, result); err != nil {
+		_ = os.Remove(large)
+		_ = os.Remove(small)
+		return "", err
 	}
 	return result, nil
 }

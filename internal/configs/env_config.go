@@ -336,7 +336,7 @@ func LoadConfig() error {
 		Domain:                   getEnv("GOAPI_DOMAIN", "http://localhost"),
 		Title:                    getEnv("GOAPI_TITLE", "NUBO"),
 		ProfileSize:              getEnv("GOAPI_PROFILE_SIZE", "256"),
-		ContentInsertSize:        getEnv("GOAPI_CONTENT_INSERT_SIZE", "640"),
+		ContentInsertSize:        getEnv("GOAPI_CONTENT_INSERT_SIZE", "2048"),
 		ThumbnailSize:            getEnv("GOAPI_THUMBNAIL_SIZE", "512"),
 		FullSize:                 getEnv("GOAPI_FULL_SIZE", "2400"),
 		FileSizeLimit:            getEnv("GOAPI_FILE_SIZE_LIMIT", "104857600"),
@@ -468,7 +468,7 @@ func (s ImageSize) Number() uint {
 	switch s {
 	case SIZE_CONTENT_INSERT:
 		target = Env.ContentInsertSize
-		defaultValue = 640
+		defaultValue = 2048
 	case SIZE_THUMBNAIL:
 		target = Env.ThumbnailSize
 		defaultValue = 512

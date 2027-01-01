@@ -211,12 +211,12 @@ func (w *photoWorker) move(job FileJob) error {
 	var exif models.BoardExif
 	switch job.Kind {
 	case FileInline, FileProfile:
-		width := configs.SIZE_PROFILE.Number()
+		width, resize := configs.SIZE_PROFILE.Number(), utils.ResizeImage
 		if job.Kind == FileInline {
-			width = max(inlineWidth, configs.SIZE_CONTENT_INSERT.Number())
+			width, resize = max(inlineWidth, configs.SIZE_CONTENT_INSERT.Number()), utils.ShrinkImage
 		}
 		// 움직이는 사진은 그대로 두고, 읽지 못하는 사진은 원본을 복사한다.
-		if path.Ext(job.saved) == ".gif" || utils.ResizeImage(source, target, width) != nil {
+		if path.Ext(job.saved) == ".gif" || resize(source, target, width) != nil {
 			err = copyFile(source, target)
 		}
 	default:

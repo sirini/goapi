@@ -1289,72 +1289,10 @@ func (s *NuboBoardService) UploadInsertImage(boardUid uint, userUid uint, images
 		userUid = writerUid
 	}
 
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	tempPaths := make([]string, 0)
-	errors := make([]error, 0)
-
-	for _, header := range images {
-		wg.Add(1)
-
-		go func(h *multipart.FileHeader) {
-			defer wg.Done()
-
-			file, err := h.Open()
-			if err != nil {
-				mu.Lock()
-				errors = append(errors, err)
-				mu.Unlock()
-				return
-			}
-			defer file.Close()
-
-			tempPath, err := utils.SaveUploadedFile(file, h.Filename)
-			if err != nil {
-				mu.Lock()
-				errors = append(errors, err)
-				mu.Unlock()
-				return
-			}
-
-			imagePath, err := utils.SaveInsertImage(tempPath, writerUid > 0)
-			if err != nil {
-				mu.Lock()
-				errors = append(errors, err)
-				mu.Unlock()
-
-				os.Remove(tempPath)
-				return
-			}
-
-			mu.Lock()
-			tempPaths = append(tempPaths, tempPath)
-			if writerUid > 0 {
-				utils.RoundFileTime(imagePath)
-			}
-			publicImagePath, pathErr := utils.PublicUploadPath(imagePath)
-			if pathErr != nil {
-				errors = append(errors, pathErr)
-				_ = os.Remove(imagePath)
-				mu.Unlock()
-				return
-			}
-			imagePaths = append(imagePaths, publicImagePath)
-			mu.Unlock()
-
-		}(header)
-	}
-
-	wg.Wait()
-
-	if len(errors) > 0 {
-		for _, tempPath := range tempPaths {
-			_ = os.Remove(tempPath)
-		}
-		for _, imagePath := range imagePaths {
-			_ = utils.RemoveUploadFile(imagePath)
-		}
-		return nil, errors[0]
+	// 사진마다 걸리는 시간이 다르다. 먼저 끝난 차례가 아니라 고른 차례로 돌려준다.
+	imagePaths, err = saveInsertImages(images, writerUid > 0)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := s.repos.BoardEdit.InsertImagePaths(boardUid, userUid, imagePaths, writerUid > 0); err != nil {
@@ -1364,10 +1302,59 @@ func (s *NuboBoardService) UploadInsertImage(boardUid uint, userUid uint, images
 		return nil, err
 	}
 
-	for _, tempPath := range tempPaths {
-		_ = os.Remove(tempPath)
-	}
 	return imagePaths, nil
+}
+
+// 본문 사진들을 함께 저장하고 받은 차례대로 공개 경로를 돌려준다. 하나라도 실패하면 모두 지운다.
+func saveInsertImages(images []*multipart.FileHeader, anonymous bool) ([]string, error) {
+	paths := make([]string, len(images))
+	errs := make([]error, len(images))
+	var wg sync.WaitGroup
+	// 메모리가 작은 서버에서 큰 사진 여러 장을 한꺼번에 펼치지 않는다.
+	slots := make(chan struct{}, 3)
+	for index, header := range images {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			paths[index], errs[index] = saveInsertImage(header, anonymous)
+		})
+	}
+	wg.Wait()
+	if err := errors.Join(errs...); err != nil {
+		for _, path := range paths {
+			if path != "" {
+				_ = utils.RemoveUploadFile(path)
+			}
+		}
+		return nil, err
+	}
+	return paths, nil
+}
+
+func saveInsertImage(header *multipart.FileHeader, anonymous bool) (string, error) {
+	file, err := header.Open()
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	tempPath, err := utils.SaveUploadedFile(file, header.Filename)
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tempPath)
+	imagePath, err := utils.SaveInsertImage(tempPath, anonymous)
+	if err != nil {
+		return "", err
+	}
+	if anonymous {
+		utils.RoundFileTime(imagePath, utils.SmallInsertPath(imagePath))
+	}
+	publicPath, err := utils.PublicUploadPath(imagePath)
+	if err != nil {
+		_ = os.Remove(imagePath)
+		_ = os.Remove(utils.SmallInsertPath(imagePath))
+	}
+	return publicPath, err
 }
 
 // 새 게시글 작성하기

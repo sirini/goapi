@@ -85,7 +85,7 @@ func (p *GovipsProcessor) process(source *vips.ImageRef, variants []Variant) err
 			return fmt.Errorf("copy image for %q: %w", variant.Path, err)
 		}
 
-		if variant.Width > 0 {
+		if variant.Width > 0 && !(variant.NoEnlarge && image.Width() <= int(variant.Width)) {
 			scale := float64(variant.Width) / float64(image.Width())
 			if err := image.Resize(scale, vips.KernelLanczos3); err != nil {
 				image.Close()

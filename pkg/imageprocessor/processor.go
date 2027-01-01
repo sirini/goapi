@@ -17,6 +17,8 @@ type Variant struct {
 	Width   uint
 	Quality int
 	Format  Format
+	// 원본이 Width보다 작으면 늘리지 않고 그대로 둔다.
+	NoEnlarge bool
 	// 촬영 정보와 위치를 결과에 남기지 않는다.
 	Strip bool
 }
