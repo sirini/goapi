@@ -302,6 +302,9 @@ func (r *NuboBoardEditRepository) InsertPost(param models.EditorWriteParam, poin
 	if err := savePostExtrasTx(tx, uint(insertId), param.Fields, param.Poll); err != nil {
 		return models.FAILED, err
 	}
+	if err := savePostMetaTx(tx, uint(insertId), param.Meta); err != nil {
+		return models.FAILED, err
+	}
 	if err := tx.Commit(); err != nil {
 		return models.FAILED, err
 	}
@@ -407,6 +410,9 @@ func (r *NuboBoardEditRepository) UpdatePost(param models.EditorModifyParam) err
 		return err
 	}
 	if err := savePostExtrasTx(tx, param.PostUid, param.Fields, param.Poll); err != nil {
+		return err
+	}
+	if err := savePostMetaTx(tx, param.PostUid, param.Meta); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

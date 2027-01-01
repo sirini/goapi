@@ -13,6 +13,7 @@ type DraftHandler interface {
 	DraftListHandler(c fiber.Ctx) error
 	DraftLoadHandler(c fiber.Ctx) error
 	DraftRemoveHandler(c fiber.Ctx) error
+	DraftPublishHandler(c fiber.Ctx) error
 	DraftSaveHandler(c fiber.Ctx) error
 	TemplateLoadHandler(c fiber.Ctx) error
 	TemplateSaveHandler(c fiber.Ctx) error
@@ -65,6 +66,19 @@ func (h *NuboDraftHandler) DraftSaveHandler(c fiber.Ctx) error {
 		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	return utils.Ok(c, draft)
+}
+
+// 쓰다 만 글을 올릴 시각을 정하거나 취소한다.
+func (h *NuboDraftHandler) DraftPublishHandler(c fiber.Ctx) error {
+	param := models.PublishDraftParam{}
+	if err := c.Bind().Body(&param); err != nil || param.Uid < 1 {
+		return utils.Err(c, "invalid parameters", models.CODE_INVALID_PARAMETER)
+	}
+	param.UserUid = signedInUid(c)
+	if err := h.service.Publish.Schedule(param); err != nil {
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
+	}
+	return utils.Ok(c, nil)
 }
 
 func (h *NuboDraftHandler) DraftRemoveHandler(c fiber.Ctx) error {

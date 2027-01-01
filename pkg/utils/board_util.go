@@ -108,6 +108,7 @@ func CheckWriteParams(c fiber.Ctx) (models.EditorWriteParam, error) {
 		CommentsClosed: commentsClosed,
 		Fields:         fields,
 		Poll:           poll,
+		Meta:           checkPostMeta(c, form.Value),
 
 		Context:     c,
 		BoardUid:    uint(boardUid),

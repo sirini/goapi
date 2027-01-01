@@ -54,6 +54,7 @@ func (r *NuboManageRepository) CopyPost(postUid uint, targetBoardUid uint, files
 	}{
 		{"INSERT INTO {p}post_hashtag (board_uid, post_uid, hashtag_uid) SELECT ?, ?, hashtag_uid FROM {p}post_hashtag WHERE post_uid = ?", []any{targetBoardUid, insertId, postUid}},
 		{"UPDATE {p}hashtag SET used = used + 1 WHERE uid IN (SELECT hashtag_uid FROM {p}post_hashtag WHERE post_uid = ?)", []any{insertId}},
+		{"INSERT INTO {p}post_meta (post_uid, summary, cover) SELECT ?, summary, cover FROM {p}post_meta WHERE post_uid = ?", []any{insertId, postUid}},
 		{"INSERT INTO {p}post_item (post_uid, item_uid) SELECT ?, item_uid FROM {p}post_item WHERE post_uid = ? ORDER BY uid", []any{insertId, postUid}},
 	} {
 		if _, err := tx.Exec(withPrefix(step.query), step.args...); err != nil {

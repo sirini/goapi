@@ -48,6 +48,9 @@ const (
 	NOTI_STICKER_REVIEWED
 	NOTI_SUGGESTION_NEW
 	NOTI_SUGGESTION_REVIEWED
+	// 예약한 글이 올라갔을 때와 올리지 못했을 때
+	NOTI_POST_PUBLISHED
+	NOTI_PUBLISH_FAILED
 	// 알림 종류의 수. 새 종류는 이 위에 더한다.
 	NOTI_KINDS
 )

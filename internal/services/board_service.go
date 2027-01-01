@@ -563,6 +563,15 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 		})
 	}
 	metaWg.Wait()
+	if config.Type == models.BOARD_BLOG && !locked && !ownOnly && !config.Anonymous && len(result.Tags) > 0 &&
+		(isAdmin || checkLevel(s.repos, param.BoardUid, param.UserUid, userLv, config.Level.List) == nil) {
+		tagUids := make([]uint, 0, len(result.Tags))
+		for _, tag := range result.Tags[:min(len(result.Tags), 10)] {
+			tagUids = append(tagUids, tag.Uid)
+		}
+		// 읽지 못하면 비워 둔다. 화면은 글만 보여 준다.
+		result.Similar, _ = s.repos.BoardView.FindSimilarPosts(param.BoardUid, param.PostUid, tagUids, models.MaxSimilarPosts)
+	}
 	mediaWg.Wait()
 	if filesErr != nil {
 		return result, filesErr

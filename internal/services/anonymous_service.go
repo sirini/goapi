@@ -126,7 +126,7 @@ func prepareAnonymousPost(param *models.EditorWriteParam) error {
 	}
 	param.Anonymous = true
 	param.IsNotice, param.IsSecret = false, false
-	param.Deal, param.ItemUids, param.Poll = nil, nil, nil
+	param.Deal, param.ItemUids, param.Poll, param.Meta = nil, nil, nil, nil
 	param.ClientKey, param.AppVersion = "", ""
 	return checkAnonymousFiles(param.Files)
 }

@@ -122,6 +122,7 @@ func main() {
 		}
 	}()
 	go services.RunReminders(service.FollowUp)
+	go services.RunPublishing(service.Publish)
 	go services.RunTrashCleanup(service.Manage)
 	go services.PrepareMediumPhotos(db)
 	go services.RunSuppressionSync(service.Consent)

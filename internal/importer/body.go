@@ -4,6 +4,7 @@ import (
 	"html"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/sirini/goapi/pkg/utils"
@@ -134,7 +135,7 @@ func (b *Body) change(node *htmlnode.Node) bool {
 		rename(atom.Span, "vertical-align:super;font-size:0.75em")
 	case "sub":
 		rename(atom.Span, "vertical-align:sub;font-size:0.75em")
-	case "figure", "section", "article", "figcaption", "main", "header", "footer", "aside", "details", "summary", "dl", "dt", "dd", "address":
+	case "section", "article", "main", "header", "footer", "aside", "dl", "dt", "dd", "address":
 		rename(atom.Div, "")
 	case "img":
 		return b.changeImage(node)
@@ -186,6 +187,8 @@ func (b *Body) changeImage(node *htmlnode.Node) bool {
 			addStyle(node, "width:"+width)
 		}
 	}
+	// 옛 글의 크기는 보여 줄 크기라서 사진의 원래 크기를 적는 자리에 남기지 않는다.
+	node.Attr = slices.DeleteFunc(node.Attr, func(attr htmlnode.Attribute) bool { return attr.Key == "width" || attr.Key == "height" })
 	return true
 }
 

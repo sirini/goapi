@@ -30,6 +30,7 @@ const (
 	TABLE_POINT_HISTORY   Table = "point_history"
 	TABLE_POST            Table = "post"
 	TABLE_POST_HASHTAG    Table = "post_hashtag"
+	TABLE_POST_META       Table = "post_meta"
 	TABLE_POST_LIKE       Table = "post_like"
 	TABLE_POST_ORIGIN     Table = "post_origin"
 	TABLE_PUSH_DEVICE     Table = "push_device"

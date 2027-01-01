@@ -19,6 +19,10 @@ type DraftRepository interface {
 	GetDraft(userUid uint, uid uint) (models.PostDraft, error)
 	RemoveDraft(userUid uint, uid uint) error
 	SaveDraft(param models.PostDraftParam) (models.PostDraft, error)
+	FindDueDrafts(now uint64, limit int) ([]models.PostDraft, error)
+	ClaimDraft(draft models.PostDraft, note string) (bool, error)
+	SetPublishAt(param models.PublishDraftParam) error
+	SavePublishResult(uid uint, publishAt uint64, failure string) error
 	GetTemplate(boardUid uint) (string, error)
 	SaveTemplate(param models.BoardTemplateParam) error
 	FindReactors(postUid uint) (models.PostReactorList, error)
@@ -30,7 +34,7 @@ func NewNuboDraftRepository(db *sql.DB) *NuboDraftRepository { return &NuboDraft
 
 func (r *NuboDraftRepository) FindDrafts(userUid uint) ([]models.PostDraft, error) {
 	drafts := make([]models.PostDraft, 0)
-	rows, err := r.db.Query(withPrefix(`SELECT d.uid, b.id, b.name, d.title, d.modified FROM {p}post_draft d JOIN {p}board b ON b.uid = d.board_uid
+	rows, err := r.db.Query(withPrefix(`SELECT d.uid, b.id, b.name, d.title, d.modified, d.publish_at, d.publish_error FROM {p}post_draft d JOIN {p}board b ON b.uid = d.board_uid
 		WHERE d.user_uid = ? ORDER BY d.modified DESC, d.uid DESC LIMIT ?`), userUid, models.MaxPostDrafts)
 	if err != nil {
 		return drafts, err
@@ -38,7 +42,7 @@ func (r *NuboDraftRepository) FindDrafts(userUid uint) ([]models.PostDraft, erro
 	defer rows.Close()
 	for rows.Next() {
 		draft := models.PostDraft{}
-		if err := rows.Scan(&draft.Uid, &draft.BoardId, &draft.BoardName, &draft.Title, &draft.Modified); err != nil {
+		if err := rows.Scan(&draft.Uid, &draft.BoardId, &draft.BoardName, &draft.Title, &draft.Modified, &draft.PublishAt, &draft.PublishError); err != nil {
 			return drafts, err
 		}
 		drafts = append(drafts, draft)
@@ -48,12 +52,49 @@ func (r *NuboDraftRepository) FindDrafts(userUid uint) ([]models.PostDraft, erro
 
 func (r *NuboDraftRepository) GetDraft(userUid uint, uid uint) (models.PostDraft, error) {
 	draft := models.PostDraft{}
-	err := r.db.QueryRow(withPrefix(`SELECT d.uid, b.id, b.name, d.title, d.data, d.modified FROM {p}post_draft d JOIN {p}board b ON b.uid = d.board_uid
-		WHERE d.uid = ? AND d.user_uid = ?`), uid, userUid).Scan(&draft.Uid, &draft.BoardId, &draft.BoardName, &draft.Title, &draft.Data, &draft.Modified)
+	err := r.db.QueryRow(withPrefix(`SELECT d.uid, d.user_uid, d.board_uid, b.id, b.name, d.title, d.data, d.modified, d.publish_at, d.publish_error FROM {p}post_draft d JOIN {p}board b ON b.uid = d.board_uid
+		WHERE d.uid = ? AND d.user_uid = ?`), uid, userUid).
+		Scan(&draft.Uid, &draft.UserUid, &draft.BoardUid, &draft.BoardId, &draft.BoardName, &draft.Title, &draft.Data, &draft.Modified, &draft.PublishAt, &draft.PublishError)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrDraftGone
 	}
 	return draft, err
+}
+
+// 올릴 시각이 된 글. 한 회원의 글이 한꺼번에 몰리지 않게 회원마다 하나씩 준다.
+func (r *NuboDraftRepository) FindDueDrafts(now uint64, limit int) ([]models.PostDraft, error) {
+	rows, err := r.db.Query(withPrefix(`SELECT d.uid, d.user_uid, d.publish_at FROM {p}post_draft d
+		WHERE d.publish_at BETWEEN 1 AND ? AND NOT EXISTS (SELECT 1 FROM {p}post_draft e WHERE e.user_uid = d.user_uid AND e.publish_at > 0
+			AND (e.publish_at < d.publish_at OR (e.publish_at = d.publish_at AND e.uid < d.uid))) ORDER BY d.publish_at, d.uid LIMIT ?`), now, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	due := make([]models.PostDraft, 0)
+	for rows.Next() {
+		draft := models.PostDraft{}
+		if err := rows.Scan(&draft.Uid, &draft.UserUid, &draft.PublishAt); err != nil {
+			return nil, err
+		}
+		due = append(due, draft)
+	}
+	return due, rows.Err()
+}
+
+// 올리기 전에 예약을 먼저 지운다. 올리는 도중에 서버가 멈춰도 같은 글이 두 번 올라가지 않는다.
+func (r *NuboDraftRepository) ClaimDraft(draft models.PostDraft, note string) (bool, error) {
+	result, err := r.db.Exec(withPrefix("UPDATE {p}post_draft SET publish_at = 0, publish_error = ? WHERE uid = ? AND publish_at = ?"), note, draft.Uid, draft.PublishAt)
+	return changedRows(result, err)
+}
+
+func (r *NuboDraftRepository) SetPublishAt(param models.PublishDraftParam) error {
+	_, err := r.db.Exec(withPrefix("UPDATE {p}post_draft SET publish_at = ?, publish_error = '' WHERE uid = ? AND user_uid = ?"), param.PublishAt, param.Uid, param.UserUid)
+	return err
+}
+
+func (r *NuboDraftRepository) SavePublishResult(uid uint, publishAt uint64, failure string) error {
+	_, err := r.db.Exec(withPrefix("UPDATE {p}post_draft SET publish_at = ?, publish_error = ? WHERE uid = ?"), publishAt, failure, uid)
+	return err
 }
 
 func (r *NuboDraftRepository) RemoveDraft(userUid uint, uid uint) error {

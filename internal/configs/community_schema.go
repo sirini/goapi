@@ -472,6 +472,14 @@ var communityTables = []struct {
 	FOREIGN KEY (user_uid) REFERENCES {p}user(uid),
 	FOREIGN KEY (board_uid) REFERENCES {p}board(uid) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 글쓴이가 정한 요약과 표지. 정하지 않은 글에는 행이 없다.
+	{"post_meta", `CREATE TABLE IF NOT EXISTS {p}post_meta (
+	post_uid INT UNSIGNED NOT NULL,
+	summary VARCHAR(1200) NOT NULL DEFAULT '',
+	cover VARCHAR(300) NOT NULL DEFAULT '',
+	PRIMARY KEY (post_uid),
+	FOREIGN KEY (post_uid) REFERENCES {p}post(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
 	// 게시판에서 새 글을 쓸 때 미리 채워 두는 내용
 	{"board_template", `CREATE TABLE IF NOT EXISTS {p}board_template (
 	board_uid INT UNSIGNED NOT NULL,
@@ -669,6 +677,9 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 		{"image", "alt", "VARCHAR(800) NOT NULL DEFAULT ''"},
 		{"image", "width", "SMALLINT UNSIGNED NOT NULL DEFAULT 0"},
 		{"image", "height", "SMALLINT UNSIGNED NOT NULL DEFAULT 0"},
+		// 쓰다 만 글을 올릴 시각. 0이면 예약하지 않았다. 올리지 못했으면 그 까닭을 남긴다.
+		{"post_draft", "publish_at", "BIGINT UNSIGNED NOT NULL DEFAULT 0"},
+		{"post_draft", "publish_error", "VARCHAR(300) NOT NULL DEFAULT ''"},
 		{"deal", "url_key", "CHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''"},
 	} {
 		if err := ensureColumn(db, prefix+column.table, column.name, column.ddl); err != nil {
@@ -677,6 +688,9 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 	}
 	for _, index := range []struct{ table, name, columns string }{
 		{"report", "idx_report_target", "(target_type, target_uid)"},
+		{"post_draft", "idx_post_draft_publish", "(publish_at, uid)"},
+		// 태그가 겹치는 최근 글을 색인만으로 찾는다.
+		{"post_hashtag", "idx_post_hashtag_recent", "(hashtag_uid, board_uid, post_uid)"},
 		{"report", "idx_report_to_uid", "(to_uid, uid)"},
 		{"trade", "idx_trade_price", "(price, post_uid)"},
 		{"deal", "idx_deal_url_key", "(url_key, post_uid)"},

@@ -30,6 +30,7 @@ type BoardViewRepository interface {
 	GetNeighborPostUids(boardUid uint, postUid uint) (uint, uint)
 	GetPostItem(postUid uint, actionUserUid uint) (models.BoardListItem, error)
 	GetPostReactionState(postUid uint, userUid uint) (models.ReactionState, error)
+	FindSimilarPosts(boardUid uint, postUid uint, tagUids []uint, limit uint) ([]models.SimilarPost, error)
 	GetTags(postUid uint) []models.Pair
 	GetTagName(hashtagUid uint) string
 	GetThumbnailImage(fileUid uint) models.BoardThumbnail
@@ -389,7 +390,7 @@ func (r *NuboBoardViewRepository) loadPostItem(postUid uint) (models.BoardListIt
 	query := fmt.Sprintf(`SELECT p.uid, p.board_uid, p.user_uid, p.category_uid, p.title, p.content, p.submitted, p.modified, p.hit, p.status, p.comments_closed,
 			u.name, u.profile,
 			c.name,
-			COALESCE((SELECT path FROM %s%s WHERE post_uid = p.uid LIMIT 1), ''),
+			%s, %s,
 			(SELECT COUNT(*) FROM %s%s WHERE post_uid = p.uid AND status != ?),
 			EXISTS(SELECT 1 FROM %s%s WHERE post_uid = p.uid),
 			EXISTS(SELECT 1 FROM %s%s WHERE post_uid = p.uid),
@@ -400,7 +401,7 @@ func (r *NuboBoardViewRepository) loadPostItem(postUid uint) (models.BoardListIt
 		LEFT JOIN %s%s AS u ON p.user_uid = u.uid
 		LEFT JOIN %s%s AS c ON p.category_uid = c.uid
 		WHERE p.uid = ? AND p.status != ?`,
-		prefix, models.TABLE_FILE_THUMB,
+		coverOf("p.uid"), summaryOf("p.uid"),
 		prefix, models.TABLE_COMMENT,
 		prefix, models.TABLE_FILE,
 		prefix, models.TABLE_POST_HASHTAG,
@@ -414,7 +415,7 @@ func (r *NuboBoardViewRepository) loadPostItem(postUid uint) (models.BoardListIt
 		&item.Title, &item.Content, &item.Submitted, &item.Modified, &item.Hit, &item.Status, &item.CommentsClosed,
 		&item.Writer.Name, &item.Writer.Profile,
 		&item.Category.Name,
-		&item.Cover,
+		&item.Cover, &item.Summary,
 		&item.Comment,
 		&hasFiles, &hasTags, &hasItems, &hasFields, &hasPoll,
 	); err != nil {

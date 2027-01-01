@@ -48,7 +48,7 @@ func (r *NuboFeedRepository) FindPosts(viewer models.ContentViewer, param models
 	boardIn, boardArgs := boardUidArgs(boards)
 	where, args := feedRange("p", viewer, param)
 	args = append(append(args, boardArgs...), models.CONTENT_NORMAL, models.CONTENT_NOTICE, models.CONTENT_SECRET, viewer.UserUid, models.FeedPageSize+1)
-	return r.read(list, boards, `SELECT f.uid, f.uid, f.board_uid, f.title, '', COALESCE((SELECT path FROM {p}file_thumbnail WHERE post_uid = f.uid ORDER BY uid LIMIT 1), ''),
+	return r.read(list, boards, `SELECT f.uid, f.uid, f.board_uid, f.title, '', `+coverOf("f.uid")+`,
 			f.user_uid, COALESCE(u.name, ''), COALESCE(u.profile, ''), f.status, f.submitted,
 			(SELECT COUNT(*) FROM {p}comment WHERE post_uid = f.uid AND status <> -1), (SELECT COUNT(*) FROM {p}post_like WHERE post_uid = f.uid AND liked = 1)
 		FROM (SELECT `+feedHint("p", param)+` p.uid, p.board_uid, p.user_uid, p.title, p.status, p.submitted FROM {p}post p

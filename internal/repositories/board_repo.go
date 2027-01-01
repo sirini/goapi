@@ -172,11 +172,8 @@ func (r *NuboBoardRepository) GetCategoryByUid(categoryUid uint) models.Pair {
 
 // 반복문에서 사용하는 썸네일 이미지 가져오기
 func (r *NuboBoardRepository) GetCoverImage(postUid uint) string {
-	query := fmt.Sprintf("SELECT path FROM %s%s WHERE post_uid = ? LIMIT 1",
-		configs.Env.Prefix, models.TABLE_FILE_THUMB)
-
 	var path string
-	r.db.QueryRow(query, postUid).Scan(&path)
+	r.db.QueryRow("SELECT "+coverOf("sub.uid")+" FROM (SELECT ? AS uid) AS sub", postUid).Scan(&path)
 	return path
 }
 
@@ -398,7 +395,7 @@ func (r *NuboBoardRepository) GetNoticePosts(boardUid uint, actionUserUid uint) 
 }
 
 // 목록에 나오는 글의 제목, 작성자, 분류, 표지, 댓글 수를 읽는 테이블
-var listTables = []models.Table{models.TABLE_POST, models.TABLE_POST_HIT, models.TABLE_COMMENT, models.TABLE_FILE, models.TABLE_FILE_THUMB, models.TABLE_USER, models.TABLE_BOARD_CAT}
+var listTables = []models.Table{models.TABLE_POST, models.TABLE_POST_HIT, models.TABLE_COMMENT, models.TABLE_FILE, models.TABLE_FILE_THUMB, models.TABLE_POST_META, models.TABLE_USER, models.TABLE_BOARD_CAT}
 
 func (r *NuboBoardRepository) loadNoticePosts(boardUid uint) ([]models.BoardListItem, error) {
 	items := make([]models.BoardListItem, 0)
@@ -408,7 +405,7 @@ func (r *NuboBoardRepository) loadNoticePosts(boardUid uint) ([]models.BoardList
 			p.uid, p.user_uid, p.category_uid, p.title, p.content, p.submitted, p.modified, p.hit, p.status,
 			u.name, u.profile,
 			c.name,
-			COALESCE((SELECT path FROM %s%s WHERE post_uid = p.uid LIMIT 1), ''),
+			%s, %s,
 			(SELECT COUNT(*) FROM %s%s WHERE post_uid = p.uid AND status != ?)
 		FROM %s%s AS p
 		JOIN (
@@ -417,7 +414,7 @@ func (r *NuboBoardRepository) loadNoticePosts(boardUid uint) ([]models.BoardList
 		) AS sub ON p.uid = sub.uid
 		LEFT JOIN %s%s AS u ON p.user_uid = u.uid
 		LEFT JOIN %s%s AS c ON p.category_uid = c.uid`,
-		prefix, models.TABLE_FILE_THUMB,
+		coverOf("p.uid"), summaryOf("p.uid"),
 		prefix, models.TABLE_COMMENT,
 		prefix, models.TABLE_POST,
 		prefix, models.TABLE_POST,
@@ -438,7 +435,7 @@ func (r *NuboBoardRepository) loadNoticePosts(boardUid uint) ([]models.BoardList
 			&item.Submitted, &item.Modified, &item.Hit, &item.Status,
 			&item.Writer.Name, &item.Writer.Profile,
 			&item.Category.Name,
-			&item.Cover,
+			&item.Cover, &item.Summary,
 			&item.Comment,
 		)
 		if err != nil {
@@ -799,14 +796,14 @@ func listItemsQuery(subQuery string, order string) string {
             p.uid, p.user_uid, p.category_uid, p.title, p.content, p.submitted, p.modified, p.hit, p.status,
             u.name, u.profile,
             c.name,
-						COALESCE((SELECT path FROM %s%s WHERE post_uid = p.uid LIMIT 1), ''),
+			%s, %s,
             (SELECT COUNT(*) FROM %s%s WHERE post_uid = p.uid AND status != ?)
         FROM %s%s AS p
         JOIN (%s) AS sub ON p.uid = sub.uid
         LEFT JOIN %s%s AS u ON p.user_uid = u.uid
         LEFT JOIN %s%s AS c ON p.category_uid = c.uid
         ORDER BY %s`,
-		prefix, models.TABLE_FILE_THUMB,
+		coverOf("p.uid"), summaryOf("p.uid"),
 		prefix, models.TABLE_COMMENT,
 		prefix, models.TABLE_POST,
 		subQuery,
@@ -831,7 +828,7 @@ func (r *NuboBoardRepository) scanListItems(query string, args []any) ([]models.
 			&item.Submitted, &item.Modified, &item.Hit, &item.Status,
 			&item.Writer.Name, &item.Writer.Profile,
 			&item.Category.Name,
-			&item.Cover,
+			&item.Cover, &item.Summary,
 			&item.Comment,
 		)
 		if err != nil {

@@ -199,6 +199,8 @@ type BoardListItem struct {
 	// 사진이 있는지, 사진이 아닌 첨부 파일이 있는지. 목록에서만 채운다.
 	HasImage bool `json:"hasImage,omitempty"`
 	HasFile  bool `json:"hasFile,omitempty"`
+	// 글쓴이가 적은 요약. 없으면 화면이 본문의 앞부분을 보여 준다.
+	Summary string `json:"summary,omitempty"`
 	// 서버 안에서만 쓴다. 상세 보기에서만 채운다.
 	BoardUid uint      `json:"-"`
 	Lacks    PostLacks `json:"-"`
@@ -544,6 +546,8 @@ type BoardViewResult struct {
 	Comments *CommentListResult `json:"comments,omitempty"`
 	// 이 글을 가운데 둔 앞뒤 글. 최신순이고 이 글도 들어 있다. 공지는 넣지 않는다.
 	Nearby []BoardListItem `json:"nearby,omitempty"`
+	// 같은 게시판에서 태그가 겹치는 글. 블로그에서만 채운다.
+	Similar []SimilarPost `json:"similar,omitempty"`
 }
 
 // 게시글 좋아하기에 필요한 파라미터 정의
@@ -712,6 +716,8 @@ type EditorWriteParam struct {
 	Fields *map[uint]string
 	// 붙일 투표. nil이면 그대로 둔다.
 	Poll *PollParam
+	// 요약과 표지. nil이면 이 항목을 모르는 요청이므로 그대로 둔다.
+	Meta *PostMeta
 	// 익명 글이다. 이때 UserUid는 저장하기 직전에 공용 회원으로 바뀐다.
 	Anonymous    bool
 	AnonymousKey string

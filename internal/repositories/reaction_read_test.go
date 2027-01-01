@@ -13,10 +13,10 @@ import (
 func rowsForPosts() *sqlmock.Rows {
 	return sqlmock.NewRows([]string{
 		"uid", "user_uid", "category_uid", "title", "content", "submitted", "modified", "hit", "status",
-		"name", "profile", "category_name", "cover", "comment_count",
+		"name", "profile", "category_name", "cover", "summary", "comment_count",
 	}).AddRow(
 		uint(11), uint(3), uint(2), "제목", "내용", int64(100), int64(100), uint(5), models.CONTENT_NORMAL,
-		"작성자", "프로필", "분류", "", uint(4),
+		"작성자", "프로필", "분류", "", "", uint(4),
 	)
 }
 
@@ -172,10 +172,10 @@ func TestGetPostItemScansReactionsForUserWithoutReactionRows(t *testing.T) {
 		).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"uid", "board_uid", "user_uid", "category_uid", "title", "content", "submitted", "modified", "hit", "status", "comments_closed",
-			"name", "profile", "category_name", "cover", "comment_count", "files", "tags", "items", "fields", "poll",
+			"name", "profile", "category_name", "cover", "summary", "comment_count", "files", "tags", "items", "fields", "poll",
 		}).AddRow(
 			uint(11), uint(7), uint(3), uint(2), "제목", "내용", int64(100), int64(100), uint(5), models.CONTENT_NORMAL, 0,
-			"작성자", "프로필", "분류", "", uint(4), 1, 0, 0, 0, 0,
+			"작성자", "프로필", "분류", "", "", uint(4), 1, 0, 0, 0, 0,
 		))
 	expectReactions(mock, "post_uid", 9, 11)
 

@@ -83,7 +83,7 @@ func (r *NuboScrapRepository) FindPosts(viewer models.ContentViewer, folderUid i
 	args = append(args, models.CONTENT_NORMAL, models.CONTENT_NOTICE, models.CONTENT_SECRET, viewer.UserUid,
 		models.ScrapPageSize+1, (max(page, 1)-1)*models.ScrapPageSize)
 	rows, err := r.db.Query(withPrefix(`SELECT p.uid, b.id, b.name, p.title, COALESCE(u.name, ''),
-		COALESCE((SELECT path FROM {p}file_thumbnail WHERE post_uid = p.uid LIMIT 1), ''), s.folder_uid, s.created, p.submitted
+		`+coverOf("p.uid")+`, s.folder_uid, s.created, p.submitted
 		FROM {p}post_scrap s JOIN {p}post p ON p.uid = s.post_uid JOIN {p}board b ON b.uid = p.board_uid LEFT JOIN {p}user u ON u.uid = p.user_uid
 		WHERE `+where+` AND (p.status IN (?, ?) OR (p.status = ? AND p.user_uid = ?)) `+visibleBoardClause(param, "p.")+
 		` ORDER BY s.created DESC, s.post_uid DESC LIMIT ? OFFSET ?`), args...)

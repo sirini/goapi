@@ -513,7 +513,7 @@ func (r *NuboHomeRepository) loadCategoriesBatch(categoryUids []uint) (map[uint]
 func (r *NuboHomeRepository) GetCoverImagesBatch(postUids []uint) (map[uint]string, error) {
 	return rememberList(r.db, "covers", []any{postUids}, func() (map[uint]string, error) {
 		return r.loadCoverImagesBatch(postUids)
-	}, models.TABLE_FILE_THUMB)
+	}, models.TABLE_FILE_THUMB, models.TABLE_POST_META)
 }
 
 func (r *NuboHomeRepository) loadCoverImagesBatch(postUids []uint) (map[uint]string, error) {
@@ -522,17 +522,18 @@ func (r *NuboHomeRepository) loadCoverImagesBatch(postUids []uint) (map[uint]str
 	if len(args) == 0 {
 		return result, nil
 	}
-	query := fmt.Sprintf("SELECT post_uid, path FROM %s%s WHERE post_uid IN (%s) ORDER BY uid ASC",
-		configs.Env.Prefix, models.TABLE_FILE_THUMB, placeholders)
-	rows, err := r.db.Query(query, args...)
+	// 글쓴이가 정한 표지를 먼저 읽고, 없는 글은 첫 첨부 사진을 쓴다.
+	query := withPrefix(`(SELECT post_uid, cover, 0 AS source, 0 AS uid FROM {p}post_meta WHERE cover <> '' AND post_uid IN (` + placeholders + `))
+		UNION ALL (SELECT post_uid, path, 1, uid FROM {p}file_thumbnail WHERE post_uid IN (` + placeholders + `)) ORDER BY source, uid`)
+	rows, err := r.db.Query(query, append(args, args...)...)
 	if err != nil {
 		return result, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var postUid uint
+		var postUid, source, uid uint
 		var path string
-		if err := rows.Scan(&postUid, &path); err != nil {
+		if err := rows.Scan(&postUid, &path, &source, &uid); err != nil {
 			return result, err
 		}
 		if _, exists := result[postUid]; !exists {
