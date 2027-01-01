@@ -2,9 +2,7 @@ package importer
 
 import (
 	"html"
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -49,8 +47,8 @@ type Converted struct {
 
 // Exists는 원본 폴더에 파일이 있는지 확인한다.
 func (w *Writer) Exists(relative string) bool {
-	info, err := os.Stat(filepath.Join(w.DataDir, filepath.FromSlash(relative)))
-	return err == nil && info.Mode().IsRegular()
+	_, err := SourceFile(w.DataDir, relative)
+	return err == nil
 }
 
 // ConvertArticle은 본문과 첨부를 함께 바꾼다. convert는 저장된 본문을 HTML로 만들며, token으로 몇 번째 첨부 사진의 새 주소를 얻는다.

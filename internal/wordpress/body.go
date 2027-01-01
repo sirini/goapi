@@ -55,19 +55,31 @@ const uploadsMark = "/wp-content/uploads/"
 
 func (p picture) address() string { return (&url.URL{Path: uploadsMark + p.file}).EscapedPath() }
 
+// maxPatternText는 글 하나에 더할 함께 쓰는 블록의 길이다.
+const maxPatternText = 4 << 20
+
 // expand는 표시를 풀어 HTML로 만든다. 문단으로 나누어야 하는 옛 편집기의 글이면 plain이 참이다.
 func (p *plan) expand(content string, post uint32) (text string, plain bool) {
 	content = strings.ReplaceAll(content, "\r\n", "\n")
 	plain = !strings.Contains(content, blockMark)
 	// 여러 글에 함께 쓰는 블록 묶음은 내용이 따로 있다. 묶음 안에 묶음이 있을 수 있다.
+	// 스스로를 수없이 부르는 묶음이 메모리를 다 쓰지 않게 더하는 길이를 정해 둔다.
+	room := maxPatternText
 	for range 3 {
 		if !strings.Contains(content, "wp:block ") {
 			break
 		}
 		content = patternBlock.ReplaceAllStringFunc(content, func(mark string) string {
 			id, _ := strconv.ParseUint(patternBlock.FindStringSubmatch(mark)[1], 10, 32)
-			return p.patterns[uint32(id)]
+			pattern := p.patterns[uint32(id)]
+			if room -= len(pattern); room < 0 {
+				return ""
+			}
+			return pattern
 		})
+	}
+	if room < 0 {
+		p.report.Warn("%d번 글에는 함께 쓰는 블록이 너무 많아 일부를 옮기지 않습니다.", post)
 	}
 	if !strings.Contains(content, "[") {
 		return content, plain

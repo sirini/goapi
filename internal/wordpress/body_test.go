@@ -1,6 +1,7 @@
 package wordpress
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,5 +90,16 @@ func TestConfigIsReadWithoutRunningIt(t *testing.T) {
 		if config[key] != want {
 			t.Errorf("%s = %q, want %q", key, config[key], want)
 		}
+	}
+}
+
+func TestPatternsCannotGrowWithoutLimit(t *testing.T) {
+	p := testPlan(t)
+	var log bytes.Buffer
+	p.report = &importer.Report{Log: &log}
+	p.patterns[8] = strings.Repeat(`<!-- wp:block {"ref":8} /-->글`, 3000)
+	text, _ := p.expand(`<!-- wp:block {"ref":8} /-->`, 5)
+	if len(text) > 2*maxPatternText || !strings.Contains(log.String(), "5번 글") {
+		t.Fatalf("%d bytes, log: %s", len(text), log.String())
 	}
 }

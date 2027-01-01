@@ -92,3 +92,75 @@ func TestScheduledPublishingMySQL(t *testing.T) {
 		t.Fatalf("meta remains: %+v", post)
 	}
 }
+
+// 요약은 본문에서 나온 글이므로 본문을 볼 수 없는 사람에게 보내지 않는다.
+func TestSecretPostHidesSummaryMySQL(t *testing.T) {
+	p := newPostTools(t)
+	p.form.IsSecret = true
+	p.form.Meta = &models.PostMeta{Summary: "비밀 요약", Cover: "/upload/images/2027/01/01/0000000a-w1024.webp"}
+	uid := p.write(p.form)
+	for name, user := range map[string]uint{"guest": 0, "reader": p.users["reader"]} {
+		if result, err := p.view(uid, user); err == nil && (result.Post.Summary != "" || result.Post.Cover != "") {
+			t.Errorf("%s can read the summary of a secret post: %+v", name, result.Post)
+		}
+	}
+	if result, err := p.view(uid, p.users["writer"]); err != nil || result.Post.Summary != "비밀 요약" {
+		t.Errorf("the writer lost the summary: %+v, %v", result.Post, err)
+	}
+	items := []models.BoardListItem{{}, {}}
+	for i := range items {
+		items[i].Content, items[i].Summary = "본문", "요약"
+	}
+	items[0].Status = models.CONTENT_SECRET
+	protectListItems(items, 0, false, false)
+	if items[0].Summary != "" || items[1].Summary != "" {
+		t.Errorf("summaries remain: %+v", items)
+	}
+}
+
+func TestScheduledPostsFollowPresentRulesMySQL(t *testing.T) {
+	p := newPostTools(t)
+	writer := p.users["writer"]
+	publish := p.service.Publish.(*NuboPublishService)
+	now := publish.now()
+	publish.now = func() uint64 { return now }
+	schedule := func() uint {
+		t.Helper()
+		draft, err := p.service.Draft.SaveDraft(models.PostDraftParam{UserUid: writer, BoardUid: p.board, Title: "예약", Data: `{"title":"예약한 글","content":"<p>본문</p>","tags":[],"items":[{"uid":0}]}`})
+		p.must(err)
+		p.must(publish.Schedule(models.PublishDraftParam{Uid: draft.Uid, UserUid: writer, PublishAt: now + 1000}))
+		now += 2000
+		return draft.Uid
+	}
+	refused := func(name string, uid uint) {
+		t.Helper()
+		p.must(publish.PublishDue())
+		draft, err := p.service.Draft.GetDraft(writer, uid)
+		if err != nil || draft.PublishAt != 0 || draft.PublishError == "" || draft.PublishError == publishInterrupted || p.count("SELECT COUNT(*) FROM {p}post") != 0 {
+			t.Fatalf("%s: %+v, %v", name, draft, err)
+		}
+	}
+
+	uid := schedule()
+	// 이어 쓰면서 저장해도 예약은 남고, 화면이 그것을 안다.
+	if saved, err := p.service.Draft.SaveDraft(models.PostDraftParam{Uid: uid, UserUid: writer, BoardUid: p.board, Data: `{"title":"예약한 글","content":"<p>고침</p>"}`}); err != nil || saved.PublishAt != now-1000 {
+		t.Fatalf("saved = %+v, %v", saved, err)
+	}
+	p.exec("UPDATE {p}user SET blocked = 1 WHERE uid = ?", writer)
+	refused("a blocked member", uid)
+	p.exec("UPDATE {p}user SET blocked = 0 WHERE uid = ?", writer)
+
+	uid = schedule()
+	_, err := p.service.PostExtra.SaveBoardFields(models.BoardFieldsParam{BoardUid: p.board, Fields: []models.BoardField{{Name: "기종", Kind: models.FIELD_TEXT, Required: true}}})
+	p.must(err)
+	refused("a new required field", uid)
+
+	// 올리는 도중에 서버가 멈춘 글은 한 번만 알린다.
+	p.exec("UPDATE {p}post_draft SET publish_error = ? WHERE uid = ?", publishInterrupted, uid)
+	before := p.count("SELECT COUNT(*) FROM {p}notification WHERE to_uid = ?", writer)
+	p.must(publish.ReportInterrupted())
+	p.must(publish.ReportInterrupted())
+	if after := p.count("SELECT COUNT(*) FROM {p}notification WHERE to_uid = ?", writer); after != before+1 {
+		t.Fatalf("reported %d times", after-before)
+	}
+}

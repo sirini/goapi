@@ -204,7 +204,7 @@ func (w *photoWorker) next(after string) ([]FileJob, error) {
 }
 
 func (w *photoWorker) move(job FileJob) error {
-	source := filepath.Join(w.dataDir, filepath.FromSlash(job.Source))
+	source, missing := SourceFile(w.dataDir, job.Source)
 	target, err := utils.UploadFilePath(job.saved)
 	if err != nil {
 		return err
@@ -214,8 +214,10 @@ func (w *photoWorker) move(job FileJob) error {
 	}
 	var thumb models.BoardThumbnail
 	var exif models.BoardExif
-	switch job.Kind {
-	case FileInline, FileProfile:
+	switch {
+	case missing != nil:
+		err = os.ErrNotExist
+	case job.Kind == FileInline || job.Kind == FileProfile:
 		width, resize := configs.SIZE_PROFILE.Number(), utils.ResizeImage
 		if job.Kind == FileInline {
 			width, resize = max(inlineWidth, configs.SIZE_CONTENT_INSERT.Number()), utils.ShrinkImage
@@ -224,7 +226,7 @@ func (w *photoWorker) move(job FileJob) error {
 		if path.Ext(job.saved) == ".gif" || resize(source, target, width) != nil {
 			err = copyFile(source, target)
 		}
-	case FileCover:
+	case job.Kind == FileCover:
 		if broken := utils.SaveThumbnails(source, target, filepath.Join(filepath.Dir(target), "f"+filepath.Base(target)[1:])); broken != nil {
 			w.report.Warn("표지를 만들지 못했습니다: %s (%v)", job.Source, broken)
 			if _, err := w.db.Exec(w.q("UPDATE {p}post_meta SET cover = '' WHERE cover = ?"), job.saved); err != nil {
@@ -292,6 +294,26 @@ func (w *photoWorker) finish(job FileJob, thumb models.BoardThumbnail, exif mode
 		return err
 	}
 	return tx.Commit()
+}
+
+// SourceFile은 원본 폴더 안에 있는 파일의 실제 경로다. 폴더 밖을 가리키는 경로와 링크는 없는 파일로 본다.
+// 원본 사이트가 전에 공격을 받았다면 서버의 다른 파일을 가리키는 링크가 남아 있을 수 있다.
+func SourceFile(root, relative string) (string, error) {
+	base, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", err
+	}
+	name, err := filepath.EvalSymlinks(filepath.Join(base, filepath.FromSlash(relative)))
+	if err != nil {
+		return "", err
+	}
+	if inside, err := filepath.Rel(base, name); err != nil || !filepath.IsLocal(inside) {
+		return "", os.ErrNotExist
+	}
+	if info, err := os.Stat(name); err != nil || !info.Mode().IsRegular() {
+		return "", errors.Join(err, os.ErrNotExist)
+	}
+	return name, nil
 }
 
 func copyFile(source, target string) error {

@@ -7,7 +7,6 @@ import (
 	"html"
 	"math"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -530,7 +529,7 @@ func numberPath(srl string) string {
 func profilePhoto(root, srl string) string {
 	for _, extension := range []string{"jpg", "jpeg", "gif", "png", "webp"} {
 		relative := "files/member_extra_info/profile_image/" + numberPath(srl) + srl + "." + extension
-		if info, err := os.Stat(filepath.Join(root, relative)); err == nil && info.Mode().IsRegular() {
+		if _, err := importer.SourceFile(root, relative); err == nil {
 			return relative
 		}
 	}
@@ -540,9 +539,11 @@ func profilePhoto(root, srl string) string {
 var phpTag = regexp.MustCompile(`(?s)<\?.*?\?>`)
 
 func readSignature(root, srl string) string {
-	name := filepath.Join(root, "files/member_extra_info/signature", numberPath(srl), srl+".signature.php")
-	info, err := os.Stat(name)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
+	name, err := importer.SourceFile(root, "files/member_extra_info/signature/"+numberPath(srl)+srl+".signature.php")
+	if err != nil {
+		return ""
+	}
+	if info, err := os.Stat(name); err != nil || info.Size() > 1<<20 {
 		return ""
 	}
 	raw, err := os.ReadFile(name)

@@ -77,10 +77,11 @@ func canReadSecret(post models.BoardListItem, userUid uint, isAdmin bool) bool {
 	return userUid > 0 && post.Writer.UserUid == userUid
 }
 
-// 비밀글에서 제목·본문·대표 이미지를 제거한다. 목록과 상세 보기가 같은 규칙을 쓴다.
+// 비밀글에서 제목·본문·요약·대표 이미지를 제거한다. 목록과 상세 보기가 같은 규칙을 쓴다.
 func maskSecretPost(post *models.BoardListItem) {
 	post.Title = secretPostTitle
 	post.Content = secretPostContent
+	post.Summary = ""
 	post.Cover = ""
 	post.HasImage, post.HasFile = false, false
 }
@@ -95,7 +96,7 @@ func protectListItems(items []models.BoardListItem, userUid uint, isAdmin bool, 
 		}
 		isWriter := userUid > 0 && items[i].Writer.UserUid == userUid
 		if !canReadBody && !isAdmin && !isWriter {
-			items[i].Content = ""
+			items[i].Content, items[i].Summary = "", ""
 		}
 	}
 }

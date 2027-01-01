@@ -80,7 +80,7 @@ func (p *plan) Describe() {
 		rep.Say("  · 비공개 글과 비밀번호를 건 글 %s개는 비밀글이 됩니다. 글쓴이와 관리자만 읽습니다.", count(p.secret))
 	}
 	if len(p.drafts) > 0 {
-		rep.Say("  · 쓰던 글은 글쓴이의 임시 저장함에 넣습니다(한 사람에 %d개까지). 예약한 글은 그 시각에 NUBO에서 올라갑니다.", models.MaxPostDrafts)
+		rep.Say("  · 쓰던 글은 글쓴이의 임시 저장함에 넣습니다(한 사람에 %d개까지). 블로그 주인이 예약한 글은 그 시각에 NUBO에서 올라갑니다.", models.MaxPostDrafts)
 	}
 	if p.guests {
 		rep.Say("  · 비회원 댓글은 '손님' 회원의 댓글이 되고 이름이 남습니다. 메일 주소와 홈페이지 주소는 옮기지 않습니다.")
@@ -90,7 +90,7 @@ func (p *plan) Describe() {
 		rep.Say("  · 글을 가장 많이 쓴 관리자의 글은 NUBO 관리자의 글이 됩니다. 관리자 비밀번호는 NUBO를 설치할 때 정한 것을 씁니다.")
 	}
 	if p.writers {
-		rep.Say("  · 편집자와 글쓴이는 블로그에 글을 쓸 수 있는 레벨(%d 이상)이 됩니다.", levelWriter)
+		rep.Say("  · NUBO의 블로그에는 블로그 주인만 새 글을 씁니다. 여러 사람이 쓰려면 옮긴 뒤 게시판 수정에서 타입을 '게시판'으로 바꾸세요. 편집자와 글쓴이는 쓸 수 있는 레벨(%d 이상)로 옮깁니다.", levelWriter)
 	}
 	rep.Say("")
 	rep.Say("옮기지 않는 것")

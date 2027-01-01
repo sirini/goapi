@@ -76,18 +76,23 @@ func TestPhotoLibraryMySQL(t *testing.T) {
 func TestRemovingBoardKeepsPhotosUsedElsewhereMySQL(t *testing.T) {
 	p := newPostTools(t)
 	writer := p.users["writer"]
-	shared, drafted, alone := "/upload/images/2027/01/02/0000000a-w2048.webp", "/upload/images/2027/01/02/0000000b-w900.webp", "/upload/images/2027/01/02/0000000c-w900.webp"
-	p.must(p.repos.BoardEdit.InsertImagePaths(p.other, writer, []models.InsertedPhoto{{Path: shared}, {Path: drafted}, {Path: alone}}, false))
+	shared, drafted, alone, cover := "/upload/images/2027/01/02/0000000a-w2048.webp", "/upload/images/2027/01/02/0000000b-w900.webp", "/upload/images/2027/01/02/0000000c-w900.webp", "/upload/images/2027/01/02/0000000d-w900.webp"
+	p.must(p.repos.BoardEdit.InsertImagePaths(p.other, writer, []models.InsertedPhoto{{Path: shared}, {Path: drafted}, {Path: alone}, {Path: cover}}, false))
 	p.form.Content = `<p>다른 게시판의 사진</p><img src="` + shared + `">`
-	p.write(p.form)
-	_, err := p.service.Draft.SaveDraft(models.PostDraftParam{UserUid: writer, BoardUid: p.board, Data: `{"content":"<img src=\"` + drafted + `\">"}`})
+	p.form.Meta = &models.PostMeta{Cover: cover}
+	post := p.write(p.form)
+	usage, err := p.service.Photo.GetUsage(writer, uint(p.count("SELECT uid FROM {p}image WHERE path = ?", cover)))
+	if err != nil || len(usage.Posts) != 1 || usage.Posts[0].Uid != post {
+		t.Fatalf("a cover is not counted as used: %+v, %v", usage, err)
+	}
+	_, err = p.service.Draft.SaveDraft(models.PostDraftParam{UserUid: writer, BoardUid: p.board, Data: `{"content":"<img src=\"` + drafted + `\">"}`})
 	p.must(err)
 	paths, err := p.repos.Admin.RemoveBoardData(p.other)
 	p.must(err)
-	if len(paths) != 1 || paths[0] != alone {
+	if len(paths) != 1 || paths[0] != alone { // 글의 표지로만 쓰는 사진도 남는다
 		t.Fatalf("files to remove = %v", paths)
 	}
-	if p.count("SELECT COUNT(*) FROM {p}image WHERE board_uid = ?", p.board) != 2 {
+	if p.count("SELECT COUNT(*) FROM {p}image WHERE board_uid = ?", p.board) != 3 {
 		t.Fatal("the shared photos were not moved")
 	}
 }

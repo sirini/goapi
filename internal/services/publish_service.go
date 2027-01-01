@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,18 +21,22 @@ const (
 	publishBatch = 20
 	// 올리는 도중에 서버가 멈추면 이 문장이 남는다.
 	publishInterrupted = "publishing was interrupted"
-	publishRetry       = uint64(time.Minute / time.Millisecond)
+	// 멈춘 글을 쓴 사람에게 알린 뒤에는 이 문장으로 바꿔 두 번 알리지 않는다.
+	publishUnfinished = "publishing did not finish"
+	publishRetry      = uint64(time.Minute / time.Millisecond)
 )
 
 var (
 	ErrPublishTime  = errors.New("invalid publishing time")
 	ErrPublishBoard = errors.New("posts on this board cannot be scheduled")
+	errPublishUser  = errors.New("this account cannot publish posts")
 )
 
 // PublishService는 쓰다 만 글을 정한 시각에 올린다. 올릴 때도 회원이 직접 올리는 것과 똑같이 확인한다.
 type PublishService interface {
 	Schedule(param models.PublishDraftParam) error
 	PublishDue() error
+	ReportInterrupted() error
 }
 
 type NuboPublishService struct {
@@ -79,21 +85,24 @@ func postFromDraft(draft models.PostDraft) (models.EditorWriteParam, error) {
 	meta := utils.CleanPostMeta(models.PostMeta{Summary: data.Summary, Cover: data.Cover})
 	items := make([]uint, 0, len(data.Items))
 	for _, item := range data.Items {
-		items = append(items, item.Uid)
+		if item.Uid > 0 && !slices.Contains(items, item.Uid) {
+			items = append(items, item.Uid)
+		}
+	}
+	if len(items) > utils.MaxItemLinks || len(data.Fields) > models.MaxBoardFields {
+		return models.EditorWriteParam{}, ErrDraftInvalid
+	}
+	// 비어 있어도 넘겨야 그사이에 생긴 필수 항목을 확인한다. nil은 추가 항목을 모르는 예전 앱이라는 뜻이다.
+	fields := make(map[uint]string, len(data.Fields))
+	for key, value := range data.Fields {
+		if uid, err := strconv.ParseUint(key, 10, 32); err == nil {
+			fields[uint(uid)] = value
+		}
 	}
 	param := models.EditorWriteParam{
 		Context: context.Background(), BoardUid: draft.BoardUid, UserUid: draft.UserUid, CategoryUid: data.CategoryUid,
 		Title: title, Content: content, Tags: data.Tags, IsNotice: data.IsNotice, IsSecret: data.IsSecret,
-		CommentsClosed: &data.CommentsClosed, ItemUids: &items, Poll: data.Poll, Meta: &meta,
-	}
-	if len(data.Fields) > 0 {
-		fields := make(map[uint]string, len(data.Fields))
-		for key, value := range data.Fields {
-			if uid, err := strconv.ParseUint(key, 10, 32); err == nil {
-				fields[uint(uid)] = value
-			}
-		}
-		param.Fields = &fields
+		CommentsClosed: &data.CommentsClosed, ItemUids: &items, Poll: data.Poll, Meta: &meta, Fields: &fields,
 	}
 	return param, nil
 }
@@ -145,16 +154,10 @@ func (s *NuboPublishService) publish(due models.PostDraft) error {
 		return nil
 	}
 	if err != nil {
-		return err
+		// 아직 올리지 않았으므로 예약을 되돌려 다음 차례에 다시 해 본다.
+		return errors.Join(err, s.repos.Draft.SavePublishResult(due.Uid, due.PublishAt, ""))
 	}
-	param, err := postFromDraft(draft)
-	var postUid uint
-	if err == nil {
-		// 웹 서버가 저장해 둔 목록을 새로 그리도록 요청으로 올릴 때처럼 바뀐 곳을 남긴다.
-		changes.Begin()
-		postUid, err = s.board.WritePost(param)
-		changes.End(changes.Change{Board: draft.BoardId, Post: postUid})
-	}
+	postUid, err := s.write(draft)
 	if errors.Is(err, ErrFloodCooldownActive) {
 		// 방금 다른 글을 올렸을 뿐이므로 조금 뒤에 다시 올린다.
 		return s.repos.Draft.SavePublishResult(draft.Uid, s.now()+publishRetry, "")
@@ -168,14 +171,53 @@ func (s *NuboPublishService) publish(due models.PostDraft) error {
 	return s.repos.Draft.RemoveDraft(draft.UserUid, draft.Uid)
 }
 
+// write는 글 하나를 올린다. 올리다가 잘못돼도 서버는 계속 돌아야 한다.
+func (s *NuboPublishService) write(draft models.PostDraft) (postUid uint, err error) {
+	defer func() {
+		if broken := recover(); broken != nil {
+			log.Printf("publish: draft %d: %v\n%s", draft.Uid, broken, debug.Stack())
+			err = errors.New(publishUnfinished)
+		}
+	}()
+	// 예약한 뒤에 로그인이 막힌 회원의 글은 올리지 않는다.
+	if user := s.repos.Auth.FindMyInfoByUid(draft.UserUid); user.Uid != draft.UserUid || user.Blocked {
+		return 0, errPublishUser
+	}
+	param, err := postFromDraft(draft)
+	if err != nil {
+		return 0, err
+	}
+	// 웹 서버가 저장해 둔 목록을 새로 그리도록 요청으로 올릴 때처럼 바뀐 곳을 남긴다.
+	changes.Begin()
+	defer func() { changes.End(changes.Change{Board: draft.BoardId, Post: postUid}) }()
+	return s.board.WritePost(param)
+}
+
+// ReportInterrupted는 올리는 도중에 서버가 멈춘 글을 쓴 사람에게 알린다. 글이 올라갔는지는 쓴 사람이 확인한다.
+func (s *NuboPublishService) ReportInterrupted() error {
+	drafts, err := s.repos.Draft.TakeInterruptedDrafts(publishInterrupted, publishUnfinished)
+	for _, draft := range drafts {
+		s.notifications.SaveOwn(draft.UserUid, models.NOTI_PUBLISH_FAILED, 0)
+	}
+	return err
+}
+
 // RunPublishing은 서버가 켜져 있는 동안 1분마다 시각이 된 글을 올린다. 같은 오류는 한 번만 기록한다.
 func RunPublishing(service PublishService) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	previous := ""
+	reported := false
 	for range ticker.C {
 		message := ""
-		if err := service.PublishDue(); err != nil {
+		err := service.PublishDue()
+		// 켜진 바로 뒤에는 새 버전으로 바꾸는 동안 아직 일하는 예전 서버가 있을 수 있어 1분 뒤에 한 번만 살핀다.
+		if !reported {
+			failure := service.ReportInterrupted()
+			reported = failure == nil
+			err = errors.Join(err, failure)
+		}
+		if err != nil {
 			message = err.Error()
 		}
 		if message != "" && message != previous {

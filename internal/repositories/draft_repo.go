@@ -21,6 +21,7 @@ type DraftRepository interface {
 	SaveDraft(param models.PostDraftParam) (models.PostDraft, error)
 	FindDueDrafts(now uint64, limit int) ([]models.PostDraft, error)
 	ClaimDraft(draft models.PostDraft, note string) (bool, error)
+	TakeInterruptedDrafts(note string, next string) ([]models.PostDraft, error)
 	SetPublishAt(param models.PublishDraftParam) error
 	SavePublishResult(uid uint, publishAt uint64, failure string) error
 	GetTemplate(boardUid uint) (string, error)
@@ -87,6 +88,37 @@ func (r *NuboDraftRepository) ClaimDraft(draft models.PostDraft, note string) (b
 	return changedRows(result, err)
 }
 
+// TakeInterruptedDrafts는 올리다가 멈춘 글을 찾아 표시를 바꾼다. 표시를 바꾼 쪽만 받으므로 두 서버가 함께 불러도 한 번만 알린다.
+func (r *NuboDraftRepository) TakeInterruptedDrafts(note string, next string) ([]models.PostDraft, error) {
+	rows, err := r.db.Query(withPrefix("SELECT uid, user_uid FROM {p}post_draft WHERE publish_error = ? AND publish_at = 0"), note)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	found := make([]models.PostDraft, 0)
+	for rows.Next() {
+		draft := models.PostDraft{}
+		if err := rows.Scan(&draft.Uid, &draft.UserUid); err != nil {
+			return nil, err
+		}
+		found = append(found, draft)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	taken := make([]models.PostDraft, 0, len(found))
+	for _, draft := range found {
+		changed, err := changedRows(r.db.Exec(withPrefix("UPDATE {p}post_draft SET publish_error = ? WHERE uid = ? AND publish_error = ? AND publish_at = 0"), next, draft.Uid, note))
+		if err != nil {
+			return taken, err
+		}
+		if changed {
+			taken = append(taken, draft)
+		}
+	}
+	return taken, nil
+}
+
 func (r *NuboDraftRepository) SetPublishAt(param models.PublishDraftParam) error {
 	_, err := r.db.Exec(withPrefix("UPDATE {p}post_draft SET publish_at = ?, publish_error = '' WHERE uid = ? AND user_uid = ?"), param.PublishAt, param.Uid, param.UserUid)
 	return err
@@ -116,12 +148,13 @@ func (r *NuboDraftRepository) SaveDraft(param models.PostDraftParam) (models.Pos
 		return draft, err
 	}
 	if param.Uid > 0 {
-		var found bool
-		if err := tx.QueryRow(withPrefix("SELECT EXISTS(SELECT 1 FROM {p}post_draft WHERE uid = ? AND user_uid = ?)"), param.Uid, param.UserUid).Scan(&found); err != nil {
-			return draft, err
-		}
-		if !found {
+		// 예약한 글을 이어 쓰는 화면이 예약된 것을 알도록 시각도 돌려준다.
+		err := tx.QueryRow(withPrefix("SELECT publish_at FROM {p}post_draft WHERE uid = ? AND user_uid = ?"), param.Uid, param.UserUid).Scan(&draft.PublishAt)
+		if errors.Is(err, sql.ErrNoRows) {
 			return draft, ErrDraftGone
+		}
+		if err != nil {
+			return draft, err
 		}
 		if _, err := tx.Exec(withPrefix("UPDATE {p}post_draft SET board_uid = ?, title = ?, data = ?, modified = ? WHERE uid = ?"),
 			param.BoardUid, param.Title, param.Data, draft.Modified, param.Uid); err != nil {

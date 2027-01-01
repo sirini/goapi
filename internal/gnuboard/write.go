@@ -5,9 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"html"
-	"os"
 	"path"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -91,7 +89,7 @@ func memberImage(dataDir, id string) string {
 		return ""
 	}
 	relative := "member_image/" + id[:2] + "/" + id + ".gif"
-	if info, err := os.Stat(filepath.Join(dataDir, relative)); err != nil || !info.Mode().IsRegular() {
+	if _, err := importer.SourceFile(dataDir, relative); err != nil {
 		return ""
 	}
 	return relative

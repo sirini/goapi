@@ -342,7 +342,11 @@ func (w *writer) writeDrafts() error {
 		}
 		publish := int64(0)
 		if a.status == "future" && a.second > now && a.second < now+models.MaxPublishDays*24*60*60 {
-			publish = importer.Milli(a.second)
+			if user == importer.AdminUid {
+				publish = importer.Milli(a.second)
+			} else {
+				w.Report.Warn("블로그 주인만 글을 올릴 수 있어 %s의 예약을 풀었습니다. 글은 글쓴이의 임시 저장함에 있습니다.", where)
+			}
 		}
 		rows.Add(user, w.boardUid, utils.Escape(title), string(data), importer.Milli(a.modified), publish)
 		w.Written.Add(1)

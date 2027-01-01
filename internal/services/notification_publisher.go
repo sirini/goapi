@@ -107,6 +107,8 @@ func notificationBody(name string, notificationType models.Noti) string {
 		models.NOTI_REMINDER:            "다시 보기로 한 글을 볼 시간입니다",
 		models.NOTI_SPOTLIGHT:           "내 글이 첫 화면에 다시 소개됐습니다",
 		models.NOTI_STICKER_REVIEWED:    "올린 이모티콘의 검토가 끝났습니다",
+		models.NOTI_POST_PUBLISHED:      "예약한 글이 올라갔습니다",
+		models.NOTI_PUBLISH_FAILED:      "예약한 글을 올리지 못했습니다. 임시 저장함에서 까닭을 확인해 주세요",
 		models.NOTI_SUGGESTION_REVIEWED: "보낸 제안을 운영자가 확인했습니다",
 	}[notificationType]; own != "" {
 		return own

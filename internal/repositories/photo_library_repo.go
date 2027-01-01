@@ -85,7 +85,9 @@ func (r *NuboPhotoRepository) FindUsage(userUid uint, uid uint) (models.PhotoUsa
 	}
 	like := "%" + likeText.Replace(path) + "%"
 	rows, err := r.db.Query(withPrefix(`SELECT p.uid, p.title, b.id FROM {p}post p JOIN {p}board b ON b.uid = p.board_uid
-		WHERE p.user_uid = ? AND p.status <> ? AND p.content LIKE ? ORDER BY p.uid DESC LIMIT ?`), userUid, models.CONTENT_REMOVED, like, models.MaxPhotoPosts)
+		WHERE p.user_uid = ? AND p.status <> ?
+			AND (p.content LIKE ? OR EXISTS(SELECT 1 FROM {p}post_meta m WHERE m.post_uid = p.uid AND m.cover = ?))
+		ORDER BY p.uid DESC LIMIT ?`), userUid, models.CONTENT_REMOVED, like, path, models.MaxPhotoPosts)
 	if err != nil {
 		return usage, err
 	}
@@ -122,6 +124,12 @@ func keepSharedPhotosTx(tx *sql.Tx, boardUid uint) error {
 		if err := collectPhotoPaths(tx, withPrefix(query), boardUid, used); err != nil {
 			return err
 		}
+	}
+	if err := collectPhotoPaths(tx, withPrefix(`SELECT t.board_uid, m.cover FROM {p}post t
+		JOIN (SELECT DISTINCT user_uid FROM {p}image WHERE board_uid = ?) u ON u.user_uid = t.user_uid
+		JOIN {p}post_meta m ON m.post_uid = t.uid
+		WHERE t.board_uid <> ? AND m.cover LIKE ?`), boardUid, used); err != nil {
+		return err
 	}
 	if len(used) == 0 {
 		return nil

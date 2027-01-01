@@ -46,6 +46,7 @@ INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, p
 	(16, 2, '2020-01-06 09:00:00', '2020-01-06 00:00:00', '지운 글', '휴지통', '', 'trash', 'open', '', 'gone', 'post'),
 	(17, 99, '2020-01-07 09:00:00', '2020-01-07 00:00:00', '', '', '', 'publish', 'open', '', 'empty', 'post'),
 	(18, 2, NOW() + INTERVAL 9 DAY, NOW() + INTERVAL 9 DAY, '나중에', '예약한 글', '', 'future', 'open', '', 'later', 'post'),
+	(19, 3, NOW() + INTERVAL 9 DAY, NOW() + INTERVAL 9 DAY, '나중에', '글쓴이의 예약', '', 'future', 'open', '', 'later-2', 'post'),
 	(20, 2, '2020-02-01 09:00:00', '2020-02-01 00:00:00', '<p>우리는</p><img src="/wp-content/uploads/2020/01/sea.png">', '소개', '', 'publish', 'closed', '', 'about', 'page'),
 	(21, 2, '2020-02-01 09:00:00', '2020-02-01 00:00:00', '[woocommerce_cart]', '장바구니', '', 'publish', 'closed', '', 'cart', 'page'),
 	(22, 2, '2020-02-01 09:00:00', '2020-02-01 00:00:00', '한글 주소', '오시는 길', '', 'private', 'closed', '', '%ea%b8%b8', 'page'),
@@ -139,7 +140,7 @@ func TestImportMovesABlog(t *testing.T) {
 	if err := importer.Import(product, src, db, prefix, &importer.Report{Log: &log}, 2, yes, lookBlog); err != nil {
 		t.Fatalf("%v\n%s", err, log.String())
 	}
-	for _, line := range []string{"사이트: 여행 & 사진", "글 6개, 페이지 3개, 쓰던 글 2개, 댓글 4개", "우커머스 상품 1개", "핑백 1개, 승인을 기다리는 댓글 1개", "[contact-form-7] 글 1개", "글이 아닌 곳에 달린 댓글 1개", "비밀번호 형식을 알 수 없는 회원 2명", "'장바구니'에는 옮길 글이 없어", "대표 사진이 없습니다: 11번 글"} {
+	for _, line := range []string{"사이트: 여행 & 사진", "글 6개, 페이지 3개, 쓰던 글 3개, 댓글 4개", "우커머스 상품 1개", "핑백 1개, 승인을 기다리는 댓글 1개", "[contact-form-7] 글 1개", "글이 아닌 곳에 달린 댓글 1개", "비밀번호 형식을 알 수 없는 회원 2명", "'장바구니'에는 옮길 글이 없어", "대표 사진이 없습니다: 11번 글", "'글쓴이의 예약'의 예약을 풀었습니다", "블로그 주인만 새 글을 씁니다"} {
 		if !strings.Contains(log.String(), line) {
 			t.Errorf("not reported: %s", line)
 		}
@@ -181,7 +182,8 @@ func TestImportMovesABlog(t *testing.T) {
 	}
 
 	same("pages", text("SELECT GROUP_CONCAT(CONCAT_WS('|', slug, title, hidden) ORDER BY uid) FROM {p}site_page"), "about|소개|0,page-22|오시는 길|1")
-	same("drafts", text("SELECT GROUP_CONCAT(CONCAT_WS('|', user_uid, title, publish_at > 0, JSON_EXTRACT(data, '$.tags[0]')) ORDER BY user_uid) FROM {p}post_draft"), `1|예약한 글|1,3|초안 &quot;하나&quot;|0|"바다산책"`)
+	same("drafts", text("SELECT GROUP_CONCAT(CONCAT_WS('|', user_uid, title, publish_at > 0, JSON_EXTRACT(data, '$.tags[0]')) ORDER BY user_uid, title) FROM {p}post_draft WHERE title <> '글쓴이의 예약'"), `1|예약한 글|1,3|초안 &quot;하나&quot;|0|"바다산책"`)
+	same("another writer's schedule", text("SELECT CONCAT_WS('|', user_uid, publish_at) FROM {p}post_draft WHERE title = '글쓴이의 예약'"), "3|0")
 	same("comments", text("SELECT GROUP_CONCAT(CONCAT_WS('|', uid, reply_uid, parent_uid, depth, user_uid, content) ORDER BY uid SEPARATOR ' ; ') FROM {p}comment"),
 		"1|1|0|0|5|<p><strong>지나가다 &lt;b&gt;</strong> (비회원)</p><p>잘<br/>봤어요</p><p>또 올게요 </p> ; 2|1|1|1|1|<p>고맙습니다</p> ; 3|1|2|2|4|<p>저도요</p> ; 4|4|0|0|4|<p>승인 전 댓글의 답글</p>")
 

@@ -12,7 +12,8 @@ import (
 	"github.com/sirini/goapi/pkg/models"
 )
 
-const maxItemLinks = 10
+// MaxItemLinks는 글 하나에 연결할 수 있는 아이템의 수다.
+const MaxItemLinks = 10
 
 // 판매처 주소와 가격을 검사한다. 구매 정보 항목이 없는 요청이면 nil을 돌려준다.
 func checkDealParams(c fiber.Ctx, values map[string][]string) (*models.DealInfo, error) {
@@ -116,7 +117,7 @@ func checkItemUids(c fiber.Ctx, values map[string][]string) (*[]uint, error) {
 			uids = append(uids, uint(uid))
 		}
 	}
-	if len(uids) > maxItemLinks {
+	if len(uids) > MaxItemLinks {
 		return nil, fmt.Errorf("too many items")
 	}
 	return &uids, nil
