@@ -73,9 +73,9 @@ func (r *NuboHomeRepository) AppendItem(rows *sql.Rows) ([]models.HomePostItem, 
 // 열람자가 목록을 볼 수 있는 게시판으로 조회 범위를 제한한다.
 // 본문·이미지 설명 검색은 본문 보기 자격까지 있어야 검색 결과로 내용을 추측할 수 없다.
 func visibleBoardClause(param models.HomePostParam, alias string) string {
-	condition := fmt.Sprintf("level_list <= %d", param.ViewerLevel)
+	condition := param.Viewer.Clause("level_list", "uid")
 	if len(param.Keyword) > 0 && (param.Option == models.SEARCH_CONTENT || param.Option == models.SEARCH_IMAGE_DESC) {
-		condition += fmt.Sprintf(" AND level_view <= %d", param.ViewerLevel)
+		condition += " AND " + param.Viewer.Clause("level_view", "uid")
 	}
 	return fmt.Sprintf("AND %sboard_uid IN (SELECT uid FROM %s%s WHERE %s)",
 		alias, configs.Env.Prefix, models.TABLE_BOARD, condition)
@@ -111,7 +111,7 @@ func (r *NuboHomeRepository) FindLatestPostsByTitleContent(param models.HomePost
 		// 읽을 수 없는 본문을 검색 결과 유무로 추측하지 못하게 한다.
 		column = "GREATEST(level_list, level_view)"
 	}
-	boards, err := visibleBoards(r.db, column, param.ViewerLevel)
+	boards, err := visibleBoards(r.db, column, param.Viewer)
 	if err != nil {
 		return nil, false, err
 	}
@@ -257,7 +257,7 @@ func (r *NuboHomeRepository) GetBoardLinks(stmt *sql.Stmt, groupUid uint) ([]mod
 	return items, nil
 }
 
-// 홈화면 사이드바에 사용할 그룹 및 하위 게시판 목록들 가져오기
+// 홈화면 사이드바에 사용할 그룹 및 하위 게시판 목록들 가져오기. 모두에게 같은 목록이므로 회원 그룹에만 연 게시판은 뺀다.
 func (r *NuboHomeRepository) GetGroupBoardLinks() ([]models.HomeSidebarGroupResult, error) {
 	items := make([]models.HomeSidebarGroupResult, 0)
 	query := fmt.Sprintf("SELECT uid, id FROM %s%s", configs.Env.Prefix, models.TABLE_GROUP)
@@ -269,8 +269,8 @@ func (r *NuboHomeRepository) GetGroupBoardLinks() ([]models.HomeSidebarGroupResu
 	defer rows.Close()
 
 	// 게시판 링크들을 가져오는 쿼리문 준비
-	query = fmt.Sprintf("SELECT id, type, name, info FROM %s%s WHERE group_uid = ?",
-		configs.Env.Prefix, models.TABLE_BOARD)
+	query = fmt.Sprintf("SELECT id, type, name, info FROM %s%s WHERE group_uid = ? AND level_list <> %d",
+		configs.Env.Prefix, models.TABLE_BOARD, models.GROUP_ONLY_LEVEL)
 	stmtBoard, err := r.db.Prepare(query)
 	if err != nil {
 		return nil, err
@@ -301,13 +301,13 @@ func (r *NuboHomeRepository) GetGroupBoardLinks() ([]models.HomeSidebarGroupResu
 
 // 홈화면 최근 게시글들 가져오기
 func (r *NuboHomeRepository) GetLatestPosts(param models.HomePostParam) ([]models.HomePostItem, error) {
-	return rememberList(r.db, "latest", []any{param.ViewerLevel, param.BoardUid, param.SinceUid, param.Bunch}, func() ([]models.HomePostItem, error) {
+	return rememberList(r.db, "latest", []any{param.Viewer.Key(), param.BoardUid, param.SinceUid, param.Bunch}, func() ([]models.HomePostItem, error) {
 		return r.latestPosts(param, "")
 	}, models.TABLE_POST, models.TABLE_POST_HIT, models.TABLE_BOARD)
 }
 
 func (r *NuboHomeRepository) latestPosts(param models.HomePostParam, title string) ([]models.HomePostItem, error) {
-	boards, err := visibleBoards(r.db, "level_list", param.ViewerLevel)
+	boards, err := visibleBoards(r.db, "level_list", param.Viewer)
 	if err != nil {
 		return nil, err
 	}

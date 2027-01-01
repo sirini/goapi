@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -210,13 +211,36 @@ func (s *NuboSiteService) SaveMenu(menu models.SiteMenu) error {
 	return s.saveSetting(settingSiteMenu, menu, ErrSiteMenu)
 }
 
+// 메뉴 순서를 정한 뒤에 그룹 회원에게만 연 게시판은 id도 알려 주지 않는다.
+func (s *NuboSiteService) withoutClosedBoards(raw string) string {
+	closed := map[string]bool{}
+	for boardUid, gate := range boardGates(s.repos) {
+		if gate.Scope == models.GATE_ENTER {
+			closed[s.repos.Board.GetBoardConfig(boardUid).Id] = true
+		}
+	}
+	menu := models.SiteMenu{}
+	if len(closed) == 0 || json.Unmarshal([]byte(raw), &menu) != nil {
+		return raw
+	}
+	for index := range menu.Groups {
+		group := &menu.Groups[index]
+		group.Boards = slices.DeleteFunc(group.Boards, func(board models.SiteMenuBoard) bool { return closed[board.Id] })
+	}
+	shown, err := json.Marshal(menu)
+	if err != nil {
+		return ""
+	}
+	return string(shown)
+}
+
 // PublicSettings는 모든 화면이 함께 받는 값이다. 공지 창은 지금 보여 줄 것만 담는다.
 func (s *NuboSiteService) PublicSettings() map[string]string {
 	settings := map[string]string{}
 	if menu, _, err := s.repos.SiteSetting.Get(settingSiteMenu); err != nil {
 		log.Printf("site: failed to load the menu: %v", err)
 	} else if menu != "" {
-		settings["siteMenu"] = menu
+		settings["siteMenu"] = s.withoutClosedBoards(menu)
 	}
 	popups, err := s.GetPopups()
 	if err != nil {

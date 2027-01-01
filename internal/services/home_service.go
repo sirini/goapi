@@ -43,7 +43,7 @@ func (s *NuboHomeService) SearchLatestPosts(param models.HomePostParam) ([]model
 	posts := make([]models.HomePostItem, 0)
 	var err error
 	viewer := contentViewer(s.repos, param.UserUid)
-	param.ViewerLevel = viewer.Level
+	param.Viewer = viewer
 	param.Bunch = min(param.Bunch, maxPublicBunch)
 
 	if len(param.Keyword) < 2 {
@@ -133,7 +133,7 @@ func canReadHomeBody(settings models.BoardBasicSettingResult, post models.HomePo
 	if viewer.UserUid == superAdminUid || (viewer.UserUid > 0 && viewer.UserUid == post.UserUid) {
 		return true
 	}
-	return viewer.Level >= settings.LevelView && settings.PointView >= 0
+	return viewer.Allows(post.BoardUid, settings.LevelView) && settings.PointView >= 0
 }
 
 func (s *NuboHomeService) enrichLatestPostsBatched(

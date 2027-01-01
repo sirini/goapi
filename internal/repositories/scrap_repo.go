@@ -79,7 +79,7 @@ func (r *NuboScrapRepository) FindPosts(viewer models.ContentViewer, folderUid i
 	if folderUid >= 0 {
 		where, args = where+" AND s.folder_uid = ?", append(args, folderUid)
 	}
-	param := models.HomePostParam{ViewerLevel: viewer.Level}
+	param := models.HomePostParam{Viewer: viewer}
 	args = append(args, models.CONTENT_NORMAL, models.CONTENT_NOTICE, models.CONTENT_SECRET, viewer.UserUid,
 		models.ScrapPageSize+1, (max(page, 1)-1)*models.ScrapPageSize)
 	rows, err := r.db.Query(withPrefix(`SELECT p.uid, b.id, b.name, p.title, COALESCE(u.name, ''),

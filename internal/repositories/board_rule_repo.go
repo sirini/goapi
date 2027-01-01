@@ -93,7 +93,7 @@ func (r *NuboBoardRuleRepository) CountFiles(postUid uint) (uint, error) {
 	return count, err
 }
 
-// CopyBoard는 설정, 분류, 추가 항목, 글 양식, 규칙이 같은 게시판을 만든다.
+// CopyBoard는 설정, 분류, 추가 항목, 글 양식, 규칙, 들어올 수 있는 회원 그룹이 같은 게시판을 만든다.
 func (r *NuboBoardRuleRepository) CopyBoard(param models.BoardCopyParam) (uint, error) {
 	tx, err := r.db.Begin()
 	if err != nil {
@@ -118,6 +118,8 @@ func (r *NuboBoardRuleRepository) CopyBoard(param models.BoardCopyParam) (uint, 
 		"INSERT INTO {p}board_template (board_uid, content) SELECT ?, content FROM {p}board_template WHERE board_uid = ?",
 		`INSERT INTO {p}board_rule (board_uid, lock_commented, lock_days, own_only, always_secret, min_length, max_length, max_files, max_file_mb, mail_new_post, header, footer)
 			SELECT ?, lock_commented, lock_days, own_only, always_secret, min_length, max_length, max_files, max_file_mb, mail_new_post, header, footer FROM {p}board_rule WHERE board_uid = ?`,
+		"INSERT INTO {p}board_gate (board_uid, scope, " + gateLevels + ") SELECT ?, scope, " + gateLevels + " FROM {p}board_gate WHERE board_uid = ?",
+		"INSERT INTO {p}board_group (board_uid, group_uid) SELECT ?, group_uid FROM {p}board_group WHERE board_uid = ?",
 	} {
 		if _, err := tx.Exec(withPrefix(query), insertId, param.BoardUid); err != nil {
 			return 0, err

@@ -279,13 +279,12 @@ func (r *NuboItemRepository) GetPostItems(postUid uint, viewerUid uint) ([]model
 // 비밀글과 지운 글, 서로 차단한 회원의 글은 개수에도 넣지 않는다.
 func itemPostSource(viewer models.ContentViewer, needsBody bool) (string, []any) {
 	query := `FROM {p}post_item pi JOIN {p}post p ON p.uid = pi.post_uid JOIN {p}board b ON b.uid = p.board_uid
-		WHERE pi.item_uid = ? AND p.status IN (0, 1) AND b.level_list <= ?
+		WHERE pi.item_uid = ? AND p.status IN (0, 1) AND ` + viewer.Clause("b.level_list", "b.uid") + `
 		AND NOT EXISTS (SELECT 1 FROM {p}user_black_list bl WHERE (bl.user_uid = p.user_uid AND bl.black_uid = ?)
 			OR (bl.user_uid = ? AND bl.black_uid = p.user_uid))`
-	args := []any{viewer.Level, viewer.UserUid, viewer.UserUid}
+	args := []any{viewer.UserUid, viewer.UserUid}
 	if needsBody {
-		query += " AND b.level_view <= ? AND b.point_view >= 0"
-		args = append(args, viewer.Level)
+		query += " AND " + viewer.Clause("b.level_view", "b.uid") + " AND b.point_view >= 0"
 	}
 	return query, args
 }

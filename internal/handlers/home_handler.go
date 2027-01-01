@@ -123,7 +123,11 @@ func (h *NuboHomeHandler) LoadPostsByIdHandler(c fiber.Ctx) error {
 		return utils.Err(c, "Failed to get latest posts from specific board", models.CODE_FAILED_OPERATION)
 	}
 
-	config := h.service.Board.GetBoardConfig(boardUid)
+	// 그룹 회원이 아니면 게시판의 이름과 안내 글도 알려 주지 않는다.
+	config := models.BoardConfig{}
+	if h.service.Groups.CanEnter(actionUserUid, boardUid) {
+		config = h.service.Board.GetBoardConfig(boardUid)
+	}
 	return utils.Ok(c, models.BoardHomePostResult{
 		Items:  items,
 		Config: config,

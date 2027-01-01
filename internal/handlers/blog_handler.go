@@ -9,6 +9,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/sirini/goapi/internal/configs"
 	"github.com/sirini/goapi/internal/services"
+	"github.com/sirini/goapi/pkg/models"
 	"github.com/sirini/goapi/pkg/templates"
 	"github.com/sirini/goapi/pkg/utils"
 )
@@ -42,7 +43,7 @@ func (h *NuboBlogHandler) BlogRssLoadHandler(c fiber.Ctx) error {
 	boardUid := h.service.Board.GetBoardUid(id)
 	config := h.service.Board.GetBoardConfig(boardUid)
 
-	if boardUid < 1 || config.Uid < 1 {
+	if boardUid < 1 || config.Uid < 1 || config.Level.List == models.GROUP_ONLY_LEVEL {
 		return c.SendString(`<error>Invalid board id.</error>`)
 	}
 

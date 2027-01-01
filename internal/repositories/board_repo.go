@@ -293,13 +293,13 @@ func (r *NuboBoardRepository) GetRecentTags(boardUid uint, viewer models.Content
 												JOIN %s%s h ON p.hashtag_uid = h.uid 
 												JOIN %s%s post ON post.uid = p.post_uid 
 												JOIN %s%s b ON b.uid = post.board_uid 
-												WHERE post.board_uid = ? AND post.status IN (?, ?) AND b.level_list <= ? 
+												WHERE post.board_uid = ? AND post.status IN (?, ?) AND %s 
 												GROUP BY h.uid, h.name 
 												ORDER BY latest_post 
 												DESC limit ?`,
 		configs.Env.Prefix, models.TABLE_POST_HASHTAG, configs.Env.Prefix, models.TABLE_HASHTAG,
-		configs.Env.Prefix, models.TABLE_POST, configs.Env.Prefix, models.TABLE_BOARD)
-	rows, err := r.db.Query(query, boardUid, models.CONTENT_NORMAL, models.CONTENT_NOTICE, viewer.Level, limit)
+		configs.Env.Prefix, models.TABLE_POST, configs.Env.Prefix, models.TABLE_BOARD, viewer.Clause("b.level_list", "b.uid"))
+	rows, err := r.db.Query(query, boardUid, models.CONTENT_NORMAL, models.CONTENT_NOTICE, limit)
 	if err != nil {
 		return items, err
 	}

@@ -28,8 +28,8 @@ func (s *NuboBlogService) GetLatestPosts(boardUid uint, bunch uint) ([]models.Ho
 			Option:   models.SEARCH_NONE,
 			Keyword:  "",
 		},
-		UserUid:     0,
-		BoardUid:    boardUid,
-		ViewerLevel: 0, // RSS는 비로그인 방문자가 볼 수 있는 글만 제공한다.
+		UserUid:  0,
+		BoardUid: boardUid,
+		// RSS는 비로그인 방문자가 볼 수 있는 글만 제공한다. 그래서 Viewer를 비워 둔다.
 	})
 }

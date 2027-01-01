@@ -177,10 +177,9 @@ func (s *NuboTradeService) WriteTradePost(param models.TradeWriteParam) (models.
 	if !s.repos.Auth.CheckPermissionForAction(param.UserUid, models.USER_ACTION_WRITE_POST) {
 		return result, fmt.Errorf("you have no permission to write a new trade post")
 	}
-	userLv, userPt := s.repos.User.GetUserLevelPoint(param.UserUid)
-	needLv, needPt := s.repos.BoardView.GetNeededLevelPoint(param.BoardUid, models.BOARD_ACTION_WRITE)
-	if userLv < needLv {
-		return result, fmt.Errorf("level restriction")
+	userLv, userPt, needPt, err := checkBoardAction(s.repos, param.BoardUid, param.UserUid, models.BOARD_ACTION_WRITE)
+	if err != nil {
+		return result, err
 	}
 	if needPt < 0 && userPt < utils.Abs(needPt) {
 		return result, fmt.Errorf("not enough point")
@@ -242,6 +241,9 @@ func (s *NuboTradeService) ModifyTradePost(param models.TradeModifyParam) error 
 	isAuthor := s.repos.BoardView.IsWriter(models.TABLE_POST, param.PostUid, param.UserUid)
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("only the author can edit this trade post")
+	}
+	if err := checkGate(s.repos, param.BoardUid, param.UserUid, models.BOARD_ACTION_WRITE); err != nil {
+		return err
 	}
 	if err := checkPostLock(s.repos, param.BoardUid, param.PostUid, isAdmin); err != nil {
 		return err

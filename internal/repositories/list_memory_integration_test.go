@@ -87,7 +87,7 @@ func TestRememberedListsFollowEveryKindOfWrite(t *testing.T) {
 		keep(batch.GetCoverImagesBatch(posts))
 		keep(batch.GetCommentCountsBatch(posts))
 		keep(batch.GetWritersBatch([]uint{writer, other}))
-		keep(repos.FollowUp.FindSpotlightPosts(0, 1000, 5))
+		keep(repos.FollowUp.FindSpotlightPosts(models.ContentViewer{}, 1000, 5))
 		if repos == saved {
 			keep(repos.Board.GetTotalCount(models.BoardListParam{BoardUid: board}), nil)
 		} else {

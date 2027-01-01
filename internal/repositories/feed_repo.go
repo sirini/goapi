@@ -41,7 +41,7 @@ func feedHint(alias string, param models.FeedParam) string {
 
 func (r *NuboFeedRepository) FindPosts(viewer models.ContentViewer, param models.FeedParam) (models.FeedList, error) {
 	list := models.FeedList{Items: make([]models.FeedItem, 0)}
-	boards, err := visibleBoards(r.db, "level_list", viewer.Level)
+	boards, err := visibleBoards(r.db, "level_list", viewer)
 	if err != nil || len(boards) < 1 {
 		return list, err
 	}
@@ -59,7 +59,7 @@ func (r *NuboFeedRepository) FindPosts(viewer models.ContentViewer, param models
 // 댓글은 그 댓글이 달린 글을 읽을 수 있는 열람자에게만 준다. 비밀 댓글은 쓴 회원 자신에게만 준다.
 func (r *NuboFeedRepository) FindComments(viewer models.ContentViewer, param models.FeedParam) (models.FeedList, error) {
 	list := models.FeedList{Items: make([]models.FeedItem, 0)}
-	boards, err := visibleBoards(r.db, "GREATEST(level_list, level_view)", viewer.Level)
+	boards, err := visibleBoards(r.db, "GREATEST(level_list, level_view)", viewer)
 	if err != nil || len(boards) < 1 {
 		return list, err
 	}

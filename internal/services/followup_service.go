@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"log"
+	"slices"
 	"time"
 
 	"github.com/sirini/goapi/internal/repositories"
@@ -49,7 +50,13 @@ func (s *NuboFollowUpService) access(userUid uint, postUid uint) (uint, error) {
 }
 
 func (s *NuboFollowUpService) GetReminders(userUid uint) ([]models.PostReminder, error) {
-	return s.repos.FollowUp.ListReminders(userUid)
+	items, err := s.repos.FollowUp.ListReminders(userUid)
+	if len(boardGates(s.repos)) > 0 {
+		items = slices.DeleteFunc(items, func(item models.PostReminder) bool {
+			return checkGate(s.repos, s.repos.Board.GetBoardUidById(item.BoardId), userUid, models.BOARD_ACTION_VIEW) != nil
+		})
+	}
+	return items, err
 }
 
 func (s *NuboFollowUpService) SetReminder(param models.PostReminderParam) error {
@@ -210,7 +217,7 @@ func (s *NuboFollowUpService) SetSpotlight(param models.PostSpotlightParam) (mod
 // 첫 화면에 다시 소개 중인 글
 func (s *NuboFollowUpService) GetSpotlightPosts(userUid uint) ([]models.BoardHomePostItem, error) {
 	viewer := contentViewer(s.repos, userUid)
-	posts, err := s.repos.FollowUp.FindSpotlightPosts(viewer.Level, s.now(), models.MaxSpotlightPosts)
+	posts, err := s.repos.FollowUp.FindSpotlightPosts(viewer, s.now(), models.MaxSpotlightPosts)
 	if err != nil {
 		return []models.BoardHomePostItem{}, err
 	}

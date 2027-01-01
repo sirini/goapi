@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/mail"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -371,6 +372,9 @@ func (s *NuboAdminService) CreateNewBoard(param models.AdminBoardCreateParam) (u
 	if !param.Type.Valid() {
 		return 0, fmt.Errorf("invalid board type")
 	}
+	if tooHighLevel(param.LevelList, param.LevelView, param.LevelWrite, param.LevelComment, param.LevelDownload) {
+		return 0, ErrBoardLevel
+	}
 	if param.Type.HasPostDetail() && (param.SkinKey == "" || param.SkinKey == "nubo-basic-board") {
 		param.SkinKey = param.Type.DefaultSkin()
 	}
@@ -653,6 +657,9 @@ func (s *NuboAdminService) ModifyExistBoard(param models.AdminBoardModifyParam) 
 	if !param.Type.Valid() {
 		return fmt.Errorf("invalid board type")
 	}
+	if tooHighLevel(param.LevelList, param.LevelView, param.LevelWrite, param.LevelComment, param.LevelDownload) {
+		return ErrBoardLevel
+	}
 	boardUid := s.repos.Board.GetBoardUidById(param.Id)
 	if err := validateBoardModifyTarget(param, boardUid, s.repos.Admin.IsGroupUid(param.GroupUid)); err != nil {
 		return err
@@ -671,6 +678,9 @@ func (s *NuboAdminService) ModifyExistBoard(param models.AdminBoardModifyParam) 
 	}
 	return s.repos.Admin.ModifyBoard(param)
 }
+
+// 더 높은 레벨은 회원 그룹에만 연 게시판을 뜻하므로 직접 정할 수 없다.
+func tooHighLevel(levels ...uint) bool { return slices.Max(levels) > models.MaxLevel }
 
 func validateBoardModifyTarget(param models.AdminBoardModifyParam, boardUid uint, groupExists bool) error {
 	if boardUid < 1 || boardUid != param.BoardUid {

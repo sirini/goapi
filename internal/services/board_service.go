@@ -77,10 +77,9 @@ func (s *NuboBoardService) GetOriginalImage(boardUid uint, fileUid uint, userUid
 		return result, fmt.Errorf("you have been blocked by writer")
 	}
 
-	userLv, userPt := s.repos.User.GetUserLevelPoint(userUid)
-	needLv, needPt := s.repos.BoardView.GetNeededLevelPoint(boardUid, models.BOARD_ACTION_VIEW)
-	if userLv < needLv {
-		return result, fmt.Errorf("level restriction")
+	_, userPt, needPt, err := checkBoardAction(s.repos, boardUid, userUid, models.BOARD_ACTION_VIEW)
+	if err != nil {
+		return result, err
 	}
 	if needPt < 0 && userPt < utils.Abs(needPt) {
 		return result, fmt.Errorf("not enough point")
@@ -175,10 +174,9 @@ func (s *NuboBoardService) Download(boardUid uint, fileUid uint, userUid uint) (
 	if err := checkPostAccess(s.repos, boardUid, postUid, userUid); err != nil {
 		return result, err
 	}
-	userLv, userPt := s.repos.User.GetUserLevelPoint(userUid)
-	needLv, needPt := s.repos.BoardView.GetNeededLevelPoint(boardUid, models.BOARD_ACTION_DOWNLOAD)
-	if userLv < needLv {
-		return result, fmt.Errorf("level restriction")
+	_, userPt, needPt, err := checkBoardAction(s.repos, boardUid, userUid, models.BOARD_ACTION_DOWNLOAD)
+	if err != nil {
+		return result, err
 	}
 	if needPt < 0 && userPt < utils.Abs(needPt) {
 		return result, fmt.Errorf("not enough point")
@@ -242,10 +240,17 @@ func (s *NuboBoardService) GetBoardList(boardUid uint, userUid uint) ([]models.B
 
 // 게시판 설정 및 카테고리, 관리자 여부 반환
 func (s *NuboBoardService) GetEditorConfig(boardUid uint, userUid uint) models.EditorConfigResult {
+	if checkGate(s.repos, boardUid, userUid, models.BOARD_ACTION_LIST) != nil {
+		// 그룹 회원이 아니면 게시판의 이름과 안내 글도 알려 주지 않는다.
+		return models.EditorConfigResult{Categories: []models.Pair{}, WriteDenied: ErrGroupOnly.Error()}
+	}
 	result := models.EditorConfigResult{
 		Config:     s.repos.Board.GetBoardConfig(boardUid),
 		IsAdmin:    s.repos.Auth.CheckPermissionByUid(userUid, boardUid),
 		Categories: s.repos.Board.GetBoardCategories(boardUid),
+	}
+	if _, _, _, err := checkBoardAction(s.repos, boardUid, userUid, models.BOARD_ACTION_WRITE); err != nil {
+		result.WriteDenied = err.Error()
 	}
 	if s.repos.PostExtra != nil {
 		// 읽지 못하면 항목 없이 쓴다.
@@ -265,10 +270,8 @@ func (s *NuboBoardService) GetEditorConfig(boardUid uint, userUid uint) models.E
 // 게시글에 내가 삽입한 이미지 목록들 가져오기
 func (s *NuboBoardService) GetInsertedImages(param models.EditorInsertImageParam) (models.EditorInsertImageResult, error) {
 	result := models.EditorInsertImageResult{}
-	userLv, _ := s.repos.User.GetUserLevelPoint(param.UserUid)
-	needLv, _ := s.repos.BoardView.GetNeededLevelPoint(param.BoardUid, models.BOARD_ACTION_WRITE)
-	if userLv < needLv {
-		return result, fmt.Errorf("level restriction")
+	if _, _, _, err := checkBoardAction(s.repos, param.BoardUid, param.UserUid, models.BOARD_ACTION_WRITE); err != nil {
+		return result, err
 	}
 
 	images, err := s.repos.BoardEdit.GetInsertedImages(param)
@@ -314,13 +317,11 @@ func (s *NuboBoardService) GetListItem(param models.BoardListParam) (models.Boar
 
 	// 데이터를 조회하기 전에 게시판 목록 보기 자격을 먼저 확인한다.
 	isAdmin := s.repos.Auth.CheckPermissionByUid(param.UserUid, param.BoardUid)
-	userLv, _ := s.repos.User.GetUserLevelPoint(param.UserUid)
-	needListLv, _ := s.repos.BoardView.GetNeededLevelPoint(param.BoardUid, models.BOARD_ACTION_LIST)
-	if !isAdmin && userLv < needListLv {
-		return result, fmt.Errorf("level restriction")
+	if _, _, _, err := checkBoardAction(s.repos, param.BoardUid, param.UserUid, models.BOARD_ACTION_LIST); err != nil && !isAdmin {
+		return result, err
 	}
-	needViewLv, needViewPt := s.repos.BoardView.GetNeededLevelPoint(param.BoardUid, models.BOARD_ACTION_VIEW)
-	canView := isAdmin || userLv >= needViewLv
+	_, _, needViewPt, err := checkBoardAction(s.repos, param.BoardUid, param.UserUid, models.BOARD_ACTION_VIEW)
+	canView := isAdmin || err == nil
 	if !canView && len(param.Keyword) > 0 && param.Option.NeedsReading() {
 		// 읽을 수 없는 본문을 검색 결과 유무로 추측하지 못하게 한다.
 		return result, fmt.Errorf("level restriction")
@@ -447,10 +448,9 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 		return result, fmt.Errorf("you have been blocked by writer")
 	}
 
-	userLv, userPt := s.repos.User.GetUserLevelPoint(param.UserUid)
-	needLv, needPt := s.repos.BoardView.GetNeededLevelPoint(param.BoardUid, models.BOARD_ACTION_VIEW)
-	if userLv < needLv {
-		return result, fmt.Errorf("level restriction")
+	userLv, userPt, needPt, err := checkBoardAction(s.repos, param.BoardUid, param.UserUid, models.BOARD_ACTION_VIEW)
+	if err != nil {
+		return result, err
 	}
 	if needPt < 0 && userPt < utils.Abs(needPt) {
 		return result, fmt.Errorf("not enough point")
@@ -495,7 +495,7 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 		imagesErr error
 		mediaWg   sync.WaitGroup
 	)
-	if !locked && !post.Lacks.Files && config.Level.Download <= userLv {
+	if !locked && !post.Lacks.Files && checkLevel(s.repos, param.BoardUid, param.UserUid, userLv, config.Level.Download) == nil {
 		mediaWg.Add(1)
 		go func() {
 			defer mediaWg.Done()
@@ -531,7 +531,7 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 		}
 		result.PrevPostUid, result.NextPostUid = s.repos.BoardView.GetNeighborPostUids(param.BoardUid, param.PostUid)
 	})
-	if param.Nearby > 0 && !ownOnly && (isAdmin || userLv >= config.Level.List) {
+	if param.Nearby > 0 && !ownOnly && (isAdmin || checkLevel(s.repos, param.BoardUid, param.UserUid, userLv, config.Level.List) == nil) {
 		// 읽지 못하면 비워 둔다. 화면은 글만 보여 준다.
 		metaWg.Go(func() { result.Nearby = s.nearbyPosts(param, isAdmin) })
 	}
@@ -754,10 +754,8 @@ func (s *NuboBoardService) checkPostReadable(postUid uint, boardUid uint, userUi
 	if isBanned := s.repos.BoardView.CheckBannedByWriter(postUid, userUid); isBanned {
 		return fmt.Errorf("you have been blocked by writer")
 	}
-	userLv, _ := s.repos.User.GetUserLevelPoint(userUid)
-	needLv, _ := s.repos.BoardView.GetNeededLevelPoint(boardUid, models.BOARD_ACTION_VIEW)
-	if userLv < needLv {
-		return fmt.Errorf("level restriction")
+	if _, _, _, err := checkBoardAction(s.repos, boardUid, userUid, models.BOARD_ACTION_VIEW); err != nil {
+		return err
 	}
 	if status == models.CONTENT_SECRET {
 		isAdmin := s.repos.Auth.CheckPermissionByUid(userUid, boardUid)
@@ -783,6 +781,9 @@ func (s *NuboBoardService) LoadPost(boardUid uint, postUid uint, userUid uint) (
 	isAuthor := s.repos.BoardView.IsWriter(models.TABLE_POST, postUid, userUid)
 	if !isAdmin && !isAuthor {
 		return result, fmt.Errorf("you have no permission to edit this post")
+	}
+	if err := checkGate(s.repos, boardUid, userUid, models.BOARD_ACTION_WRITE); err != nil {
+		return result, err
 	}
 	if err := checkPostLock(s.repos, boardUid, postUid, isAdmin); err != nil {
 		return result, err
@@ -869,6 +870,9 @@ func (s *NuboBoardService) ModifyPost(param models.EditorModifyParam) error {
 	isAuthor := s.repos.BoardView.IsWriter(models.TABLE_POST, param.PostUid, param.UserUid)
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("only the author can edit this post")
+	}
+	if err := checkGate(s.repos, param.BoardUid, param.UserUid, models.BOARD_ACTION_WRITE); err != nil {
+		return err
 	}
 	if err := checkPostLock(s.repos, param.BoardUid, param.PostUid, isAdmin); err != nil {
 		return err
@@ -1190,10 +1194,9 @@ func (s *NuboBoardService) UploadInsertImage(boardUid uint, userUid uint, images
 		return imagePaths, fmt.Errorf("only blog owner can write a new post")
 	}
 
-	userLv, userPt := s.repos.User.GetUserLevelPoint(userUid)
-	needLv, needPt := s.repos.BoardView.GetNeededLevelPoint(boardUid, models.BOARD_ACTION_WRITE)
-	if userLv < needLv {
-		return imagePaths, fmt.Errorf("level restriction")
+	_, userPt, needPt, err := checkBoardAction(s.repos, boardUid, userUid, models.BOARD_ACTION_WRITE)
+	if err != nil {
+		return imagePaths, err
 	}
 	if needPt < 0 && userPt < utils.Abs(needPt) {
 		return imagePaths, fmt.Errorf("not enough point")
@@ -1299,10 +1302,9 @@ func (s *NuboBoardService) WritePost(param models.EditorWriteParam) (uint, error
 		return models.FAILED, fmt.Errorf("only blog owner can write a new post")
 	}
 
-	userLv, userPt := s.repos.User.GetUserLevelPoint(param.UserUid)
-	needLv, needPt := s.repos.BoardView.GetNeededLevelPoint(param.BoardUid, models.BOARD_ACTION_WRITE)
-	if userLv < needLv {
-		return models.FAILED, fmt.Errorf("level restriction")
+	userLv, userPt, needPt, err := checkBoardAction(s.repos, param.BoardUid, param.UserUid, models.BOARD_ACTION_WRITE)
+	if err != nil {
+		return models.FAILED, err
 	}
 	if needPt < 0 && userPt < utils.Abs(needPt) {
 		return models.FAILED, fmt.Errorf("not enough point")

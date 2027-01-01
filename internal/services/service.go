@@ -27,6 +27,7 @@ type Service struct {
 	Revision   RevisionService
 	IpBlock    IpBlockService
 	Site       SiteService
+	Groups     MemberGroupService
 	Staff      StaffService
 	Feed       FeedService
 	FollowUp   FollowUpService
@@ -130,6 +131,7 @@ func NewService(repos *repositories.Repository) *Service {
 		Revision:   NewNuboRevisionService(repos, policy),
 		IpBlock:    NewNuboIpBlockService(repos),
 		Site:       NewNuboSiteService(repos),
+		Groups:     NewNuboMemberGroupService(repos),
 		Staff:      staff,
 		repos:      repos,
 		Feed:       NewNuboFeedService(repos),

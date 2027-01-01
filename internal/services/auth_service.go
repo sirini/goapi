@@ -171,6 +171,7 @@ func (s *NuboAuthService) ChangeHashForPassword(userUid uint, newBcryptHash stri
 func (s *NuboAuthService) GetMyInfo(userUid uint) models.MyInfoResult {
 	info := s.repos.Auth.FindMyInfoByUid(userUid)
 	info.AdminMenus = s.staff.Menus(userUid)
+	info.MemberBoards = memberBoards(s.repos, userUid)
 	return info
 }
 
@@ -280,6 +281,7 @@ func (s *NuboAuthService) Signin(id string, pw string, device string) models.MyI
 	user.Token = accessToken
 	user.Refresh = refreshToken
 	user.AdminMenus = s.staff.Menus(user.Uid)
+	user.MemberBoards = memberBoards(s.repos, user.Uid)
 	s.repos.Auth.SaveRefreshToken(user.Uid, refreshToken, device)
 	s.repos.Auth.UpdateUserSignin(user.Uid)
 	return user

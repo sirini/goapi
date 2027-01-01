@@ -157,6 +157,8 @@ type BoardBasicSettingResult struct {
 type ContentViewer struct {
 	UserUid uint
 	Level   int
+	// 회원 그룹에만 연 게시판 가운데 이 열람자가 들어갈 수 있는 게시판. 작은 번호부터 담는다.
+	Open []uint
 }
 
 // 홈화면 게시글 공통 리턴 타입 정의
@@ -596,6 +598,8 @@ type EditorConfigResult struct {
 	Fields []BoardField `json:"fields,omitempty"`
 	// 새 글을 쓸 때 미리 채워 두는 내용
 	Template string `json:"template,omitempty"`
+	// 레벨이나 회원 그룹 때문에 새 글을 쓸 수 없는 까닭. 쓸 수 있으면 없다.
+	WriteDenied string `json:"writeDenied,omitempty"`
 }
 
 // EXIF 저장할 때 필요한 파라미터 정의

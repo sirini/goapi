@@ -24,6 +24,7 @@ type Handler struct {
 	Revision     RevisionHandler
 	IpBlock      IpBlockHandler
 	Site         SiteHandler
+	Groups       MemberGroupHandler
 	Feed         FeedHandler
 	FollowUp     FollowUpHandler
 	Game         GameHandler
@@ -66,6 +67,7 @@ func NewHandler(s *services.Service, db *sql.DB) *Handler {
 		Revision:        NewNuboRevisionHandler(s),
 		IpBlock:         NewNuboIpBlockHandler(s),
 		Site:            NewNuboSiteHandler(s),
+		Groups:          NewNuboMemberGroupHandler(s),
 		Feed:            NewNuboFeedHandler(s),
 		FollowUp:        NewNuboFollowUpHandler(s),
 		Game:            NewNuboGameHandler(s),

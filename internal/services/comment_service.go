@@ -222,6 +222,9 @@ func (s *NuboCommentService) Modify(param models.CommentModifyParam) error {
 	if !isAdmin && !isAuthor {
 		return fmt.Errorf("you have no permission to edit this comment")
 	}
+	if err := checkGate(s.repos, param.BoardUid, param.UserUid, models.BOARD_ACTION_COMMENT); err != nil {
+		return err
+	}
 	if err := checkCommentLock(s.repos, param.BoardUid, param.ModifyTargetUid, isAdmin); err != nil {
 		return err
 	}
@@ -314,10 +317,9 @@ func (s *NuboCommentService) writeThread(param models.CommentWriteParam, replyUi
 		param.IsSecret = &secret
 	}
 
-	userLv, userPt := s.repos.User.GetUserLevelPoint(param.UserUid)
-	needLv, needPt := s.repos.BoardView.GetNeededLevelPoint(param.BoardUid, models.BOARD_ACTION_COMMENT)
-	if userLv < needLv {
-		return models.FAILED, fmt.Errorf("level restriction")
+	userLv, userPt, needPt, err := checkBoardAction(s.repos, param.BoardUid, param.UserUid, models.BOARD_ACTION_COMMENT)
+	if err != nil {
+		return models.FAILED, err
 	}
 	if needPt < 0 && userPt < utils.Abs(needPt) {
 		return models.FAILED, fmt.Errorf("not enough point")
@@ -364,7 +366,7 @@ func (s *NuboCommentService) writeThread(param models.CommentWriteParam, replyUi
 			}, false)
 		}
 
-		if s.mailer.Configured() {
+		if s.mailer.Configured() && checkGate(s.repos, param.BoardUid, targetUserUid, models.BOARD_ACTION_VIEW) == nil {
 			writerInfo := s.repos.Auth.FindMyInfoByUid(targetUserUid)
 			address, invite := s.consent.CommentMail(targetUserUid, writerInfo.Id)
 			commenterInfo := s.repos.Admin.FindWriterByUid(param.UserUid)

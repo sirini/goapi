@@ -509,6 +509,44 @@ var communityTables = []struct {
 	PRIMARY KEY (user_uid),
 	FOREIGN KEY (user_uid) REFERENCES {p}user(uid) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 회원 그룹. 게시판을 묶는 group과는 다르다.
+	{"member_group", `CREATE TABLE IF NOT EXISTS {p}member_group (
+	uid INT UNSIGNED NOT NULL auto_increment,
+	name VARCHAR(180) NOT NULL,
+	memo VARCHAR(1200) NOT NULL DEFAULT '',
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (uid),
+	UNIQUE KEY uk_member_group_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	{"member_group_user", `CREATE TABLE IF NOT EXISTS {p}member_group_user (
+	group_uid INT UNSIGNED NOT NULL,
+	user_uid INT UNSIGNED NOT NULL,
+	added BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (group_uid, user_uid),
+	KEY idx_member_group_user (user_uid),
+	FOREIGN KEY (group_uid) REFERENCES {p}member_group(uid) ON DELETE CASCADE,
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 회원 그룹에 맡긴 게시판과 맡기기 전의 레벨. 맡긴 동안 게시판의 레벨은 254다.
+	{"board_gate", `CREATE TABLE IF NOT EXISTS {p}board_gate (
+	board_uid INT UNSIGNED NOT NULL,
+	scope TINYINT UNSIGNED NOT NULL,
+	level_list TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	level_view TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	level_write TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	level_comment TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	level_download TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (board_uid),
+	FOREIGN KEY (board_uid) REFERENCES {p}board(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	{"board_group", `CREATE TABLE IF NOT EXISTS {p}board_group (
+	board_uid INT UNSIGNED NOT NULL,
+	group_uid INT UNSIGNED NOT NULL,
+	PRIMARY KEY (board_uid, group_uid),
+	KEY idx_board_group (group_uid),
+	FOREIGN KEY (board_uid) REFERENCES {p}board(uid) ON DELETE CASCADE,
+	FOREIGN KEY (group_uid) REFERENCES {p}member_group(uid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
 	// 가입, 로그인, 글쓰기를 막은 접속 주소
 	{"ip_block", `CREATE TABLE IF NOT EXISTS {p}ip_block (
 	uid INT UNSIGNED NOT NULL auto_increment,

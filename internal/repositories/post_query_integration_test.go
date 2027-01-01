@@ -103,7 +103,7 @@ func TestPostListsMatchFullScan(t *testing.T) {
 	checkBoards("공지 전환")
 
 	for _, viewer := range []models.ContentViewer{{}, {UserUid: writer, Level: 1}, {UserUid: other, Level: 9}} {
-		latest, err := repos.Home.GetLatestPosts(models.HomePostParam{ViewerLevel: viewer.Level,
+		latest, err := repos.Home.GetLatestPosts(models.HomePostParam{Viewer: viewer,
 			HomeLoadAllPostParam: models.HomeLoadAllPostParam{SinceUid: 350, Bunch: 20}})
 		if err != nil {
 			t.Fatal(err)

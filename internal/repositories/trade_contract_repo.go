@@ -60,9 +60,9 @@ func (r *NuboTradeRepository) FindWatchers(postUid uint, limit uint) ([]uint, er
 func (r *NuboTradeRepository) FindWatchedPosts(viewer models.ContentViewer, limit uint) ([]models.HomePostItem, error) {
 	rows, err := r.db.Query(itemQuery(`SELECT p.uid, p.board_uid, p.user_uid, p.category_uid, p.title, p.content, p.submitted, p.modified, p.hit, p.status
 		FROM {p}trade_watch w JOIN {p}post p ON p.uid = w.post_uid JOIN {p}board b ON b.uid = p.board_uid
-		WHERE w.user_uid = ? AND p.status IN (0, 1) AND b.level_list <= ?
+		WHERE w.user_uid = ? AND p.status IN (0, 1) AND `+viewer.Clause("b.level_list", "b.uid")+`
 		AND NOT EXISTS (SELECT 1 FROM {p}user_black_list bl WHERE bl.user_uid = p.user_uid AND bl.black_uid = ?)
-		ORDER BY w.uid DESC LIMIT ?`), viewer.UserUid, viewer.Level, viewer.UserUid, limit)
+		ORDER BY w.uid DESC LIMIT ?`), viewer.UserUid, viewer.UserUid, limit)
 	if err != nil {
 		return nil, err
 	}

@@ -86,7 +86,7 @@ func TestTextSearchMatchesFullScan(t *testing.T) {
 					// 끝까지 '더 보기'를 눌러 가며 모두 나오는지 본다.
 					for since, step := uint(1<<31), 0; ; step++ {
 						label := fmt.Sprintf("%s home %s %q level=%d step=%d", name, option.String(), keyword, level, step)
-						posts, more, err := repos.Home.FindLatestPostsByTitleContent(models.HomePostParam{ViewerLevel: level,
+						posts, more, err := repos.Home.FindLatestPostsByTitleContent(models.HomePostParam{Viewer: models.ContentViewer{Level: level},
 							HomeLoadAllPostParam: models.HomeLoadAllPostParam{Option: option, Keyword: keyword, SinceUid: since, Bunch: 20}})
 						if err != nil || more {
 							t.Fatal(label, more, err)
@@ -214,7 +214,7 @@ func TestTextSearchContinuesWhereItStopped(t *testing.T) {
 	}
 	// 통합 검색도 이어서 찾는다. 새 번호를 물어도 앞에서 찾은 것을 쓴다.
 	for rounds := 1; ; rounds++ {
-		posts, more, err := repos.Home.FindLatestPostsByTitleContent(models.HomePostParam{ViewerLevel: 9,
+		posts, more, err := repos.Home.FindLatestPostsByTitleContent(models.HomePostParam{Viewer: models.ContentViewer{Level: 9},
 			HomeLoadAllPostParam: models.HomeLoadAllPostParam{Option: models.SEARCH_CONTENT, Keyword: "드문말", SinceUid: want[0], Bunch: 20}})
 		if err != nil || rounds > 200 {
 			t.Fatal(rounds, err)

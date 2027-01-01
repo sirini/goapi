@@ -486,16 +486,16 @@ func (r *NuboBoardViewRepository) GetThumbnailImage(fileUid uint) models.BoardTh
 
 // 게시글 작성자의 최근 댓글들 가져오기
 func (r *NuboBoardViewRepository) GetWriterLatestComment(writerUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardWriterLatestComment, error) {
-	// 열람자는 등급과 작성자 본인인지만 결과에 영향을 준다.
+	// 열람자는 볼 수 있는 게시판과 작성자 본인인지만 결과에 영향을 준다.
 	own := viewer.UserUid == writerUid
-	return rememberList(r.db, "writer comments", []any{writerUid, viewer.Level, own, limit}, func() ([]models.BoardWriterLatestComment, error) {
+	return rememberList(r.db, "writer comments", []any{writerUid, viewer.Key(), own, limit}, func() ([]models.BoardWriterLatestComment, error) {
 		return r.loadWriterLatestComment(writerUid, viewer, limit)
 	}, models.TABLE_POST, models.TABLE_COMMENT, models.TABLE_COMMENT_LIKE, models.TABLE_BOARD)
 }
 
 func (r *NuboBoardViewRepository) loadWriterLatestComment(writerUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardWriterLatestComment, error) {
 	items := make([]models.BoardWriterLatestComment, 0)
-	boards, err := visibleBoards(r.db, "level_view", viewer.Level)
+	boards, err := visibleBoards(r.db, "level_view", viewer)
 	if err != nil || len(boards) < 1 || limit < 1 {
 		return items, err
 	}
@@ -537,16 +537,16 @@ func (r *NuboBoardViewRepository) loadWriterLatestComment(writerUid uint, viewer
 
 // 게시글 작성자의 최근 포스트들 가져오기
 func (r *NuboBoardViewRepository) GetWriterLatestPost(writerUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardWriterLatestPost, error) {
-	// 열람자는 등급과 작성자 본인인지만 결과에 영향을 준다.
+	// 열람자는 볼 수 있는 게시판과 작성자 본인인지만 결과에 영향을 준다.
 	own := viewer.UserUid == writerUid
-	return rememberList(r.db, "writer posts", []any{writerUid, viewer.Level, own, limit}, func() ([]models.BoardWriterLatestPost, error) {
+	return rememberList(r.db, "writer posts", []any{writerUid, viewer.Key(), own, limit}, func() ([]models.BoardWriterLatestPost, error) {
 		return r.loadWriterLatestPost(writerUid, viewer, limit)
 	}, models.TABLE_POST, models.TABLE_COMMENT, models.TABLE_POST_LIKE, models.TABLE_BOARD)
 }
 
 func (r *NuboBoardViewRepository) loadWriterLatestPost(writerUid uint, viewer models.ContentViewer, limit uint) ([]models.BoardWriterLatestPost, error) {
 	items := make([]models.BoardWriterLatestPost, 0)
-	boards, err := visibleBoards(r.db, "level_list", viewer.Level)
+	boards, err := visibleBoards(r.db, "level_list", viewer)
 	if err != nil || len(boards) < 1 || limit < 1 {
 		return items, err
 	}

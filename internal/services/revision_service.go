@@ -38,6 +38,9 @@ func (s *NuboRevisionService) access(param models.PostRevisionParam) (bool, erro
 	if !isAdmin && !s.repos.BoardView.IsWriter(models.TABLE_POST, param.PostUid, param.UserUid) {
 		return false, ErrRevisionDenied
 	}
+	if err := checkGate(s.repos, param.BoardUid, param.UserUid, models.BOARD_ACTION_WRITE); err != nil {
+		return false, err
+	}
 	return isAdmin, nil
 }
 

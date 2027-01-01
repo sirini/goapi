@@ -12,7 +12,7 @@ import (
 type FollowUpRepository interface {
 	CountReminders(userUid uint) (int, error)
 	CountSpotlights(userUid uint, since uint64) (int, error)
-	FindSpotlightPosts(viewerLevel int, now uint64, limit int) ([]models.HomePostItem, error)
+	FindSpotlightPosts(viewer models.ContentViewer, now uint64, limit int) ([]models.HomePostItem, error)
 	GetPostOrigin(postUid uint) (writerUid uint, submitted uint64, status models.Status, err error)
 	GetReminder(userUid uint, postUid uint) (uint64, error)
 	GetSpotlight(postUid uint) (created uint64, ends uint64, err error)
@@ -138,16 +138,16 @@ func (r *NuboFollowUpRepository) RemoveSpotlight(postUid uint, now uint64) error
 }
 
 // 열람자가 목록을 볼 수 있는 게시판의 공개 글만 최근에 소개한 순서로 가져온다.
-func (r *NuboFollowUpRepository) FindSpotlightPosts(viewerLevel int, now uint64, limit int) ([]models.HomePostItem, error) {
+func (r *NuboFollowUpRepository) FindSpotlightPosts(viewer models.ContentViewer, now uint64, limit int) ([]models.HomePostItem, error) {
 	// 소개가 끝나는 때를 놓치지 않게 5초마다 다시 읽는다.
-	return rememberList(r.db, "spotlight", []any{viewerLevel, now / 5000, limit}, func() ([]models.HomePostItem, error) {
-		return r.loadSpotlightPosts(viewerLevel, now, limit)
+	return rememberList(r.db, "spotlight", []any{viewer.Key(), now / 5000, limit}, func() ([]models.HomePostItem, error) {
+		return r.loadSpotlightPosts(viewer, now, limit)
 	}, models.TABLE_SPOTLIGHT, models.TABLE_POST, models.TABLE_POST_HIT, models.TABLE_BOARD)
 }
 
-func (r *NuboFollowUpRepository) loadSpotlightPosts(viewerLevel int, now uint64, limit int) ([]models.HomePostItem, error) {
+func (r *NuboFollowUpRepository) loadSpotlightPosts(viewer models.ContentViewer, now uint64, limit int) ([]models.HomePostItem, error) {
 	items := make([]models.HomePostItem, 0)
-	param := models.HomePostParam{ViewerLevel: viewerLevel}
+	param := models.HomePostParam{Viewer: viewer}
 	rows, err := r.db.Query(withPrefix(`SELECT p.uid, p.board_uid, p.user_uid, p.category_uid, p.title, p.content, p.submitted, p.modified, p.hit, p.status
 		FROM {p}post_spotlight s JOIN {p}post p ON p.uid = s.post_uid WHERE s.ends > ? AND p.status = ? `+visibleBoardClause(param, "p.")+
 		` ORDER BY s.created DESC, s.post_uid DESC LIMIT ?`), now, models.CONTENT_NORMAL, limit)

@@ -260,6 +260,10 @@ func (h *NuboAdminHandler) BoardGeneralLoadHandler(c fiber.Ctx) error {
 	if config.Uid < 1 {
 		return utils.Err(c, "Failed to load configuration", models.CODE_FAILED_OPERATION)
 	}
+	// 그룹에 맡긴 게시판이면 맡기기 전의 레벨을 보여 준다. 저장할 때도 그 레벨로 받는다.
+	if err := h.service.Groups.FillLevels(&config); err != nil {
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
+	}
 
 	pairs := make([]models.Pair, 0)
 	groups := h.service.Admin.GetGroupList()
@@ -293,6 +297,9 @@ func (h *NuboAdminHandler) ChangeGroupAdminHandler(c fiber.Ctx) error {
 		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
+	if err := h.service.Groups.CheckGroupManager(uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))), uint(groupUid)); err != nil {
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
+	}
 	err = h.service.Admin.ChangeGroupAdmin(uint(groupUid), uint(newAdminUid))
 	if err != nil {
 		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
@@ -494,6 +501,9 @@ func (h *NuboAdminHandler) ModifyBoardHandler(c fiber.Ctx) error {
 	param := models.AdminBoardModifyParam{}
 	if err := c.Bind().Body(&param); err != nil {
 		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
+	}
+	if err := h.service.Groups.CheckManager(uint(utils.ExtractUserUid(c.Get(models.AUTH_KEY))), param.BoardUid); err != nil {
+		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)
 	}
 	if err := h.service.Admin.ModifyExistBoard(param); err != nil {
 		return utils.Fail(c, err, models.CODE_FAILED_OPERATION)

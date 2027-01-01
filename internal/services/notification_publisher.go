@@ -26,7 +26,7 @@ func (p *notificationPublisher) Save(param models.InsertNotificationParam, dedup
 	if param.ActionUserUid == param.TargetUserUid {
 		return
 	}
-	if p.muted(param.TargetUserUid, param.NotiType) {
+	if p.muted(param.TargetUserUid, param.NotiType) || p.closed(param) {
 		return
 	}
 	if deduplicate && p.repos.Noti.IsNotiAdded(param) {
@@ -44,6 +44,12 @@ func (p *notificationPublisher) SaveOwn(userUid uint, notiType models.Noti, post
 	param := models.InsertNotificationParam{ActionUserUid: userUid, TargetUserUid: userUid, NotiType: notiType, PostUid: postUid}
 	p.repos.Noti.InsertNotification(param)
 	p.send(param)
+}
+
+// 회원 그룹에만 연 게시판의 소식은 그룹에서 빠진 회원에게 알리지 않는다.
+func (p *notificationPublisher) closed(param models.InsertNotificationParam) bool {
+	return param.PostUid > 0 && len(boardGates(p.repos)) > 0 &&
+		checkGate(p.repos, p.repos.Noti.FindBoardUidByPostUid(param.PostUid), param.TargetUserUid, models.BOARD_ACTION_VIEW) != nil
 }
 
 // 회원이 받지 않기로 한 종류인지. 확인하지 못하면 보낸다.

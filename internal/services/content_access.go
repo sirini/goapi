@@ -1,6 +1,7 @@
 package services
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/sirini/goapi/internal/repositories"
@@ -21,6 +22,8 @@ const (
 	maxNearbyPosts uint = 21
 )
 
+var ErrLevel = errors.New("level restriction")
+
 // 열람자 정보. 비로그인 방문자는 UserUid와 Level이 모두 0이다.
 func contentViewer(repos *repositories.Repository, userUid uint) models.ContentViewer {
 	viewer := models.ContentViewer{UserUid: userUid}
@@ -29,8 +32,41 @@ func contentViewer(repos *repositories.Repository, userUid uint) models.ContentV
 		viewer.Level = superAdminLevel
 	case userUid > 0:
 		viewer.Level, _ = repos.User.GetUserLevelPoint(userUid)
+		viewer.Level = min(viewer.Level, models.MaxLevel)
+		viewer.Open = openBoards(repos, userUid)
 	}
 	return viewer
+}
+
+// 게시판에서 어떤 일을 할 수 있는지 확인하고 회원의 레벨과 포인트, 그 일에 드는 포인트를 준다. 포인트가 모자란지는 부르는 쪽에서 본다.
+func checkBoardAction(repos *repositories.Repository, boardUid uint, userUid uint, action models.BoardAction) (level int, point int, cost int, err error) {
+	level, point = repos.User.GetUserLevelPoint(userUid)
+	need, cost := repos.BoardView.GetNeededLevelPoint(boardUid, action)
+	return level, point, cost, checkLevel(repos, boardUid, userUid, level, need)
+}
+
+func checkLevel(repos *repositories.Repository, boardUid uint, userUid uint, level int, need int) error {
+	if need != models.GROUP_ONLY_LEVEL {
+		if level < need {
+			return ErrLevel
+		}
+		return nil
+	}
+	if !isInvited(repos, boardGates(repos)[boardUid], boardUid, userUid) {
+		return ErrGroupOnly
+	}
+	return nil
+}
+
+// 회원 그룹에 맡긴 일인데 그 그룹이 아닌지만 본다. 그룹에서 빠진 회원이 전에 쓴 글을 고치거나 소식을 받지 않게 한다.
+func checkGate(repos *repositories.Repository, boardUid uint, userUid uint, action models.BoardAction) error {
+	if repos.MemberGroup == nil {
+		return nil
+	}
+	if need, _ := repos.BoardView.GetNeededLevelPoint(boardUid, action); need != models.GROUP_ONLY_LEVEL {
+		return nil
+	}
+	return checkLevel(repos, boardUid, userUid, 0, models.GROUP_ONLY_LEVEL)
 }
 
 // 비밀글은 작성자와 해당 게시판 관리자만 읽을 수 있다. 다른 상태의 글은 여기서 제한하지 않는다.
@@ -74,10 +110,8 @@ func checkPostAccess(repos *repositories.Repository, boardUid uint, postUid uint
 	if repos.BoardView.CheckBannedByWriter(postUid, userUid) {
 		return fmt.Errorf("you have been blocked by writer")
 	}
-	userLv, _ := repos.User.GetUserLevelPoint(userUid)
-	needLv, _ := repos.BoardView.GetNeededLevelPoint(boardUid, models.BOARD_ACTION_VIEW)
-	if userLv < needLv {
-		return fmt.Errorf("level restriction")
+	if _, _, _, err := checkBoardAction(repos, boardUid, userUid, models.BOARD_ACTION_VIEW); err != nil {
+		return err
 	}
 	if status == models.CONTENT_SECRET &&
 		!repos.Auth.CheckPermissionByUid(userUid, boardUid) &&

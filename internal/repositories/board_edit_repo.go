@@ -122,9 +122,9 @@ func (r *NuboBoardEditRepository) GetSuggestionTitles(input string, viewer model
 	items := make([]string, 0)
 	query := fmt.Sprintf(`SELECT p.title FROM %s%s AS p
 		JOIN %s%s AS b ON b.uid = p.board_uid
-		WHERE p.title LIKE ? AND p.status IN (?, ?) AND b.level_list <= ? LIMIT ?`,
-		configs.Env.Prefix, models.TABLE_POST, configs.Env.Prefix, models.TABLE_BOARD)
-	rows, err := r.db.Query(query, "%"+input+"%", models.CONTENT_NORMAL, models.CONTENT_NOTICE, viewer.Level, bunch)
+		WHERE p.title LIKE ? AND p.status IN (?, ?) AND %s LIMIT ?`,
+		configs.Env.Prefix, models.TABLE_POST, configs.Env.Prefix, models.TABLE_BOARD, viewer.Clause("b.level_list", "b.uid"))
+	rows, err := r.db.Query(query, "%"+input+"%", models.CONTENT_NORMAL, models.CONTENT_NOTICE, bunch)
 	if err != nil {
 		return items, err
 	}

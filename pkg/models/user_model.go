@@ -29,6 +29,8 @@ type MyInfoResult struct {
 	Refresh string `json:"refresh"`
 	// 최고 관리자가 맡긴 관리 메뉴
 	AdminMenus []string `json:"adminMenus,omitempty"`
+	// 회원 그룹에만 연 게시판 가운데 이 회원의 메뉴에 보여 줄 것. 모두에게 주는 메뉴 목록에는 들어 있지 않다.
+	MemberBoards []MemberBoard `json:"memberBoards,omitempty"`
 }
 
 // 내 정보와 최근 알림

@@ -979,7 +979,12 @@ func (r *NuboAdminRepository) ModifyBoard(param models.AdminBoardModifyParam) er
 			point_download = ?
 		WHERE uid = ? LIMIT 1
 		`, configs.Env.Prefix, models.TABLE_BOARD)
-	_, err := r.db.Exec(query,
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(query,
 		param.GroupUid,
 		param.AdminUid,
 		param.Type,
@@ -999,8 +1004,15 @@ func (r *NuboAdminRepository) ModifyBoard(param models.AdminBoardModifyParam) er
 		param.PointComment,
 		param.PointDownload,
 		param.BoardUid,
-	)
-	return err
+	); err != nil {
+		return err
+	}
+	level := models.BoardActionLevel{List: int(param.LevelList)}
+	level.View, level.Write, level.Comment, level.Download = int(param.LevelView), int(param.LevelWrite), int(param.LevelComment), int(param.LevelDownload)
+	if err := keepGateTx(tx, param.BoardUid, level); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (r *NuboAdminRepository) GetSkinSettings() (models.SkinSettings, error) {
