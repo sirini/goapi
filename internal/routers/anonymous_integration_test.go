@@ -326,6 +326,12 @@ func TestAnonymousBoardKeepsNoTraceMySQL(t *testing.T) {
 		t.Errorf("names = %v", names)
 	}
 
+	// 화면은 빈 목록을 받아야 한다. null이면 글이 열리지 않는다.
+	viewed := lab.send("GET", fmt.Sprintf("/board/view?id=whisper&postUid=%d&latestLimit=5", post), reader, "", "", nil)
+	if text := string(viewed.Result); !viewed.Success || !strings.Contains(text, `"writerPosts":[]`) || !strings.Contains(text, `"writerComments":[]`) {
+		t.Errorf("view: %+v", viewed)
+	}
+
 	// 열쇠가 없으면 글쓴이도 관리자도 고치지 못하고, 관리자는 지울 수만 있다.
 	change := map[string]string{"postUid": fmt.Sprint(post)}
 	lab.refused("the writer without the key", lab.form("PATCH", "/editor/modify", writer, "", change, "", nil, ""))

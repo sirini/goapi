@@ -541,12 +541,14 @@ func (s *NuboBoardService) GetViewItem(param models.BoardViewParam) (models.Boar
 	}
 	metaWg.Go(func() {
 		if config.Anonymous {
+			result.WriterPosts = []models.BoardWriterLatestPost{}
 			return
 		}
 		result.WriterPosts, _ = s.repos.BoardView.GetWriterLatestPost(post.Writer.UserUid, viewer, latestLimit)
 	})
 	metaWg.Go(func() {
 		if config.Anonymous {
+			result.WriterComments = []models.BoardWriterLatestComment{}
 			return
 		}
 		result.WriterComments, _ = s.repos.BoardView.GetWriterLatestComment(post.Writer.UserUid, viewer, latestLimit)
