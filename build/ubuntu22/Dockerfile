@@ -37,7 +37,9 @@ ENV RUSTUP_HOME=/usr/local/rustup \
     CARGO_HOME=/usr/local/cargo \
     PATH=/usr/local/cargo/bin:/opt/rh/gcc-toolset-15/root/usr/bin:${PATH}
 
-RUN dnf update --assumeyes \
+# 미러 목록 서버가 멈추면 빌드도 멈추므로 공식 저장소에서 바로 받습니다.
+RUN sed -i -E "s|^(mirrorlist=)|#\1|; s|^(metalink=)|#\1|; s|^#?baseurl=https?://dl.rockylinux.org/|baseurl=https://dl.rockylinux.org/|" /etc/yum.repos.d/Rocky-*.repo \
+    && dnf update --assumeyes \
     && dnf install --assumeyes epel-release \
     && dnf config-manager --set-enabled powertools \
     && dnf install --assumeyes --setopt=tsflags=nodocs \
