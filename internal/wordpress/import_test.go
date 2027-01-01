@@ -39,7 +39,7 @@ CREATE TABLE wp_posts (ID BIGINT UNSIGNED PRIMARY KEY, post_author BIGINT UNSIGN
 INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, post_password, post_name, post_type) VALUES
 	(10, 2, '2020-01-02 09:00:00', '2020-01-02 00:00:00', '첫 줄\n둘째 줄\n\n<img class="size-medium wp-image-30" src="https://blog.example.com/wp-content/uploads/2020/01/sea-300x200.png" width="300" height="200" />', '첫 &amp; <em>글</em>', '짧은 <b>요약</b>', 'publish', 'open', '', '%ec%b2%ab-%ea%b8%80', 'post'),
 	(11, 3, '2020-01-01 09:00:00', '2020-01-01 00:00:00', '<!-- wp:paragraph --><p>더 먼저 쓴 글</p><!-- /wp:paragraph -->[contact-form-7 id="1"]', '블록 글', '', 'publish', 'closed', '', 'block-post', 'post'),
-	(12, 2, '2020-01-03 09:00:00', '2020-01-03 00:00:00', '고정', '고정한 글', '', 'publish', 'open', '', 'pinned', 'post'),
+	(12, 2, '2020-01-03 09:00:00', '2020-01-03 00:00:00', '고정 <img src="/wp-content/uploads/2020/01/sea.png">', '고정한 글', '', 'publish', 'open', '', 'pinned', 'post'),
 	(13, 2, '2020-01-04 09:00:00', '2020-01-04 00:00:00', '나만', '비공개', '', 'private', 'open', '', 'mine', 'post'),
 	(14, 2, '2020-01-05 09:00:00', '2020-01-05 00:00:00', '잠근 글', '비밀번호', '', 'publish', 'open', 'pw', 'locked', 'post'),
 	(15, 3, '2020-01-06 09:00:00', '0000-00-00 00:00:00', '쓰다 만 글', '초안 "하나"', '', 'draft', 'open', '', '', 'post'),
@@ -160,6 +160,9 @@ func TestImportMovesABlog(t *testing.T) {
 	meta := text("SELECT CONCAT_WS('|', summary, cover) FROM {p}post_meta WHERE post_uid = 2")
 	summary, cover, _ := strings.Cut(meta, "|")
 	same("summary", summary, "짧은 요약")
+	if got := text("SELECT cover FROM {p}post_meta WHERE post_uid = 3"); !strings.HasPrefix(got, "/upload/thumbnails/2020/01/03/t") {
+		t.Errorf("본문의 첫 사진이 표지가 되지 않았습니다: %s", got)
+	}
 	// 표지가 본문의 사진과 같으면 이름의 앞 여덟 글자가 같다. 화면이 두 번 보여 주지 않게 쓴다.
 	hash := strings.TrimSuffix(filepath.Base(cover)[1:], ".webp")
 	if !strings.HasPrefix(cover, "/upload/thumbnails/2020/01/02/t") || len(hash) != 8 || !strings.Contains(content, "/"+hash) || utils.CleanPostMeta(models.PostMeta{Cover: cover}).Cover != cover {
@@ -171,6 +174,10 @@ func TestImportMovesABlog(t *testing.T) {
 		} else if _, err := os.Stat(real); err != nil {
 			t.Error(err)
 		}
+	}
+
+	if got := text("SELECT COUNT(*) FROM {p}post_meta WHERE post_uid = 1"); got != "0" {
+		t.Errorf("사진이 없는 글에 표지가 생겼습니다: %s", got)
 	}
 
 	same("pages", text("SELECT GROUP_CONCAT(CONCAT_WS('|', slug, title, hidden) ORDER BY uid) FROM {p}site_page"), "about|소개|0,page-22|오시는 길|1")

@@ -154,12 +154,16 @@ func (w *writer) convert(where string, a *article, base importer.FileJob) import
 }
 
 // coverOf는 대표 사진이다. 첨부 사진의 목록용 사진처럼 여러 크기를 만든다.
-func (w *writer) coverOf(where string, a *article, base importer.FileJob) (string, []importer.FileJob) {
-	id := w.plan.covers[a.id]
-	if id == 0 {
-		return "", nil
+func (w *writer) coverOf(where string, a *article, saved importer.Converted, base importer.FileJob) (string, []importer.FileJob) {
+	file := w.plan.files[w.plan.covers[a.id]].file
+	if w.plan.covers[a.id] == 0 {
+		// 고르지 않았으면 NUBO에서 쓴 글처럼 본문의 첫 사진이 표지가 된다.
+		first := slices.IndexFunc(saved.Jobs, func(job importer.FileJob) bool { return job.Kind == importer.FileInline })
+		if first < 0 {
+			return "", nil
+		}
+		file = saved.Jobs[first].Source
 	}
-	file := w.plan.files[id].file
 	if !utils.IsImage(file) || !w.Exists(file) {
 		w.Report.MissingFiles.Add(1)
 		w.Report.Warn("대표 사진이 없습니다: %s", where)
@@ -210,7 +214,7 @@ func (w *writer) savePosts(bunch []post) error {
 		where := fmt.Sprintf("%d번 글", a.id)
 		base := importer.FileJob{Board: w.boardUid, User: user, Post: item.uid, Second: item.second}
 		saved := w.convert(where, a, base)
-		cover, jobs := w.coverOf(where, a, base)
+		cover, jobs := w.coverOf(where, a, saved, base)
 		saved.Jobs = append(saved.Jobs, jobs...)
 		bulks.Posts.Add(item.uid, w.boardUid, user, w.categoryFor(a.id), titleOf(a, 299), saved.Content, importer.Milli(item.second), 0, w.plan.views[a.id], w.plan.status(item))
 		bulks.Links.Add("", a.id, item.uid, slugKey(a.slug))
@@ -315,7 +319,7 @@ func (w *writer) writeDrafts() error {
 		}
 		base := importer.FileJob{Board: w.boardUid, User: user, Second: a.modified}
 		saved := w.convert(where, a, base)
-		cover, more := w.coverOf(where, a, base)
+		cover, more := w.coverOf(where, a, saved, base)
 		for _, job := range append(saved.Jobs, more...) {
 			w.Queue(jobs, job)
 		}

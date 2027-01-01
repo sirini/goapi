@@ -68,7 +68,9 @@ func TestBodyBecomesNuboContent(t *testing.T) {
 			`<div data-youtube-video=""><iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" width="640" height="360" allowfullscreen="true"></iframe></div><p>영상</p>`},
 		{"블록: 그 밖의 퍼온 주소", "<!-- wp:embed --><figure class=\"wp-block-embed\"><div class=\"wp-block-embed__wrapper\">\nhttps://x.example/status/1\n</div></figure><!-- /wp:embed -->", `<p><a href="https://x.example/status/1" target="_blank">https://x.example/status/1</a></p>`},
 		{"블록: 표와 파일", "<!-- wp:table --><figure class=\"wp-block-table\"><table><tbody><tr><td>칸</td></tr></tbody></table></figure><!-- /wp:table --><!-- wp:file --><div class=\"wp-block-file\"><object class=\"wp-block-file__embed\" data=\"x\"></object><a href=\"/wp-content/uploads/doc.pdf\">문서</a><a href=\"/wp-content/uploads/doc.pdf\" class=\"wp-block-file__button\" download>내려받기</a></div><!-- /wp:file --><!-- wp:spacer --><div style=\"height:100px\" class=\"wp-block-spacer\"></div><!-- /wp:spacer -->",
-			`<table><tbody><tr><td>칸</td></tr></tbody></table><div class="wp-block-file"><a href="/upload/doc.pdf">문서</a></div>`},
+			`<table><tbody><tr><td>칸</td></tr></tbody></table><div><a href="/upload/doc.pdf">문서</a></div>`},
+		{"블록: 정렬과 인용의 출처", `<!-- wp:paragraph {"align":"center"} --><p class="has-text-align-center has-red-color" style="color:#f00">글</p><!-- /wp:paragraph --><blockquote class="wp-block-quote"><p>말</p><cite>사람</cite></blockquote><pre class="wp-block-code"><code class="language-go">a</code></pre>`,
+			`<p style="color:#f00; text-align: center;">글</p><blockquote><p>말</p><p>사람</p></blockquote><pre><code class="language-go">a</code></pre>`},
 		{"블록: 함께 쓰는 묶음", `<!-- wp:block {"ref":9} /-->`, "<p>함께 쓰는 글</p>"},
 		{"실행되는 것은 남지 않는다", `<p onclick="x()">글</p><script>x()</script><a href="javascript:x()">누름</a>`, `<p>글</p><p>누름</p>`},
 	} {

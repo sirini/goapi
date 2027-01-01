@@ -42,6 +42,7 @@ func (p *plan) tidy(content string, plain bool) string {
 		paragraphs(root)
 	}
 	embeds(root)
+	plainStyle(root)
 	var out strings.Builder
 	for node := root.FirstChild; node != nil; node = node.NextSibling {
 		if html.Render(&out, node) != nil {
@@ -133,6 +134,29 @@ func dropMarks(node *html.Node) {
 			node.RemoveChild(child)
 		} else {
 			dropMarks(child)
+		}
+	}
+}
+
+// plainStyle은 테마가 쓰던 이름을 지운다. 글의 정렬은 이름 대신 NUBO가 읽는 모양으로 남긴다.
+func plainStyle(node *html.Node) {
+	for _, child := range children(node) {
+		if child.Type != html.ElementNode {
+			continue
+		}
+		plainStyle(child)
+		if child.Data == "cite" && node.Data == "blockquote" {
+			cite := element(atom.P, children(child)...)
+			replace(child, cite)
+			continue
+		}
+		for _, align := range []string{"center", "right"} {
+			if hasClass(child, "has-text-align-"+align) && !strings.Contains(importer.Attribute(child, "style"), "text-align") {
+				importer.SetAttribute(child, "style", strings.TrimPrefix(strings.TrimSuffix(importer.Attribute(child, "style"), ";")+"; text-align: "+align+";", "; "))
+			}
+		}
+		if class := importer.Attribute(child, "class"); class != "" && !(child.Data == "code" && strings.HasPrefix(class, "language-")) {
+			drop(child, "class")
 		}
 	}
 }
