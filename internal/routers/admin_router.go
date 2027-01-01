@@ -38,6 +38,11 @@ func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 		system.Get("/policy", h.Policy.LoadPolicyHandler)
 		system.Put("/policy", h.Policy.UpdatePolicyHandler)
 	}
+	if h.IpBlock != nil {
+		system.Get("/ip-block", h.IpBlock.IpBlockListHandler)
+		system.Put("/ip-block", h.IpBlock.IpBlockSaveHandler)
+		system.Delete("/ip-block", h.IpBlock.IpBlockRemoveHandler)
+	}
 	if h.Consent != nil {
 		system.Get("/notice", h.Consent.LoadNoticeSettingsHandler)
 		system.Put("/notice", h.Consent.SaveNoticeSettingsHandler)

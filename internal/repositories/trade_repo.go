@@ -137,6 +137,9 @@ func (r *NuboTradeRepository) UpdateTradePost(param models.TradeModifyParam) err
 		}
 		return err
 	}
+	if err := keepRevisionTx(tx, param.PostUid, param.UserUid, param.Title, param.Content); err != nil {
+		return err
+	}
 	postQuery := fmt.Sprintf(`UPDATE %s%s SET category_uid = ?, title = ?, content = ?, modified = ?, status = ?
 		WHERE uid = ? AND board_uid = ? LIMIT 1`, configs.Env.Prefix, models.TABLE_POST)
 	if _, err := tx.Exec(postQuery, categoryUid, param.Title, param.Content, time.Now().UnixMilli(),

@@ -136,7 +136,7 @@ func (h *NuboOAuth2Handler) finishNaverLogin(c fiber.Ctx, user models.NaverUser)
 	}
 	fallback := naverFallbackName(subject)
 	name := oauthDisplayName(user.Response.Nickname)
-	if len([]rune(name)) < 2 {
+	if len([]rune(name)) < 2 || h.service.Auth.CheckNameAllowed(name) != nil {
 		name = fallback
 	}
 	userUid, err = h.service.OAuth.RegisterNaverUser(subject, email, name, user.Response.ProfileImage)

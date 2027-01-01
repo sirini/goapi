@@ -23,6 +23,8 @@ type Service struct {
 	Comment    CommentService
 	Draft      DraftService
 	Rule       BoardRuleService
+	Revision   RevisionService
+	IpBlock    IpBlockService
 	Feed       FeedService
 	FollowUp   FollowUpService
 	Game       GameService
@@ -81,6 +83,8 @@ func NewService(repos *repositories.Repository) *Service {
 	reward := NewNuboRewardService(repos, notifications)
 	policy := NewNuboPolicyService(repos)
 	reward.policy = policy
+	auth.policy = policy
+	user.policy = policy
 	board.notifications = notifications
 	board.ai = ai
 	board.reward = reward
@@ -110,6 +114,8 @@ func NewService(repos *repositories.Repository) *Service {
 		Comment:    comment,
 		Draft:      NewNuboDraftService(repos),
 		Rule:       NewNuboBoardRuleService(repos),
+		Revision:   NewNuboRevisionService(repos, policy),
+		IpBlock:    NewNuboIpBlockService(repos),
 		Feed:       NewNuboFeedService(repos),
 		FollowUp:   NewNuboFollowUpService(repos, home, policy, notifications),
 		Game:       NewNuboGameService(repos),

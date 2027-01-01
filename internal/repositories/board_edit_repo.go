@@ -358,6 +358,9 @@ func (r *NuboBoardEditRepository) UpdatePost(param models.EditorModifyParam) err
 	if err != nil {
 		return err
 	}
+	if err := keepRevisionTx(tx, param.PostUid, param.UserUid, param.Title, param.Content); err != nil {
+		return err
+	}
 	query := fmt.Sprintf(`UPDATE %s%s SET category_uid = ?, title = ?, content = ?, modified = ?, status = ? 
 												WHERE uid = ? LIMIT 1`, configs.Env.Prefix, models.TABLE_POST)
 

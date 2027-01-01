@@ -289,7 +289,7 @@ func (h *NuboOAuth2Handler) appleDisplayName(raw, subject string) string {
 	if len(runes) > 30 {
 		name = string(runes[:30])
 	}
-	if len([]rune(name)) >= 2 && !h.service.Auth.CheckNameExists(name, 0) {
+	if len([]rune(name)) >= 2 && h.service.Auth.CheckNameAllowed(name) == nil && !h.service.Auth.CheckNameExists(name, 0) {
 		return name
 	}
 	digest := sha256.Sum256([]byte(subject))
@@ -470,6 +470,11 @@ func (h *NuboOAuth2Handler) UtilRegisterUser(id string, name string, profile str
 	if !isRegistered {
 		if !h.service.Auth.CanRegisterOAuthUser() {
 			return 0
+		}
+		// 이름이 겹치거나 쓸 수 없으면 가입이 말없이 실패하므로 임시 이름을 준다. 회원이 나중에 바꿀 수 있다.
+		if len([]rune(name)) < 2 || h.service.Auth.CheckNameAllowed(name) != nil || h.service.Auth.CheckNameExists(name, 0) {
+			digest := sha256.Sum256([]byte(id + time.Now().String()))
+			name = fmt.Sprintf("회원 %x", digest[:4])
 		}
 		userUid = h.service.OAuth.RegisterOAuthUser(id, name, profile)
 	} else {

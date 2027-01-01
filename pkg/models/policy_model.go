@@ -8,10 +8,17 @@ type CommunityPolicy struct {
 	CommentCooldownSec int    `json:"commentCooldownSec"`
 	LevelThresholds    string `json:"levelThresholds"`
 	HelpfulRewardPoint int    `json:"helpfulRewardPoint"`
+	NamePolicy
 	NewMemberPolicy
 	RewardPolicy
 	// 이용 제한을 받은 회원에게 보여줄 문의처. 비어 있으면 표시하지 않는다.
 	ModerationContact string `json:"moderationContact"`
+}
+
+// 별명 규칙. ForbiddenNames는 쉼표나 줄바꿈으로 나눈 낱말이고, NameChangeDays가 0이면 언제든 바꿀 수 있다.
+type NamePolicy struct {
+	ForbiddenNames string `json:"forbiddenNames"`
+	NameChangeDays int    `json:"nameChangeDays"`
 }
 
 // 신규 회원 제한. NewMemberDays가 0이면 나머지 값과 관계없이 모두 꺼진다.
@@ -50,6 +57,8 @@ type CommunityPolicyParam struct {
 	CommentCooldownSec    int     `json:"commentCooldownSec"`
 	LevelThresholds       string  `json:"levelThresholds"`
 	HelpfulRewardPoint    int     `json:"helpfulRewardPoint"`
+	ForbiddenNames        *string `json:"forbiddenNames"`
+	NameChangeDays        *int    `json:"nameChangeDays"`
 	NewMemberDays         *int    `json:"newMemberDays"`
 	NewMemberMaxLinks     *int    `json:"newMemberMaxLinks"`
 	NewMemberChatPartners *int    `json:"newMemberChatPartners"`

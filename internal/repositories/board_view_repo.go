@@ -674,6 +674,10 @@ func (r *NuboBoardViewRepository) RemovePost(postUid uint) error {
 	query := fmt.Sprintf("UPDATE %s%s SET status = ? WHERE uid = ? LIMIT 1", configs.Env.Prefix, models.TABLE_POST)
 	_, err := r.db.Exec(query, models.CONTENT_REMOVED, postUid)
 	postsChanged(r.db)
+	if err != nil {
+		return err
+	}
+	_, err = r.db.Exec(withPrefix("DELETE FROM {p}post_revision WHERE post_uid = ?"), postUid)
 	return err
 }
 

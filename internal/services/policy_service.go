@@ -20,6 +20,8 @@ const (
 	settingSiteTitle          = "site.title"
 	settingSiteDescription    = "site.description"
 	settingForbiddenWords     = "community.forbidden_words"
+	settingForbiddenNames     = "community.forbidden_names"
+	settingNameChangeDays     = "community.name_change_days"
 	settingPostCooldownSec    = "community.post_cooldown_sec"
 	settingCommentCooldownSec = "community.comment_cooldown_sec"
 	settingNewMemberDays      = "community.new_member_days"
@@ -49,6 +51,7 @@ const (
 
 var (
 	ErrForbiddenWordDetected = errors.New("content contains a forbidden word")
+	ErrForbiddenName         = errors.New("this name cannot be used")
 	ErrFloodCooldownActive   = errors.New("please wait a moment before posting again")
 	ErrChatFlood             = errors.New("too many messages in a short time")
 	ErrNewMemberLinks        = errors.New("new members cannot add this many external links")
@@ -60,6 +63,8 @@ var (
 )
 
 type PolicyService interface {
+	CheckName(name string) error
+	CheckRename(name string, previous string, renamed uint64) error
 	GetPolicy() (models.CommunityPolicy, error)
 	UpdatePolicy(param models.CommunityPolicyParam) (models.CommunityPolicy, error)
 	CheckPostSubmission(userUid uint, userLevel int, title, content string) error
@@ -152,6 +157,7 @@ func (s *NuboPolicyService) GetPolicy() (models.CommunityPolicy, error) {
 		}
 	}
 	policy.ModerationContact = strings.TrimSpace(values[settingModerationContact])
+	policy.ForbiddenNames = strings.TrimSpace(values[settingForbiddenNames])
 	return policy, nil
 }
 
@@ -163,6 +169,7 @@ type numberSetting struct {
 // 나중에 추가한 숫자 설정. 이 값을 모르는 이전 관리 화면이 저장해도 그대로 남는다.
 func numberSettings(policy *models.CommunityPolicy) map[string]numberSetting {
 	return map[string]numberSetting{
+		settingNameChangeDays:    {&policy.NameChangeDays, 365},
 		settingNewMemberDays:     {&policy.NewMemberDays, 365},
 		settingNewMemberLinks:    {&policy.NewMemberMaxLinks, 100},
 		settingNewMemberPartners: {&policy.NewMemberChatPartners, 1000},
@@ -226,6 +233,7 @@ func (s *NuboPolicyService) UpdatePolicy(param models.CommunityPolicyParam) (mod
 	}
 	limits := models.CommunityPolicy{}
 	provided := map[string]*int{
+		settingNameChangeDays:    param.NameChangeDays,
 		settingNewMemberDays:     param.NewMemberDays,
 		settingNewMemberLinks:    param.NewMemberMaxLinks,
 		settingNewMemberPartners: param.NewMemberChatPartners,
@@ -256,10 +264,50 @@ func (s *NuboPolicyService) UpdatePolicy(param models.CommunityPolicyParam) (mod
 	if param.ModerationContact != nil {
 		updates[settingModerationContact] = utils.CutString(strings.TrimSpace(*param.ModerationContact), 200)
 	}
+	if param.ForbiddenNames != nil {
+		updates[settingForbiddenNames] = strings.TrimSpace(*param.ForbiddenNames)
+	}
 	if err := s.repos.SiteSetting.SetMany(updates); err != nil {
 		return models.CommunityPolicy{}, err
 	}
 	return s.GetPolicy()
+}
+
+// 띄어쓰기나 기호를 섞어 피하지 못하도록 글자와 숫자만 견준다. "운영자"를 정하면 "운.영 자"와 "운영자입니다"도 쓸 수 없다.
+func (s *NuboPolicyService) CheckName(name string) error {
+	if s == nil {
+		return nil
+	}
+	policy, err := s.GetPolicy()
+	if err != nil {
+		return nil
+	}
+	name = utils.Purify(utils.Unescape(name))
+	for _, word := range strings.FieldsFunc(policy.ForbiddenNames, func(r rune) bool { return r == ',' || r == '\n' || r == '\r' }) {
+		if word = utils.Purify(word); word != "" && strings.Contains(name, word) {
+			return ErrForbiddenName
+		}
+	}
+	return nil
+}
+
+// 이름이 그대로면 나중에 정한 규칙에 걸려도 나머지 정보를 고칠 수 있다. 한 번도 바꾸지 않은 회원은 기다리지 않는다.
+func (s *NuboPolicyService) CheckRename(name string, previous string, renamed uint64) error {
+	if s == nil || name == previous {
+		return nil
+	}
+	if err := s.CheckName(name); err != nil {
+		return err
+	}
+	policy, err := s.GetPolicy()
+	if err != nil || policy.NameChangeDays < 1 || renamed == 0 {
+		return nil
+	}
+	now, next := uint64(s.nowFn().UnixMilli()), renamed+uint64(policy.NameChangeDays)*oneDayMillis
+	if now >= next {
+		return nil
+	}
+	return fmt.Errorf("the name can be changed again in %d days", (next-now+oneDayMillis-1)/oneDayMillis)
 }
 
 var defaultRewardPolicy = models.RewardPolicy{

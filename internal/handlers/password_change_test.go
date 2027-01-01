@@ -43,6 +43,7 @@ type passwordChangeUserStub struct {
 func (*passwordChangeUserStub) GetUserInfo(uid uint) (models.UserInfoResult, error) {
 	return models.UserInfoResult{Uid: uid}, nil
 }
+func (*passwordChangeUserStub) CheckRename(uint, string) error { return nil }
 func (s *passwordChangeUserStub) ChangeUserInfo(models.UpdateUserInfoParam) error {
 	s.updated = true
 	return nil

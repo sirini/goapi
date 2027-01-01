@@ -30,6 +30,7 @@ const verificationRequestCooldown = time.Minute
 type AuthService interface {
 	CanAuthenticate(userUid uint) bool
 	CheckEmailExists(id string) bool
+	CheckNameAllowed(name string) error
 	CheckNameExists(name string, userUid uint) bool
 	CheckPassword(userUid uint, password string) bool
 	CheckRefreshToken(userUid uint, refreshToken string) bool
@@ -97,6 +98,7 @@ type NuboAuthService struct {
 	repos   *repositories.Repository
 	mailer  utils.Mailer
 	consent ConsentService
+	policy  PolicyService
 }
 
 // 리포지토리 묶음 주입받기
@@ -120,6 +122,14 @@ func (s *NuboAuthService) CheckPassword(userUid uint, password string) bool {
 	}
 	matched, _ := utils.MatchPassword(s.repos.Auth.FindUserPasswordByUid(userUid), password)
 	return matched
+}
+
+// 쓸 수 없는 이름인지 확인
+func (s *NuboAuthService) CheckNameAllowed(name string) error {
+	if s.policy == nil {
+		return nil
+	}
+	return s.policy.CheckName(name)
 }
 
 // 이름 중복 체크
@@ -287,6 +297,9 @@ func (s *NuboAuthService) Signup(param models.SignupParam) (models.SignupResult,
 		return signupResult, fmt.Errorf("email(%s) is already in use", param.ID)
 	}
 
+	if err := s.CheckNameAllowed(param.Name); err != nil {
+		return signupResult, err
+	}
 	name := utils.Escape(param.Name)
 	isDupName := s.repos.User.IsNameDuplicated(name, 0)
 	if isDupName {
@@ -452,6 +465,9 @@ func (s *NuboAuthService) VerifyEmail(param models.VerifyParam) (bool, error) {
 	}
 	if !utils.IsValidSignupPassword(param.Password) {
 		return false, fmt.Errorf("invalid signup credentials")
+	}
+	if err := s.CheckNameAllowed(param.Name); err != nil {
+		return false, err
 	}
 	_, ok := s.repos.Auth.ConsumeVerificationCode(param.Target, param.Code, param.ID)
 	if !ok {

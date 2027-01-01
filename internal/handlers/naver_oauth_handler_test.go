@@ -51,6 +51,7 @@ type naverAuthStub struct {
 	noSignup    bool
 }
 
+func (*naverAuthStub) CheckNameAllowed(string) error  { return nil }
 func (*naverAuthStub) CanAuthenticate(uid uint) bool  { return uid > 0 }
 func (s *naverAuthStub) CheckEmailExists(string) bool { return s.emailExists }
 func (s *naverAuthStub) CanRegisterOAuthUser() bool   { return !s.noSignup }

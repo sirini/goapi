@@ -32,6 +32,7 @@ type UserRepository interface {
 	IsReported(actionUserUid uint, targetUserUid uint) bool
 	IsUserReported(userUid uint) bool
 	LoadUserPermission(userUid uint) models.UserPermissionResult
+	FindName(userUid uint) (string, uint64, error)
 	UpdateUserInfoString(userUid uint, name string, signature string) error
 	UpdateUserLocale(userUid uint, locale string) error
 	UpdateUserProfile(userUid uint, imagePath string) error
@@ -451,11 +452,20 @@ func applyPointChangeTx(tx *sql.Tx, param models.UpdatePointParam) error {
 	return err
 }
 
+// 지금 이름과, 회원이 마지막으로 이름을 바꾼 때
+func (r *NuboUserRepository) FindName(userUid uint) (string, uint64, error) {
+	var name string
+	var renamed uint64
+	err := r.db.QueryRow(withPrefix("SELECT name, renamed FROM {p}user WHERE uid = ?"), userUid).Scan(&name, &renamed)
+	return name, renamed, err
+}
+
 // 사용자 이름, 서명 변경하기
 func (r *NuboUserRepository) UpdateUserInfoString(userUid uint, name string, signature string) error {
-	query := fmt.Sprintf("UPDATE %s%s SET name = ?, signature = ? WHERE uid = ? LIMIT 1",
+	// MySQL은 왼쪽부터 차례로 넣으므로 이름을 바꾸기 전에 달라지는지 먼저 본다.
+	query := fmt.Sprintf("UPDATE %s%s SET renamed = IF(BINARY name = ?, renamed, ?), name = ?, signature = ? WHERE uid = ? LIMIT 1",
 		configs.Env.Prefix, models.TABLE_USER)
-	_, err := r.db.Exec(query, name, signature, userUid)
+	_, err := r.db.Exec(query, name, time.Now().UnixMilli(), name, signature, userUid)
 	return err
 }
 

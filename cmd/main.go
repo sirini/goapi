@@ -134,6 +134,7 @@ func main() {
 	log.Printf("⚙️ Max body size: %d bytes", sizeLimit)
 
 	goapi := app.Group(fmt.Sprintf("/%s", configs.Env.GoapiBase))
+	goapi.Use(handler.IpBlock.Guard)
 	goapi.Use(middlewares.CountContentChanges)
 	// 설정을 바꾸는 요청이 모두 위 미들웨어를 거치므로 메모리에 두고 쓸 수 있다.
 	changes.EnableSettings()

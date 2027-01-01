@@ -476,6 +476,29 @@ var communityTables = []struct {
 	PRIMARY KEY (board_uid),
 	FOREIGN KEY (board_uid) REFERENCES {p}board(uid) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 글을 고치기 전의 제목과 본문. 글쓴이와 게시판 관리자만 본다.
+	{"post_revision", `CREATE TABLE IF NOT EXISTS {p}post_revision (
+	uid INT UNSIGNED NOT NULL auto_increment,
+	post_uid INT UNSIGNED NOT NULL,
+	user_uid INT UNSIGNED NOT NULL DEFAULT 0,
+	title VARCHAR(300) NOT NULL DEFAULT '',
+	content MEDIUMTEXT NOT NULL,
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (uid),
+	KEY idx_post_revision_post (post_uid, uid),
+	FOREIGN KEY (post_uid) REFERENCES {p}post(uid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 가입, 로그인, 글쓰기를 막은 접속 주소
+	{"ip_block", `CREATE TABLE IF NOT EXISTS {p}ip_block (
+	uid INT UNSIGNED NOT NULL auto_increment,
+	address VARCHAR(50) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	memo VARCHAR(400) NOT NULL DEFAULT '',
+	user_uid INT UNSIGNED NOT NULL DEFAULT 0,
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	expires BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (uid),
+	UNIQUE KEY uk_ip_block_address (address)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
 	// 회원이 받지 않기로 한 알림 종류
 	{"noti_mute", `CREATE TABLE IF NOT EXISTS {p}noti_mute (
 	user_uid INT UNSIGNED NOT NULL,
@@ -539,6 +562,8 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 		{"user_token", "created", "BIGINT UNSIGNED NOT NULL DEFAULT 0"},
 		// 댓글을 닫아 둔 글이면 1
 		{"post", "comments_closed", "TINYINT UNSIGNED NOT NULL DEFAULT 0"},
+		// 회원이 별명을 마지막으로 바꾼 때. 0이면 바꾼 적이 없다.
+		{"user", "renamed", "BIGINT UNSIGNED NOT NULL DEFAULT 0"},
 		// 첨부 파일을 내려받은 횟수
 		{"file", "downloads", "INT UNSIGNED NOT NULL DEFAULT 0"},
 		// 분류를 보여 주는 순서. 같으면 번호 순서다.

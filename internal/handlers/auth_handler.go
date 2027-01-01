@@ -74,6 +74,9 @@ func (h *NuboAuthHandler) CheckNameHandler(c fiber.Ctx) error {
 		return utils.Err(c, "invalid name, too short", models.CODE_INVALID_PARAMETER)
 	}
 
+	if err := h.service.Auth.CheckNameAllowed(name); err != nil {
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
+	}
 	result := h.service.Auth.CheckNameExists(name, 0)
 	return utils.Ok(c, result)
 }
@@ -226,6 +229,10 @@ func (h *NuboAuthHandler) SigninHandler(c fiber.Ctx) error {
 	if !matched {
 		return utils.Err(c, "Failed to sign in, invalid ID or password", models.CODE_INVALID_PARAMETER)
 	}
+	// 관리자가 스스로를 가두지 않도록, 누구인지 안 뒤에 막는다.
+	if user.Uid != 1 && h.service.IpBlock != nil && h.service.IpBlock.IsBlocked(securitylog.RequestPeer(c)) {
+		return utils.Err(c, services.ErrIpBlocked.Error(), models.CODE_FAILED_OPERATION)
+	}
 	// 예전 방식의 비밀번호는 맞는 것을 확인한 지금 bcrypt로 바꾼다. 바꾸지 못하면 원래 값으로 로그인한다.
 	if legacy {
 		if newBcryptHash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost); err == nil {
@@ -321,6 +328,10 @@ func (h *NuboAuthHandler) UpdateMyInfoHandler(c fiber.Ctx) error {
 	userInfo, err := h.service.User.GetUserInfo(uint(actionUserUid))
 	if err != nil {
 		return utils.Err(c, "unable to find your information", models.CODE_FAILED_OPERATION)
+	}
+
+	if err := h.service.User.CheckRename(uint(actionUserUid), name); err != nil {
+		return utils.Fail(c, err, models.CODE_INVALID_PARAMETER)
 	}
 
 	header, _ := c.FormFile("profile")

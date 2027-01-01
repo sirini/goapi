@@ -44,6 +44,12 @@ func RegisterBoardRouters(api fiber.Router, h *handlers.Handler) {
 	if h.Draft != nil {
 		protected.Get("/reactors", h.Draft.ReactorListHandler)
 	}
+	if h.Revision != nil {
+		protected.Get("/revisions", h.Revision.RevisionListHandler)
+		protected.Get("/revision", h.Revision.RevisionLoadHandler)
+		protected.Delete("/revision", h.Revision.RevisionRemoveHandler)
+		protected.Post("/revision/restore", h.Revision.RevisionRestoreHandler)
+	}
 	if h.Manage != nil {
 		protected.Post("/manage", h.Manage.ManagePostsHandler)
 		protected.Get("/trash", h.Manage.TrashListHandler)

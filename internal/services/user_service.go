@@ -18,6 +18,7 @@ type UserService interface {
 	AcknowledgeAchievements(userUid uint, badgeKeys []string) error
 	CheckReportStatus(actionUserUid uint, targetUserUid uint) models.UserCheckReportResult
 	BlockUser(actionUserUid uint, targetUserUid uint) error
+	CheckRename(userUid uint, name string) error
 	ChangePassword(verifyUid uint, userCode string, newPassword string) bool
 	ChangeUserInfo(info models.UpdateUserInfoParam) error
 	ChangeUserLocale(userUid uint, locale string) (string, error)
@@ -93,7 +94,8 @@ func (s *NuboUserService) DeleteAccount(userUid uint, confirmation string) error
 }
 
 type NuboUserService struct {
-	repos *repositories.Repository
+	repos  *repositories.Repository
+	policy PolicyService
 }
 
 // 리포지토리 묶음 주입받기
@@ -129,6 +131,18 @@ func (s *NuboUserService) ChangePassword(verifyUid uint, userCode string, newPas
 	// 비밀번호를 되찾은 뒤에는 이전에 발급된 세션이 연장되지 않게 한다.
 	s.repos.Auth.ClearRefreshToken(userUid)
 	return true
+}
+
+// 이 별명으로 바꿀 수 있는지 확인하기. 사이트 관리자는 규칙을 따르지 않는다.
+func (s *NuboUserService) CheckRename(userUid uint, name string) error {
+	if s.policy == nil || userUid == 1 {
+		return nil
+	}
+	previous, renamed, err := s.repos.User.FindName(userUid)
+	if err != nil {
+		return err
+	}
+	return s.policy.CheckRename(utils.Escape(name), previous, renamed)
 }
 
 // 사용자 정보 변경하기
