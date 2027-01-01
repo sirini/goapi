@@ -58,6 +58,29 @@ func TestTypingRulesRejectImpossibleRecords(t *testing.T) {
 	}
 }
 
+func TestCleaningScoresMustMatchTheClock(t *testing.T) {
+	for name, test := range map[string]struct {
+		mode   string
+		score  uint
+		playMs uint
+		detail map[string]any
+		want   bool
+	}{
+		"steady cleaning":        {"65", 3_600_000 - 180_500, 180_500, map[string]any{"misses": 0.0}, true},
+		"misses cost three secs": {"65", 3_600_000 - 186_500, 180_500, map[string]any{"misses": 2.0}, true},
+		"misses left out":        {"65", 3_600_000 - 180_500, 180_500, map[string]any{"misses": 2.0}, false},
+		"score above the clock":  {"tkl", 3_590_000, 180_500, map[string]any{"misses": 0.0}, false},
+		"faster than any hand":   {"full", 3_600_000 - 30_000, 30_000, map[string]any{"misses": 0.0}, false},
+		"small pad is quick":     {"pad", 3_600_000 - 24_000, 24_000, map[string]any{"misses": 0.0}, true},
+		"no misses reported":     {"pad", 3_600_000 - 24_000, 24_000, map[string]any{}, false},
+		"negative misses":        {"pad", 3_600_000 - 24_000, 24_000, map[string]any{"misses": -1.0}, false},
+	} {
+		if got := gameRules["clean"].modes[test.mode](models.GameScoreParam{Score: test.score, PlayMs: test.playMs}, test.detail); got != test.want {
+			t.Errorf("%s: plausible = %v, want %v", name, got, test.want)
+		}
+	}
+}
+
 func TestGameScoresMySQL(t *testing.T) {
 	db, prefix := testdb.Open(t)
 	service := NewNuboGameService(repositories.NewRepository(db))
