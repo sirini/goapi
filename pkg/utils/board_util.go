@@ -156,8 +156,11 @@ func initSanitizePolicy() {
 		"code",
 		"col",
 		"colgroup",
+		"details",
 		"div",
 		"em",
+		"figcaption",
+		"figure",
 		"h1",
 		"h2",
 		"h3",
@@ -178,6 +181,7 @@ func initSanitizePolicy() {
 		"span",
 		"strike",
 		"strong",
+		"summary",
 		"table",
 		"tbody",
 		"td",
@@ -191,7 +195,11 @@ func initSanitizePolicy() {
 	sanitizePolicy.AllowAttrs("href", "name", "target").OnElements("a")
 	sanitizePolicy.AllowAttrs("src", "alt").OnElements("img")
 	// 편집기가 다시 열 때 읽는 표시. 빠지면 글을 고치는 순간 영상, 사진 정렬, 합친 칸이 사라진다.
-	sanitizePolicy.AllowAttrs("data-align").Matching(regexp.MustCompile(`^(?:left|center|right)$`)).OnElements("img")
+	sanitizePolicy.AllowAttrs("data-align").Matching(regexp.MustCompile(`^(?:left|center|right)$`)).OnElements("img", "figure")
+	sanitizePolicy.AllowAttrs("width", "height").Matching(regexp.MustCompile(`^[1-9][0-9]{0,4}$`)).OnElements("img")
+	sanitizePolicy.AllowAttrs("data-photo-row").Matching(regexp.MustCompile(`^[1-3]$`)).OnElements("div")
+	sanitizePolicy.AllowAttrs("data-callout").Matching(regexp.MustCompile(`^(?:note|tip|warn)$`)).OnElements("div")
+	sanitizePolicy.AllowAttrs("data-item-card").Matching(regexp.MustCompile(`^$`)).OnElements("div")
 	sanitizePolicy.AllowAttrs("data-youtube-video").Matching(regexp.MustCompile(`^(?:true)?$`)).OnElements("div")
 	sanitizePolicy.AllowAttrs("colspan", "rowspan").Matching(regexp.MustCompile(`^[1-9][0-9]{0,2}$`)).OnElements("td", "th")
 	sanitizePolicy.AllowAttrs("colwidth").Matching(regexp.MustCompile(`^[0-9]{1,5}(?:,[0-9]{1,5})*$`)).OnElements("td", "th")

@@ -36,6 +36,11 @@ func TestSanitizeKeepsEditorContent(t *testing.T) {
 		`<div data-youtube-video=""><iframe src="https://www.youtube-nocookie.com/embed/abc" width="640"></iframe></div>`,
 		`<table style="min-width: 50px;"><colgroup><col style="width: 120px;"></colgroup><tbody><tr><th colspan="2" rowspan="1" colwidth="120,80"><p>x</p></th></tr></tbody></table>`,
 		`<ol start="3"><li><p>x</p></li></ol>`,
+		`<figure data-align="center"><img src="/upload/images/a.webp" width="2048" height="1365"><figcaption>설명 <a href="/x">출처</a></figcaption></figure>`,
+		`<div data-photo-row="2"><img src="/upload/images/a.webp"><img src="/upload/images/b.webp"></div>`,
+		`<details><summary>더 보기</summary><p>x</p></details>`,
+		`<div data-callout="warn"><p>x</p></div>`,
+		`<div data-item-card=""><a href="/item/a"><strong>x</strong></a></div>`,
 	} {
 		if out := Sanitize(input); out != input {
 			t.Errorf("Sanitize(%q) = %q", input, out)
