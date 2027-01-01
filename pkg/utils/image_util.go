@@ -338,14 +338,15 @@ func SmallInsertPath(path string) string {
 	return fmt.Sprintf("%s-w%d.webp", parts[1], mediumPhotoWidth)
 }
 
-func webpWidth(path string) (int, error) {
+// WebpSize는 저장한 사진의 가로와 세로를 돌려준다.
+func WebpSize(path string) (int, int, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	defer file.Close()
 	config, err := webp.DecodeConfig(file)
-	return config.Width, err
+	return config.Width, config.Height, err
 }
 
 // 본문 삽입용 이미지 저장하고 경로 반환. strip이면 촬영 정보를 남기지 않는다.
@@ -371,7 +372,7 @@ func SaveInsertImage(inputPath string, strip bool) (string, error) {
 	})
 	width := 0
 	if err == nil {
-		width, err = webpWidth(large)
+		width, _, err = WebpSize(large)
 	}
 	if err != nil {
 		_ = os.Remove(large)

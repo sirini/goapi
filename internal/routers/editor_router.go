@@ -35,6 +35,11 @@ func RegisterEditorRouters(api fiber.Router, h *handlers.Handler) {
 		protected.Put("/draft", h.Draft.DraftSaveHandler)
 		protected.Delete("/draft", h.Draft.DraftRemoveHandler)
 	}
+	if h.Photo != nil {
+		protected.Get("/photos", h.Photo.PhotoListHandler)
+		protected.Get("/photo/usage", h.Photo.PhotoUsageHandler)
+		protected.Patch("/photo", h.Photo.PhotoTextHandler)
+	}
 	if h.Ai != nil {
 		protected.Get("/ai/status", h.Ai.EditorStatusHandler)
 		protected.Post("/ai/assist", h.Ai.EditorAssistHandler)

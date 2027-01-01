@@ -664,6 +664,11 @@ func ensureCommunitySchema(db *sql.DB, prefix string) error {
 		{"file", "downloads", "INT UNSIGNED NOT NULL DEFAULT 0"},
 		// 분류를 보여 주는 순서. 같으면 번호 순서다.
 		{"board_category", "sort", "INT UNSIGNED NOT NULL DEFAULT 0"},
+		// 본문 사진의 이름과 대체 글, 크기. 이 열이 생기기 전에 올린 사진은 비어 있다.
+		{"image", "name", "VARCHAR(800) NOT NULL DEFAULT ''"},
+		{"image", "alt", "VARCHAR(800) NOT NULL DEFAULT ''"},
+		{"image", "width", "SMALLINT UNSIGNED NOT NULL DEFAULT 0"},
+		{"image", "height", "SMALLINT UNSIGNED NOT NULL DEFAULT 0"},
 		{"deal", "url_key", "CHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''"},
 	} {
 		if err := ensureColumn(db, prefix+column.table, column.name, column.ddl); err != nil {

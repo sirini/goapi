@@ -27,7 +27,6 @@ type AdminRepository interface {
 	FindWriterUidByName(name string) uint
 	GetAdminCandidates(name string, bunch uint) ([]models.BoardWriter, error)
 	GetBoardList(groupUid uint) ([]models.AdminGroupBoardItem, error)
-	GetBoardRemovalPaths(boardUid uint) ([]string, error)
 	GetCommentCount(postUid uint) uint
 	GetCommentList(param models.AdminLatestParam) []models.AdminLatestComment
 	GetGroupBoardList(table models.Table, bunch uint) []models.Pair
@@ -51,7 +50,7 @@ type AdminRepository interface {
 	ModifyBoard(param models.AdminBoardModifyParam) error
 	ModifyUser(param models.AdminUserModifyParam) error
 	RemoveBoard(boardUid uint) error
-	RemoveBoardData(boardUid uint) error
+	RemoveBoardData(boardUid uint) ([]string, error)
 	GetCategoryUsage(boardUid uint) ([]models.BoardCategory, error)
 	SaveCategories(boardUid uint, edit models.CategoryEdit) error
 	RemoveContentPermanently(table models.Table, boardUid uint) error
@@ -745,7 +744,7 @@ func (r *NuboAdminRepository) GetRemoveFilePaths(boardUid uint) []string {
 }
 
 // 게시판 삭제 트랜잭션이 끝난 뒤 제거할 모든 업로드 경로를 반환한다.
-func (r *NuboAdminRepository) GetBoardRemovalPaths(boardUid uint) ([]string, error) {
+func boardRemovalPathsTx(tx *sql.Tx, boardUid uint) ([]string, error) {
 	query := fmt.Sprintf(`SELECT path FROM %sfile WHERE board_uid = ?
 		UNION ALL
 		SELECT ft.path FROM %sfile_thumbnail ft JOIN %sfile f ON f.uid = ft.file_uid WHERE f.board_uid = ?
@@ -755,7 +754,7 @@ func (r *NuboAdminRepository) GetBoardRemovalPaths(boardUid uint) ([]string, err
 		SELECT path FROM %simage WHERE board_uid = ?`,
 		configs.Env.Prefix, configs.Env.Prefix, configs.Env.Prefix,
 		configs.Env.Prefix, configs.Env.Prefix, configs.Env.Prefix)
-	rows, err := r.db.Query(query, boardUid, boardUid, boardUid, boardUid)
+	rows, err := tx.Query(query, boardUid, boardUid, boardUid, boardUid)
 	if err != nil {
 		return nil, err
 	}
@@ -1093,19 +1092,26 @@ func (r *NuboAdminRepository) RemoveBoard(boardUid uint) error {
 	return err
 }
 
-// 게시판과 모든 종속 레코드를 외래키 순서에 맞춰 한 번에 삭제한다.
-func (r *NuboAdminRepository) RemoveBoardData(boardUid uint) error {
+// 게시판과 모든 종속 레코드를 외래키 순서에 맞춰 한 번에 삭제하고, 이어서 지울 파일의 경로를 돌려준다.
+func (r *NuboAdminRepository) RemoveBoardData(boardUid uint) ([]string, error) {
 	tx, err := r.db.Begin()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
+	if err := keepSharedPhotosTx(tx, boardUid); err != nil {
+		return nil, err
+	}
+	paths, err := boardRemovalPathsTx(tx, boardUid)
+	if err != nil {
+		return nil, err
+	}
 	for _, query := range boardRemovalStatements(configs.Env.Prefix) {
 		if _, err := tx.Exec(query, boardUid); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return tx.Commit()
+	return paths, tx.Commit()
 }
 
 // 게시판 삭제 시 관련 게시글 영구적으로 삭제

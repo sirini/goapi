@@ -394,7 +394,8 @@ func (s *NuboAdminService) CreateNewBoard(param models.AdminBoardCreateParam) (u
 	}
 	if err := s.repos.Admin.SaveCategories(boardUid, models.CategoryEdit{Items: categories}); err != nil {
 		// 분류가 없는 게시판에는 글을 쓸 수 없으므로 게시판도 남기지 않는다.
-		return 0, errors.Join(err, s.repos.Admin.RemoveBoardData(boardUid))
+		_, removeErr := s.repos.Admin.RemoveBoardData(boardUid)
+		return 0, errors.Join(err, removeErr)
 	}
 	return boardUid, nil
 }
@@ -745,11 +746,8 @@ func (s *NuboAdminService) checkSharedWriter(userUid uint) error {
 
 // 게시판 삭제하기
 func (s *NuboAdminService) RemoveBoard(boardUid uint) error {
-	paths, err := s.repos.Admin.GetBoardRemovalPaths(boardUid)
+	paths, err := s.repos.Admin.RemoveBoardData(boardUid)
 	if err != nil {
-		return err
-	}
-	if err := s.repos.Admin.RemoveBoardData(boardUid); err != nil {
 		return err
 	}
 	for _, path := range paths {

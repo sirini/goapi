@@ -1290,12 +1290,15 @@ func (s *NuboBoardService) UploadInsertImage(boardUid uint, userUid uint, images
 	}
 
 	// 사진마다 걸리는 시간이 다르다. 먼저 끝난 차례가 아니라 고른 차례로 돌려준다.
-	imagePaths, err = saveInsertImages(images, writerUid > 0)
+	photos, err := saveInsertImages(images, writerUid > 0)
 	if err != nil {
 		return nil, err
 	}
+	for _, photo := range photos {
+		imagePaths = append(imagePaths, photo.Path)
+	}
 
-	if err := s.repos.BoardEdit.InsertImagePaths(boardUid, userUid, imagePaths, writerUid > 0); err != nil {
+	if err := s.repos.BoardEdit.InsertImagePaths(boardUid, userUid, photos, writerUid > 0); err != nil {
 		for _, imagePath := range imagePaths {
 			_ = utils.RemoveUploadFile(imagePath)
 		}
@@ -1306,8 +1309,8 @@ func (s *NuboBoardService) UploadInsertImage(boardUid uint, userUid uint, images
 }
 
 // 본문 사진들을 함께 저장하고 받은 차례대로 공개 경로를 돌려준다. 하나라도 실패하면 모두 지운다.
-func saveInsertImages(images []*multipart.FileHeader, anonymous bool) ([]string, error) {
-	paths := make([]string, len(images))
+func saveInsertImages(images []*multipart.FileHeader, anonymous bool) ([]models.InsertedPhoto, error) {
+	photos := make([]models.InsertedPhoto, len(images))
 	errs := make([]error, len(images))
 	var wg sync.WaitGroup
 	// 메모리가 작은 서버에서 큰 사진 여러 장을 한꺼번에 펼치지 않는다.
@@ -1316,45 +1319,52 @@ func saveInsertImages(images []*multipart.FileHeader, anonymous bool) ([]string,
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			paths[index], errs[index] = saveInsertImage(header, anonymous)
+			photos[index], errs[index] = saveInsertImage(header, anonymous)
 		})
 	}
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {
-		for _, path := range paths {
-			if path != "" {
-				_ = utils.RemoveUploadFile(path)
+		for _, photo := range photos {
+			if photo.Path != "" {
+				_ = utils.RemoveUploadFile(photo.Path)
 			}
 		}
 		return nil, err
 	}
-	return paths, nil
+	return photos, nil
 }
 
-func saveInsertImage(header *multipart.FileHeader, anonymous bool) (string, error) {
+func saveInsertImage(header *multipart.FileHeader, anonymous bool) (models.InsertedPhoto, error) {
+	photo := models.InsertedPhoto{}
 	file, err := header.Open()
 	if err != nil {
-		return "", err
+		return photo, err
 	}
 	defer file.Close()
 	tempPath, err := utils.SaveUploadedFile(file, header.Filename)
 	if err != nil {
-		return "", err
+		return photo, err
 	}
 	defer os.Remove(tempPath)
 	imagePath, err := utils.SaveInsertImage(tempPath, anonymous)
 	if err != nil {
-		return "", err
+		return photo, err
 	}
 	if anonymous {
 		utils.RoundFileTime(imagePath, utils.SmallInsertPath(imagePath))
 	}
-	publicPath, err := utils.PublicUploadPath(imagePath)
+	photo.Width, photo.Height, err = utils.WebpSize(imagePath)
+	if err == nil {
+		photo.Path, err = utils.PublicUploadPath(imagePath)
+	}
 	if err != nil {
 		_ = os.Remove(imagePath)
 		_ = os.Remove(utils.SmallInsertPath(imagePath))
+		return models.InsertedPhoto{}, err
 	}
-	return publicPath, err
+	// 찾을 때 쓰는 이름이므로 너무 길면 앞부분만 남긴다.
+	photo.Name, _ = utils.CleanLine(utils.CutString(header.Filename, models.MaxPhotoText), models.MaxPhotoText)
+	return photo, nil
 }
 
 // 새 게시글 작성하기

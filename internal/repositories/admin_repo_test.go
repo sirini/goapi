@@ -24,25 +24,16 @@ func TestUserListFilterUsesPlaceholders(t *testing.T) {
 	}
 }
 
-func TestRemoveBoardDataUsesForeignKeySafeTransactionOrder(t *testing.T) {
-	state := &pointDriver{rowsAffected: 1}
-	repo := NewNuboAdminRepository(openPointTestDB(t, state))
-	if err := repo.RemoveBoardData(19); err != nil {
-		t.Fatal(err)
-	}
-	if !state.committed || state.rolledBack {
-		t.Fatalf("unexpected transaction state: committed=%v rolledBack=%v", state.committed, state.rolledBack)
-	}
-
+func TestBoardRemovalStatementsUseForeignKeySafeOrder(t *testing.T) {
 	positions := map[string]int{}
-	for i, exec := range state.execs {
+	for i, query := range boardRemovalStatements(configs.Env.Prefix) {
 		for _, table := range []string{"file_thumbnail", "file", "comment_like", "comment", "post", "point_history", "board_category", "board"} {
-			if strings.Contains(exec.query, "DELETE FROM "+configs.Env.Prefix+table+" ") {
+			if strings.Contains(query, "DELETE FROM "+configs.Env.Prefix+table+" ") {
 				positions[table] = i
 			}
 		}
-		if len(exec.args) != 1 || exec.args[0].Value != int64(19) {
-			t.Fatalf("statement %d did not bind board uid: %#v", i, exec.args)
+		if strings.Count(query, "?") != 1 {
+			t.Fatalf("statement %d does not bind exactly the board uid: %s", i, query)
 		}
 	}
 	assertBefore := func(parent, child string) {

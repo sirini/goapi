@@ -252,7 +252,7 @@ func (w *photoWorker) finish(job FileJob, thumb models.BoardThumbnail, exif mode
 	defer tx.Rollback()
 	switch job.Kind {
 	case FileInline:
-		_, err = tx.Exec(w.q("INSERT INTO {p}image (board_uid, user_uid, path, timestamp) VALUES (?, ?, ?, ?)"), job.Board, job.User, job.saved, Milli(job.Second))
+		_, err = tx.Exec(w.q("INSERT INTO {p}image (board_uid, user_uid, path, timestamp, name) VALUES (?, ?, ?, ?, ?)"), job.Board, job.User, job.saved, Milli(job.Second), inlineName(job.Name))
 	case FileProfile:
 		_, err = tx.Exec(w.q("UPDATE {p}user SET profile = ? WHERE uid = ?"), job.saved, job.User)
 	case FileAttach:
@@ -297,4 +297,10 @@ func copyFile(source, target string) error {
 		return err
 	}
 	return out.Close()
+}
+
+// 사진 보관함에서 찾을 때 쓰는 이름. 파일 이름이 너무 길면 앞부분만 남긴다.
+func inlineName(name string) string {
+	clean, _ := utils.CleanLine(utils.CutString(name, models.MaxPhotoText), models.MaxPhotoText)
+	return clean
 }

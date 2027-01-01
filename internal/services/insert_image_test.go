@@ -45,9 +45,16 @@ func pictureHeaders(t *testing.T, widths ...int) []*multipart.FileHeader {
 // 고른 차례를 지키고, 작은 사진은 늘리지 않고, 큰 사진에는 작은 짝을 만든다.
 func TestInsertImagesKeepOrderAndSize(t *testing.T) {
 	t.Chdir(t.TempDir())
-	paths, err := saveInsertImages(pictureHeaders(t, 3000, 200, 1600, 1100), false)
+	photos, err := saveInsertImages(pictureHeaders(t, 3000, 200, 1600, 1100), false)
 	if err != nil {
 		t.Fatal(err)
+	}
+	paths := make([]string, 0, len(photos))
+	for _, photo := range photos {
+		if photo.Name != "p.png" || photo.Height != photo.Width/2 {
+			t.Fatalf("photo = %+v", photo)
+		}
+		paths = append(paths, photo.Path)
 	}
 	names := regexp.MustCompile(`^/upload/images/\d{4}/\d\d/\d\d/[0-9a-f]{8}-w(\d+)\.webp$`)
 	for index, want := range []struct {

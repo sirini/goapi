@@ -22,6 +22,7 @@ type Handler struct {
 	Comment     CommentHandler
 	Editor      EditorHandler
 	Draft       DraftHandler
+	Photo       PhotoHandler
 	Rule        BoardRuleHandler
 	Revision    RevisionHandler
 	IpBlock     IpBlockHandler
@@ -68,6 +69,7 @@ func NewHandler(s *services.Service, db *sql.DB) *Handler {
 		Comment:         NewNuboCommentHandler(s),
 		Editor:          NewNuboEditorHandler(s),
 		Draft:           NewNuboDraftHandler(s),
+		Photo:           NewNuboPhotoHandler(s),
 		Rule:            NewNuboBoardRuleHandler(s),
 		Revision:        NewNuboRevisionHandler(s),
 		IpBlock:         NewNuboIpBlockHandler(s),

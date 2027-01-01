@@ -218,7 +218,7 @@ func TestAdministratorsEditCategoriesMySQL(t *testing.T) {
 
 	// 다른 게시판의 글이 분류를 가리키고 있어도 게시판을 지울 수 있다.
 	testdb.Exec(t, db, prefix, "UPDATE {p}post SET category_uid = ? WHERE uid = ?", foreign, first)
-	if err := repos.Admin.RemoveBoardData(other); err != nil {
+	if _, err := repos.Admin.RemoveBoardData(other); err != nil {
 		t.Fatal(err)
 	}
 	expect("removing another board", "잡담:0,모음:1,a,b:0")

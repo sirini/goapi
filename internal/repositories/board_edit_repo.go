@@ -25,7 +25,7 @@ type BoardEditRepository interface {
 	InsertFile(param models.EditorSaveFileParam) (uint, error)
 	InsertFileThumbnail(param models.EditorSaveThumbnailParam) error
 	InsertImageDescription(fileUid uint, postUid uint, description string) error
-	InsertImagePaths(boardUid uint, userUid uint, paths []string, anonymous bool) error
+	InsertImagePaths(boardUid uint, userUid uint, photos []models.InsertedPhoto, anonymous bool) error
 	InsertPost(param models.EditorWriteParam, point models.UpdatePointParam) (uint, error)
 	InsertPostHashtag(boardUid uint, postUid uint, hashtagUid uint) error
 	InsertTag(boardUid uint, postUid uint, tag string) (uint, error)
@@ -218,16 +218,21 @@ func (r *NuboBoardEditRepository) InsertImageDescription(fileUid uint, postUid u
 }
 
 // 게시글에 삽입한 이미지 정보들을 한 번에 저장하기
-func (r *NuboBoardEditRepository) InsertImagePaths(boardUid uint, userUid uint, paths []string, anonymous bool) error {
-	query := fmt.Sprintf("INSERT INTO %s%s (board_uid, user_uid, path, timestamp) VALUES ",
+func (r *NuboBoardEditRepository) InsertImagePaths(boardUid uint, userUid uint, photos []models.InsertedPhoto, anonymous bool) error {
+	query := fmt.Sprintf("INSERT INTO %s%s (board_uid, user_uid, path, timestamp, name, width, height) VALUES ",
 		configs.Env.Prefix, models.TABLE_IMAGE)
 
 	values := make([]any, 0)
 	now := models.WrittenAt(time.Now(), anonymous)
 
-	for _, path := range paths {
-		query += "(?, ?, ?, ?),"
-		values = append(values, boardUid, userUid, path, now)
+	for _, photo := range photos {
+		name := photo.Name
+		if anonymous {
+			// 파일 이름에는 쓴 사람이 드러나기 쉽다.
+			name = ""
+		}
+		query += "(?, ?, ?, ?, ?, ?, ?),"
+		values = append(values, boardUid, userUid, photo.Path, now, name, photo.Width, photo.Height)
 	}
 
 	query = query[:len(query)-1]
