@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"mime/multipart"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -42,6 +44,7 @@ type SiteService interface {
 	SaveMenu(menu models.SiteMenu) error
 	SavePage(page models.SitePage) (models.SitePage, error)
 	SavePopups(popups []models.SitePopup) ([]models.SitePopup, error)
+	UploadImages(images []*multipart.FileHeader) ([]string, error)
 }
 
 type NuboSiteService struct {
@@ -230,4 +233,35 @@ func (s *NuboSiteService) PublicSettings() map[string]string {
 		settings["sitePopups"] = string(raw)
 	}
 	return settings
+}
+
+// UploadImages는 고정 화면과 공지 창에 넣을 그림을 저장한다. 게시판에 딸리지 않으므로 게시판을 지워도 남는다.
+func (s *NuboSiteService) UploadImages(images []*multipart.FileHeader) ([]string, error) {
+	paths := make([]string, 0, len(images))
+	for _, image := range images {
+		path, err := saveSiteImage(image)
+		if err != nil {
+			return paths, err
+		}
+		paths = append(paths, path)
+	}
+	return paths, nil
+}
+
+func saveSiteImage(image *multipart.FileHeader) (string, error) {
+	file, err := image.Open()
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	tempPath, err := utils.SaveUploadedFile(file, image.Filename)
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tempPath)
+	savedPath, err := utils.SaveInsertImage(tempPath)
+	if err != nil {
+		return "", err
+	}
+	return utils.PublicUploadPath(savedPath)
 }

@@ -33,7 +33,7 @@ var staffRoutes = map[string][]string{
 	"Item":    {"item/list", "item/kinds", "item/setting", "item/save", "item/merge", "item/remove", "item/kind"},
 	"Sticker": {"sticker/list", "sticker/review"},
 	"Logs":    {"system/logs", "system/visits", "system/visit-statistics", "system/ip-block"},
-	"Site":    {"site/pages", "site/page", "site/popups", "site/menu"},
+	"Site":    {"site/pages", "site/page", "site/image", "site/popups", "site/menu"},
 }
 
 type StaffService interface {

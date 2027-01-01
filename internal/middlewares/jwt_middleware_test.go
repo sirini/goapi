@@ -92,3 +92,26 @@ func TestAdminMiddlewareRequiresActiveRootAdministrator(t *testing.T) {
 		})
 	}
 }
+
+func TestAdminMiddlewareLetsStaffOpenOnlyTheirMenus(t *testing.T) {
+	oldSecret := configs.Env.JWTSecretKey
+	configs.Env.JWTSecretKey = "test-secret"
+	t.Cleanup(func() { configs.Env.JWTSecretKey = oldSecret })
+	token, err := utils.GenerateAccessToken(2, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := fiber.New()
+	app.Use("/goapi/admin", AdminMiddleware(func(uint) bool { return true }, func(userUid uint, path string) bool {
+		return userUid == 2 && path == "/goapi/admin/report/reports"
+	}))
+	app.Use(func(c fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) })
+	for path, want := range map[string]int{"/goapi/admin/report/reports": fiber.StatusNoContent, "/goapi/admin/user/list": fiber.StatusOK} {
+		req := httptest.NewRequest("GET", path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := app.Test(req)
+		if err != nil || resp.StatusCode != want {
+			t.Fatalf("%s: %v %v", path, resp, err)
+		}
+	}
+}

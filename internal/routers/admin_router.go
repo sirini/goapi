@@ -49,6 +49,7 @@ func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 		site.Get("/page", h.Site.AdminPageLoadHandler)
 		site.Put("/page", h.Site.AdminPageSaveHandler)
 		site.Delete("/page", h.Site.AdminPageRemoveHandler)
+		site.Post("/image", h.Site.AdminImageUploadHandler)
 		site.Get("/popups", h.Site.PopupListHandler)
 		site.Put("/popups", h.Site.PopupSaveHandler)
 		site.Put("/menu", h.Site.MenuSaveHandler)

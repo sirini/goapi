@@ -3,15 +3,18 @@ package handlers
 import (
 	"bytes"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/sirini/goapi/internal/configs"
 	"github.com/sirini/goapi/internal/services"
 	"github.com/sirini/goapi/pkg/models"
 	"github.com/sirini/goapi/pkg/utils"
 )
 
 type SiteHandler interface {
+	AdminImageUploadHandler(c fiber.Ctx) error
 	AdminPageLoadHandler(c fiber.Ctx) error
 	AdminPageListHandler(c fiber.Ctx) error
 	AdminPageRemoveHandler(c fiber.Ctx) error
@@ -77,6 +80,24 @@ func (h *NuboSiteHandler) AdminPageRemoveHandler(c fiber.Ctx) error {
 		return badParameter(c)
 	}
 	return answer[any](c, nil, h.service.Site.RemovePage(uid))
+}
+
+func (h *NuboSiteHandler) AdminImageUploadHandler(c fiber.Ctx) error {
+	form, err := c.MultipartForm()
+	if err != nil || len(form.File["images[]"]) < 1 {
+		return badParameter(c)
+	}
+	images := form.File["images[]"]
+	limit, _ := strconv.ParseInt(configs.Env.FileSizeLimit, 10, 64)
+	var total int64
+	for _, image := range images {
+		total += image.Size
+	}
+	if total > limit {
+		return utils.Err(c, "Uploaded files exceed size limitation", models.CODE_EXCEED_SIZE)
+	}
+	paths, err := h.service.Site.UploadImages(images)
+	return answer(c, paths, err)
 }
 
 func (h *NuboSiteHandler) PopupListHandler(c fiber.Ctx) error {
