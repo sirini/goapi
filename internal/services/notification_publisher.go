@@ -101,12 +101,13 @@ func (p *notificationPublisher) send(param models.InsertNotificationParam) {
 
 func notificationBody(name string, notificationType models.Noti) string {
 	if own := map[models.Noti]string{
-		models.NOTI_DEAL_CLOSED:      "회원 제보로 내 구매 글이 종료로 바뀌었습니다. 아직 살 수 있다면 다시 열어 주세요",
-		models.NOTI_DEAL_POPULAR:     "내 구매 정보가 추천을 받아 포인트를 받았습니다",
-		models.NOTI_LEVEL_UP:         "레벨이 올랐습니다. 새로 할 수 있는 일을 확인해 보세요",
-		models.NOTI_REMINDER:         "다시 보기로 한 글을 볼 시간입니다",
-		models.NOTI_SPOTLIGHT:        "내 글이 첫 화면에 다시 소개됐습니다",
-		models.NOTI_STICKER_REVIEWED: "올린 이모티콘의 검토가 끝났습니다",
+		models.NOTI_DEAL_CLOSED:         "회원 제보로 내 구매 글이 종료로 바뀌었습니다. 아직 살 수 있다면 다시 열어 주세요",
+		models.NOTI_DEAL_POPULAR:        "내 구매 정보가 추천을 받아 포인트를 받았습니다",
+		models.NOTI_LEVEL_UP:            "레벨이 올랐습니다. 새로 할 수 있는 일을 확인해 보세요",
+		models.NOTI_REMINDER:            "다시 보기로 한 글을 볼 시간입니다",
+		models.NOTI_SPOTLIGHT:           "내 글이 첫 화면에 다시 소개됐습니다",
+		models.NOTI_STICKER_REVIEWED:    "올린 이모티콘의 검토가 끝났습니다",
+		models.NOTI_SUGGESTION_REVIEWED: "보낸 제안을 운영자가 확인했습니다",
 	}[notificationType]; own != "" {
 		return own
 	}
@@ -126,6 +127,7 @@ func notificationBody(name string, notificationType models.Noti) string {
 		models.NOTI_TRADE_REVIEW:    "거래 후기를 남겼습니다",
 		models.NOTI_DEAL_REPORT:     "내 구매 정보가 끝난 것 같다고 알려 주었습니다",
 		models.NOTI_KEYWORD:         "관심 키워드가 들어간 글을 올렸습니다",
+		models.NOTI_SUGGESTION_NEW:  "새 제안을 보냈습니다",
 	}[notificationType]
 	if action == "" {
 		action = "새로운 활동을 남겼습니다"

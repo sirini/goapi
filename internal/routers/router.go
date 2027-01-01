@@ -23,6 +23,9 @@ func RegisterRouters(api fiber.Router, h *handlers.Handler) {
 	RegisterTradeRouters(api, h)
 	RegisterItemRouters(api, h)
 	RegisterGameRouters(api, h)
+	if h.Suggestion != nil {
+		RegisterSuggestionRouters(api, h)
+	}
 	if h.Sticker != nil {
 		RegisterStickerRouters(api, h)
 	}

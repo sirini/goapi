@@ -57,6 +57,13 @@ func RegisterAdminRouters(api fiber.Router, h *handlers.Handler) {
 		admin.Put("/staff", h.Site.StaffSaveHandler)
 		user.Get("/export", h.Site.MemberExportHandler)
 	}
+	if h.Suggestion != nil {
+		suggestion := admin.Group("/suggestion")
+		suggestion.Get("/list", h.Suggestion.SuggestionListHandler)
+		suggestion.Put("/review", h.Suggestion.SuggestionReviewHandler)
+		suggestion.Get("/setting", h.Suggestion.SuggestionSettingLoadHandler)
+		suggestion.Put("/setting", h.Suggestion.SuggestionSettingSaveHandler)
+	}
 	if h.Groups != nil {
 		groups := admin.Group("/member-group")
 		groups.Get("/list", h.Groups.GroupListHandler)

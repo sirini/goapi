@@ -28,12 +28,13 @@ var staffRoutes = map[string][]string{
 		"group/load", "group/candidates", "group/boardids", "group/list", "group/groupids", "group/create", "group/update", "group/admin"},
 	"User": {"user/create", "user/list", "user/load", "user/modify", "user/consent/*", "user/invites", "user/invite", "user/invite/*",
 		"badge/definitions", "badge/user", "badge/grant", "report/user", "report/sanction", "report/sanction/revoke"},
-	"Badge":   {"badge/definitions", "badge/definition", "badge/user", "badge/grant"},
-	"Report":  {"report/reports", "report/resolve", "report/user", "report/sanction", "report/sanction/revoke"},
-	"Item":    {"item/list", "item/kinds", "item/setting", "item/save", "item/merge", "item/remove", "item/kind"},
-	"Sticker": {"sticker/list", "sticker/review"},
-	"Logs":    {"system/logs", "system/visits", "system/visit-statistics", "system/ip-block"},
-	"Site":    {"site/pages", "site/page", "site/image", "site/popups", "site/menu"},
+	"Badge":      {"badge/definitions", "badge/definition", "badge/user", "badge/grant"},
+	"Report":     {"report/reports", "report/resolve", "report/user", "report/sanction", "report/sanction/revoke"},
+	"Item":       {"item/list", "item/kinds", "item/setting", "item/save", "item/merge", "item/remove", "item/kind"},
+	"Sticker":    {"sticker/list", "sticker/review"},
+	"Logs":       {"system/logs", "system/visits", "system/visit-statistics", "system/ip-block"},
+	"Suggestion": {"suggestion/list", "suggestion/review", "suggestion/setting"},
+	"Site":       {"site/pages", "site/page", "site/image", "site/popups", "site/menu"},
 }
 
 type StaffService interface {

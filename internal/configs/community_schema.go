@@ -100,6 +100,25 @@ var communityTables = []struct {
 	KEY idx_item_review_answer_value (question(60), answer(60)),
 	FOREIGN KEY (review_uid) REFERENCES {p}item_review(uid) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
+	// 회원이 어떤 화면에 대해 남긴 제안. 운영자가 승인한 것만 보인다.
+	{"suggestion", `CREATE TABLE IF NOT EXISTS {p}suggestion (
+	uid INT UNSIGNED NOT NULL auto_increment,
+	user_uid INT UNSIGNED NOT NULL,
+	target VARCHAR(190) NOT NULL,
+	title VARCHAR(400) NOT NULL DEFAULT '',
+	kind TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	content TEXT NOT NULL,
+	source VARCHAR(2000) NOT NULL DEFAULT '',
+	status TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	answer VARCHAR(1800) NOT NULL DEFAULT '',
+	created BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	handled BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	PRIMARY KEY (uid),
+	KEY idx_suggestion_target (target, status),
+	KEY idx_suggestion_status (status, handled),
+	KEY idx_suggestion_user (user_uid, created),
+	FOREIGN KEY (user_uid) REFERENCES {p}user(uid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`},
 	{"deal", `CREATE TABLE IF NOT EXISTS {p}deal (
 	uid INT UNSIGNED NOT NULL auto_increment,
 	post_uid INT UNSIGNED NOT NULL,
