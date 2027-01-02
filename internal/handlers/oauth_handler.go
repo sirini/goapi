@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"strings"
 	"time"
 
@@ -349,8 +350,7 @@ func (h *NuboOAuth2Handler) AndroidGoogleOAuthHandler(c fiber.Ctx) error {
 
 // 구글 OAuth 로그인을 위해 리다이렉트
 func (h *NuboOAuth2Handler) GoogleOAuthRequestHandler(c fiber.Ctx) error {
-	state := uuid.NewString()
-	utils.SaveCookie(c, models.OAUTH_STATE, state, 1)
+	state := beginOAuth(c)
 	googleConfig := googleOAuthConfig()
 	url := googleConfig.AuthCodeURL(state)
 	return c.Redirect().To(url)
@@ -389,7 +389,7 @@ func (h *NuboOAuth2Handler) GoogleOAuthCallbackHandler(c fiber.Ctx) error {
 
 	userUid := h.UtilRegisterUser(userInfo.Email, userInfo.Name, userInfo.Picture)
 	if userUid < 1 {
-		return oauthStopped(c, "google", "no member could be found or created (sign-up may be closed)", nil)
+		return h.oauthNotRegistered(c, "google")
 	}
 
 	return h.UtilFinishLogin(c, userUid)
@@ -397,8 +397,7 @@ func (h *NuboOAuth2Handler) GoogleOAuthCallbackHandler(c fiber.Ctx) error {
 
 // 카카오 OAuth 로그인을 위해 리다이렉트
 func (h *NuboOAuth2Handler) KakaoOAuthRequestHandler(c fiber.Ctx) error {
-	state := uuid.NewString()
-	utils.SaveCookie(c, models.OAUTH_STATE, state, 1)
+	state := beginOAuth(c)
 	kakaoConfig := kakaoOAuthConfig()
 	url := kakaoConfig.AuthCodeURL(state)
 	return c.Redirect().To(url)
@@ -442,12 +441,37 @@ func (h *NuboOAuth2Handler) KakaoOAuthCallbackHandler(c fiber.Ctx) error {
 	profile := userInfo.KakaoAccount.Profile.ProfileImageUrl
 	userUid := h.UtilRegisterUser(id, name, profile)
 	if userUid < 1 {
-		return oauthStopped(c, "kakao", "no member could be found or created (sign-up may be closed)", nil)
+		return h.oauthNotRegistered(c, "kakao")
 	}
 	return h.UtilFinishLogin(c, userUid)
 }
 
-// 소셜 로그인이 중간에 멈추면 첫 화면으로 돌려보내고, 운영자가 까닭을 찾을 수 있게 서버 기록에 남긴다.
+// 소셜 로그인을 시작하며 확인용 값과 돌아갈 주소를 쿠키에 남긴다. 지난번에 남은 주소가 쓰이지 않도록 늘 덮어쓴다.
+func beginOAuth(c fiber.Ctx) string {
+	state := uuid.NewString()
+	utils.SaveCookie(c, models.OAUTH_STATE, state, 1)
+	utils.SaveCookie(c, models.OAUTH_RETURN, url.QueryEscape(utils.ReturnPath(c.Query("redirect"))), 1)
+	return state
+}
+
+func oauthReturnPath(c fiber.Ctx) string {
+	path, err := url.QueryUnescape(c.Cookies(models.OAUTH_RETURN))
+	if err != nil {
+		return ""
+	}
+	return utils.ReturnPath(path)
+}
+
+// 로그인 화면으로 돌려보내 까닭을 보여 준다. 돌아갈 주소는 그대로 이어 준다.
+func oauthLoginPage(c fiber.Ctx, reason string) error {
+	target := configs.Env.Domain + "/auth/login?oauth=" + reason
+	if path := oauthReturnPath(c); path != "" {
+		target += "&redirect=" + url.QueryEscape(path)
+	}
+	return c.Redirect().To(target)
+}
+
+// 소셜 로그인이 중간에 멈추면 로그인 화면으로 돌려보내고, 운영자가 까닭을 찾을 수 있게 서버 기록에 남긴다.
 // 제공자의 오류 응답에는 코드나 비밀 값이 들어 있지 않다.
 func oauthStopped(c fiber.Ctx, provider string, reason string, err error) error {
 	if err != nil {
@@ -455,7 +479,15 @@ func oauthStopped(c fiber.Ctx, provider string, reason string, err error) error 
 	} else {
 		log.Printf("%s oauth: login stopped: %s", provider, reason)
 	}
-	return c.Redirect().To(configs.Env.Domain)
+	return oauthLoginPage(c, "stopped")
+}
+
+// 기존 회원이 아니고 새로 가입시키지도 못했다.
+func (h *NuboOAuth2Handler) oauthNotRegistered(c fiber.Ctx, provider string) error {
+	if !h.service.Auth.CanRegisterOAuthUser() {
+		return oauthLoginPage(c, "closed")
+	}
+	return oauthStopped(c, provider, "no member could be found or created", nil)
 }
 
 // 이미 등록된 사용자인지 확인하고 필요 시 등록 후 고유번호 반환
@@ -486,7 +518,7 @@ func (h *NuboOAuth2Handler) UtilRegisterUser(id string, name string, profile str
 // 토큰 저장 및 쿠키에 사용자 정보 전달
 func (h *NuboOAuth2Handler) UtilFinishLogin(c fiber.Ctx, userUid uint) error {
 	if !h.service.Auth.CanAuthenticate(userUid) {
-		return c.Redirect().To(configs.Env.Domain)
+		return oauthLoginPage(c, "stopped")
 	}
 	accessHours, refreshDays := configs.GetJWTAccessRefresh()
 	auth, refresh := h.service.OAuth.GenerateTokens(userUid)
@@ -495,7 +527,7 @@ func (h *NuboOAuth2Handler) UtilFinishLogin(c fiber.Ctx, userUid uint) error {
 	utils.SaveCookie(c, models.AUTH_TOKEN, auth, accessHours)
 	utils.SaveCookie(c, models.REFRESH_TOKEN, refresh, refreshDays*24)
 
-	return c.Redirect().To(configs.Env.Domain)
+	return c.Redirect().To(configs.Env.Domain + oauthReturnPath(c))
 }
 
 // 외부에서 받은 이름을 다른 가입 경로와 같이 이스케이프하고 이름 컬럼 길이(30자)에 맞춘다.

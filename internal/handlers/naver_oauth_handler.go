@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/google/uuid"
 	"github.com/sirini/goapi/internal/configs"
 	"github.com/sirini/goapi/internal/repositories"
 	"github.com/sirini/goapi/internal/services"
@@ -27,9 +26,7 @@ const naverResponseLimit = 1 << 20
 
 // 네이버 OAuth 로그인을 위해 리다이렉트
 func (h *NuboOAuth2Handler) NaverOAuthRequestHandler(c fiber.Ctx) error {
-	state := uuid.NewString()
-	utils.SaveCookie(c, models.OAUTH_STATE, state, 1)
-	return c.Redirect().To(naverAuthorizeURL(state))
+	return c.Redirect().To(naverAuthorizeURL(beginOAuth(c)))
 }
 
 // 로그인한 회원의 네이버 연결 여부
@@ -69,7 +66,7 @@ func (h *NuboOAuth2Handler) NaverUnlinkHandler(c fiber.Ctx) error {
 func (h *NuboOAuth2Handler) NaverOAuthCallbackHandler(c fiber.Ctx) error {
 	state := c.FormValue("state")
 	if configs.Env.OAuthNaverID == "" || !utils.OAuthStateMatches(c.Cookies(models.OAUTH_STATE), state) {
-		return c.Redirect().To(configs.Env.Domain)
+		return oauthLoginPage(c, "stopped")
 	}
 	c.ClearCookie(models.OAUTH_STATE)
 
@@ -117,7 +114,7 @@ func (h *NuboOAuth2Handler) finishNaverLogin(c fiber.Ctx, user models.NaverUser)
 	userUid, linked, err := h.service.OAuth.FindNaverUser(subject)
 	if err != nil {
 		log.Printf("naver oauth: failed to find the linked account: %v", err)
-		return c.Redirect().To(configs.Env.Domain)
+		return oauthLoginPage(c, "stopped")
 	}
 	if linked {
 		return h.UtilFinishLogin(c, userUid)
@@ -125,14 +122,13 @@ func (h *NuboOAuth2Handler) finishNaverLogin(c fiber.Ctx, user models.NaverUser)
 
 	email := naverEmail(user)
 	if email == "" {
-		return c.Redirect().To(configs.Env.Domain)
+		return oauthLoginPage(c, "stopped")
 	}
-	linkRequired := configs.Env.Domain + "/auth/login?oauth=naver-link"
 	if h.service.Auth.CheckEmailExists(email) {
-		return c.Redirect().To(linkRequired)
+		return oauthLoginPage(c, "naver-link")
 	}
 	if !h.service.Auth.CanRegisterOAuthUser() {
-		return c.Redirect().To(configs.Env.Domain)
+		return oauthLoginPage(c, "closed")
 	}
 	fallback := naverFallbackName(subject)
 	name := oauthDisplayName(user.Response.Nickname)
@@ -144,11 +140,11 @@ func (h *NuboOAuth2Handler) finishNaverLogin(c fiber.Ctx, user models.NaverUser)
 		userUid, err = h.service.OAuth.RegisterNaverUser(subject, email, fallback, user.Response.ProfileImage)
 	}
 	if errors.Is(err, repositories.ErrOAuthAccountLinkRequired) {
-		return c.Redirect().To(linkRequired)
+		return oauthLoginPage(c, "naver-link")
 	}
 	if err != nil || userUid < 1 {
 		log.Printf("naver oauth: registration failed: %v", err)
-		return c.Redirect().To(configs.Env.Domain)
+		return oauthLoginPage(c, "stopped")
 	}
 	return h.UtilFinishLogin(c, userUid)
 }

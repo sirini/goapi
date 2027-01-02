@@ -130,6 +130,8 @@ type SignupStatus struct {
 	Mode                     string `json:"mode"`
 	MailConfigured           bool   `json:"mailConfigured"`
 	OAuthRegistrationAllowed bool   `json:"oauthRegistrationAllowed"`
+	// 이 사이트에 켜 둔 소셜 로그인. 웹은 여기 있는 단추만 보여 준다.
+	OAuthProviders []string `json:"oauthProviders"`
 }
 
 type SignupInviteCreateParam struct {
@@ -186,3 +188,6 @@ type CheckNameParam struct {
 const AUTH_TOKEN = "nubo-auth-token"
 const REFRESH_TOKEN = "nubo-refresh-token"
 const OAUTH_STATE = "nubo-oauth-state"
+
+// 소셜 로그인을 마친 뒤 돌아갈 이 사이트의 주소
+const OAUTH_RETURN = "nubo-oauth-return"

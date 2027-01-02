@@ -145,7 +145,22 @@ func (s *NuboAuthService) SignupStatus() models.SignupStatus {
 		MailConfigured:           s.mailer.Configured(),
 		OAuthRegistrationAllowed: mode == "verified_email",
 		ImportedLogin:            s.repos.Auth.HasImportedLogin(),
+		OAuthProviders:           oauthProviders(),
 	}
+}
+
+func oauthProviders() []string {
+	providers := []string{}
+	for _, item := range []struct{ name, id, secret string }{
+		{"google", configs.Env.OAuthGoogleID, configs.Env.OAuthGoogleSecret},
+		{"naver", configs.Env.OAuthNaverID, configs.Env.OAuthNaverSecret},
+		{"kakao", configs.Env.OAuthKakaoID, configs.Env.OAuthKakaoSecret},
+	} {
+		if item.id != "" && item.secret != "" {
+			providers = append(providers, item.name)
+		}
+	}
+	return providers
 }
 
 func (s *NuboAuthService) CanRegisterOAuthUser() bool {

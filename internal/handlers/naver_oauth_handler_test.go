@@ -75,6 +75,7 @@ func TestNaverCallback(t *testing.T) {
 		signedIn   uint
 		linkedTo   uint
 		registered int
+		returnTo   string
 	}{
 		{name: "linked member signs in even after the email changed", state: "s", subject: "naver-1", email: "new@example.com",
 			oauth: naverOAuthStub{owner: 7}, location: home, signedIn: 7},
@@ -85,10 +86,16 @@ func TestNaverCallback(t *testing.T) {
 		{name: "taken nickname falls back", state: "s", subject: "naver-2", email: "new@example.com",
 			oauth: naverOAuthStub{nameConflicts: 1}, location: home, signedIn: 31, registered: 2},
 		{name: "registration policy is respected", state: "s", subject: "naver-2", email: "new@example.com",
-			auth: naverAuthStub{noSignup: true}, location: home},
-		{name: "missing subject is rejected", state: "s", email: "new@example.com", location: home},
+			auth: naverAuthStub{noSignup: true}, location: home + "/auth/login?oauth=closed"},
+		{name: "missing subject is rejected", state: "s", email: "new@example.com", location: home + "/auth/login?oauth=stopped"},
+		{name: "member goes back to the post", state: "s", subject: "naver-1", oauth: naverOAuthStub{owner: 7},
+			returnTo: "/board/free/12?page=2", location: home + "/board/free/12?page=2", signedIn: 7},
+		{name: "never leaves the site", state: "s", subject: "naver-1", oauth: naverOAuthStub{owner: 7},
+			returnTo: "//evil.example", location: home, signedIn: 7},
+		{name: "a failed sign-in keeps the way back", state: "s", email: "new@example.com",
+			returnTo: "/board/free/12", location: home + "/auth/login?oauth=stopped&redirect=%2Fboard%2Ffree%2F12"},
 		{name: "state must match the browser", state: "s", cookie: "other", subject: "naver-1",
-			oauth: naverOAuthStub{owner: 7}, location: home},
+			oauth: naverOAuthStub{owner: 7}, location: home + "/auth/login?oauth=stopped"},
 		{name: "member links own account", state: "link.7.x", subject: "naver-1",
 			oauth: naverOAuthStub{linkOwner: 7}, location: home + "/user/7?naver=linked", linkedTo: 7},
 		{name: "account linked elsewhere is refused", state: "link.7.x", subject: "naver-1",
@@ -115,6 +122,9 @@ func TestNaverCallback(t *testing.T) {
 				cookie = test.state
 			}
 			request.AddCookie(&http.Cookie{Name: models.OAUTH_STATE, Value: cookie})
+			if test.returnTo != "" {
+				request.AddCookie(&http.Cookie{Name: models.OAUTH_RETURN, Value: url.QueryEscape(test.returnTo)})
+			}
 			response, err := app.Test(request)
 			if err != nil {
 				t.Fatal(err)
@@ -126,5 +136,37 @@ func TestNaverCallback(t *testing.T) {
 				t.Fatalf("signedIn=%d linkedTo=%d registered=%v", test.oauth.signedIn, test.oauth.linkedTo, test.oauth.registered)
 			}
 		})
+	}
+}
+
+func TestOAuthRequestRemembersTheWayBack(t *testing.T) {
+	previous := configs.Env
+	configs.Env.OAuthNaverID, configs.Env.Domain = "naver-client", "https://example.com"
+	t.Cleanup(func() { configs.Env = previous })
+	handler := &NuboOAuth2Handler{}
+	app := fiber.New()
+	app.Get("/google", handler.GoogleOAuthRequestHandler)
+	app.Get("/kakao", handler.KakaoOAuthRequestHandler)
+	app.Get("/naver", handler.NaverOAuthRequestHandler)
+	for _, provider := range []string{"google", "kakao", "naver"} {
+		// 주소가 없거나 잘못되면 지난번 주소를 빈 값으로 덮어쓴다.
+		for redirect, want := range map[string]string{"/board/free/12?page=2": "/board/free/12?page=2", "": "", "https://evil.example": ""} {
+			response, err := app.Test(httptest.NewRequest("GET", "/"+provider+"?redirect="+url.QueryEscape(redirect), nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, cookie := range response.Cookies() {
+				if cookie.Name == models.OAUTH_RETURN {
+					found = true
+					if got, _ := url.QueryUnescape(cookie.Value); got != want || !cookie.HttpOnly || cookie.Path != "/" {
+						t.Errorf("%s %q: cookie = %+v", provider, redirect, cookie)
+					}
+				}
+			}
+			if !found {
+				t.Errorf("%s %q: no return cookie", provider, redirect)
+			}
+		}
 	}
 }
